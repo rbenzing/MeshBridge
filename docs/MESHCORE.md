@@ -1,8 +1,94 @@
 # MeshCore companion integration
-Targets serial companion protocol v3 subset. USB direction markers differ; frames use little-endian lengths and a bounded payload (176 bytes, with older firmware using 172). No probing unknown firmware. The worker owns the command sequence, one outstanding request at a time, separates push events, and disconnects on an unexpected reply/timeout. Known full contact keys are retained, with six-byte prefix collision checks before sending. Contact positions are treated as advertised data, not direct RF reachability. Public key prefixes in received messages are not assumed globally unique. No secret/PIN retention. Message queue is bounded in app memory; firmware queue retrieval can be destructive, so persistent storage remains a critical future milestone. Read-only device diagnostics are intentionally not configuration writes. Test fixtures are synthetic, not captures from hardware.
+
+MeshBridge targets the serial companion protocol from v3 up to the pinned `FIRMWARE_VER_CODE` 14 (companion-v1.19.0, commit `a2921870`). See `docs/MESHCORE-COMMANDS.md` for the command matrix, the per-command line citations and how the version gates were derived. Newer firmware is not probed: its administration capabilities are disabled.
+
+## Framing and the session worker
+
+- USB direction markers differ between host and device. Frames use little-endian lengths and a bounded payload of 176 bytes; older firmware uses 172.
+- One worker owns the command sequence and keeps one outstanding request at a time. Messaging and every administrative operation are serialized through it.
+- The worker separates push events from replies. It disconnects on an unexpected reply or a transport timeout, so a late reply is never attributed to a later request.
+
+## Contacts and messages
+
+- Full contact keys are retained, with six-byte prefix collision checks before sending.
+- Contact positions are advertised data, not proof of direct RF reachability.
+- Public key prefixes in received messages are not assumed to be globally unique.
+- The message queue is bounded in app memory. Firmware queue retrieval can be destructive, so persistent storage remains a critical future milestone.
+
+## ACK correlation
+
+PUSH_CODE_SEND_CONFIRMED is matched by ACK tag in bounded tables:
+
+| Case | Result |
+|---|---|
+| Confirmation arrives before RESP_CODE_SENT | Buffered, then matched when the send is confirmed |
+| Duplicate confirmation | Ignored |
+| No confirmation within the bounded deadline | Message marked `ACK timeout` |
+| Confirmation after the timeout | Status becomes `mesh acknowledged after ACK timeout` |
+| Unknown tag | Expires without being attributed to any message |
+
+Counters are reported in the MeshCore snapshot as `acks`.
+
+## Secrets
+
+- The BLE PIN in RESP_CODE_DEVICE_INFO is never decoded.
+- Private keys, signing and factory reset are not implemented.
+- Remote login passwords are held only for the request. The protocol layer, HTTP handler, bridge and BLE queue clear the byte buffers they own. A Go string supplied by a caller cannot be wiped.
+- Remote CLI replies are never stored as chat history.
+
+## Local administration API
+
+All routes are under `/api/` and are also available through the in-process bridge.
+
+- **Reads use GET.** Writes are POST bodies carrying `identity`, `confirm` and the expected current value.
+- **Write checks.** The protocol client rereads the radio identity and the current value before every write. It rejects stale or wrong-radio requests and verifies the result by readback.
+
+| Route | Request | Response |
+|---|---|---|
+| `GET meshcore/capabilities` | — | `Capabilities` (version gates) |
+| `GET meshcore/tuning` | — | `{rxDelayBaseMilli, airtimeFactorMilli}` |
+| `POST meshcore/tuning/set` | `{identity, expected, tuning, confirm}` | Tuning |
+| `GET meshcore/autoadd` | — | `{flags, maxHops?}` |
+| `POST meshcore/autoadd/set` | `{identity, expected, config, confirm}` | AutoAddConfig |
+| `GET meshcore/customvars` | — | `[{name, value}]` |
+| `POST meshcore/customvars/set` | `{identity, name, expected, value, confirm}` | `[{name, value}]` |
+| `GET meshcore/radio-options` | — | `{clientRepeat?, pathHashMode?, repeatFrequencies}` |
+| `POST meshcore/radio-options/set` | `{identity, clientRepeat, expectedClientRepeat}` or `{identity, pathHashMode, expectedPathHashMode}`, plus `confirm` | RadioOptions |
+| `GET meshcore/diagnostics` | — | `{batteryMV, storageUsedKB?, storageTotalKB?, core?, radio?, packets?}` |
+| `POST meshcore/advert` | `{identity, flood, confirm}` | `{ok}` |
+| `GET meshcore/contact?key=` | — | `{contact, advertPath?}` |
+| `POST meshcore/contact/operation` | `{identity, key, action: "reset-path" \| "share", confirm}` | ContactDetail |
+| `GET meshcore/contact/export?identity=&key=` | — | `{advert}` (hex; an empty key exports this radio) |
+
+## Remote administration API
+
+Remote routes act on a saved repeater, room server or sensor. The contact's advertised type is reread before every operation.
+
+| Route | Request | Response |
+|---|---|---|
+| `GET meshcore/remote/capabilities?key=` | — | `{key, role, login, status, telemetry, cli, logout, reason, session?}` |
+| `GET meshcore/remote/sessions` | — | `[RemoteSession]` (never includes the password) |
+| `GET meshcore/remote/settings` | — | CLI allowlist `[{name, roles, writable, kind, options, min, max, step, zeroAllowed, source}]` |
+| `POST meshcore/remote/login` | `{identity, key, password (0-15 bytes), confirm}` | `{key, name, role, admin, accessLevel, permissions?, firmwareLevel?, serverTime?, legacy, loggedInAt}` |
+| `POST meshcore/remote/logout` | `{identity, key}` | `{ok}` |
+| `POST meshcore/remote/status` | `{identity, key}` | RemoteStatus |
+| `POST meshcore/remote/telemetry` | `{identity, key}` | `{records:[{channel, type, name, values}], undecoded}` |
+| `POST meshcore/remote/get` | `{identity, key, name}` | `{key, name, value}` |
+| `POST meshcore/remote/set` | `{identity, key, name, expected, value, confirm}` | `{key, name, value}` |
+
+Timeouts:
+
+- `remote/login`, `remote/status`, `remote/telemetry`, `remote/get` and `remote/set` wait for a reply relayed from the mesh. Each is bounded at 160 s: the handler sets its own write deadline, and the bridge allows 165 s.
+- Every other route keeps its existing timeout (bridge: 30 s).
+- On a route timeout the outcome is uncertain. Refresh before retrying.
+
+## Limits
+
+- Hardware interoperability is unverified. Test fixtures are synthetic, not captures from hardware.
+- `meshcore.SimulateWithRemoteNodes()` provides simulated remote nodes for tests. The `simulator` transport still uses the plain companion simulator.
 
 References:
 - https://docs.meshcore.io/companion_protocol/
-- https://github.com/meshcore-dev/MeshCore/wiki/Companion-Radio-Protocol
-- https://github.com/meshcore-dev/MeshCore/blob/main/docs/companion_protocol.md
+- https://github.com/meshcore-dev/MeshCore/blob/a2921870ce519bc05db29e1a8aa6d717ba19624c/docs/companion_protocol.md
 - https://github.com/meshcore-dev/MeshCore/issues/3022 (frame size change context)
+- `docs/MESHCORE-COMMANDS.md`, `third_party/meshcore/PROVENANCE`

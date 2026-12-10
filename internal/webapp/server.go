@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"embed"
@@ -209,6 +210,7 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 		info, e := h.CoreSetChannel(radio(r), v.Identity, v.ChannelChange)
 		respond(w, info, e)
 	})
+	registerMeshCoreAdmin(api, h, radio)
 	api.HandleFunc("POST /api/meshcore/chat", func(w http.ResponseWriter, r *http.Request) {
 		var s struct {
 			Peer    string `json:"peer"`
@@ -354,7 +356,9 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 			return
 		}
 		data, e := b.Next()
-		respond(w, map[string]string{"hex": hex.EncodeToString(data)}, e)
+		out := hex.EncodeToString(data)
+		clear(data) // delivered: the queued copy may hold a login password
+		respond(w, map[string]string{"hex": out}, e)
 	})
 	api.HandleFunc("POST /api/ble/push", func(w http.ResponseWriter, r *http.Request) {
 		var v struct {
@@ -410,6 +414,123 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 	})
 }
 
+// LongRoutes are API paths (without "/api/") that wait for a reply relayed from
+// a remote mesh node. The protocol client bounds each at about 150 s
+// (meshcore remoteOpWait); every other route keeps the server's default.
+var LongRoutes = map[string]bool{
+	"meshcore/remote/login": true, "meshcore/remote/status": true, "meshcore/remote/telemetry": true,
+	"meshcore/remote/get": true, "meshcore/remote/set": true,
+}
+
+// LongRouteTimeout bounds a long route's handler; callers (HTTP write deadline,
+// in-process bridge) allow LongRouteTimeout plus LongRouteGrace.
+const (
+	LongRouteTimeout = 160 * time.Second
+	LongRouteGrace   = 5 * time.Second
+)
+
+// bounded runs a long remote operation under a per-route deadline. On expiry
+// the operation may still complete on the radio; the caller must refresh.
+func bounded[T any](w http.ResponseWriter, r *http.Request, d time.Duration, f func() (T, error)) (T, error) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d + LongRouteGrace)) // unsupported writers (tests) keep defaults
+	ctx, cancel := context.WithTimeout(r.Context(), d)
+	defer cancel()
+	type result struct {
+		v T
+		e error
+	}
+	ch := make(chan result, 1)
+	go func() { v, e := f(); ch <- result{v, e} }()
+	select {
+	case x := <-ch:
+		return x.v, x.e
+	case <-ctx.Done():
+		var zero T
+		return zero, errors.New("remote operation timed out; outcome uncertain, refresh before retrying")
+	}
+}
+
+func getRoute[R any](api *http.ServeMux, path string, f func(*http.Request) (R, error)) {
+	api.HandleFunc("GET /api/"+path, func(w http.ResponseWriter, r *http.Request) { v, e := f(r); respond(w, v, e) })
+}
+func postRoute[T, R any](api *http.ServeMux, path string, f func(*http.Request, T) (R, error)) {
+	api.HandleFunc("POST /api/"+path, func(w http.ResponseWriter, r *http.Request) {
+		var body T
+		if e := decode(w, r, &body); e != nil {
+			respond(w, nil, e)
+			return
+		}
+		if LongRoutes[path] {
+			v, e := bounded(w, r, LongRouteTimeout, func() (R, error) { return f(r, body) })
+			respond(w, v, e)
+			return
+		}
+		v, e := f(r, body)
+		respond(w, v, e)
+	})
+}
+
+type okResult struct {
+	OK bool `json:"ok"`
+}
+
+func ok(e error) (okResult, error) { return okResult{e == nil}, e }
+
+// registerMeshCoreAdmin adds the MeshCore local and remote administration API.
+// Writes carry identity, confirm and expected values, checked against fresh
+// firmware state by the protocol client. Remote passwords are never echoed.
+func registerMeshCoreAdmin(api *http.ServeMux, h *radios.Hub, radio func(*http.Request) *radios.Entry) {
+	q := func(r *http.Request, k string) string { return r.URL.Query().Get(k) }
+	getRoute(api, "meshcore/capabilities", func(r *http.Request) (mc.Capabilities, error) { return h.CoreCapabilities(radio(r)) })
+	getRoute(api, "meshcore/tuning", func(r *http.Request) (mc.Tuning, error) { return h.CoreTuning(radio(r), nil) })
+	postRoute(api, "meshcore/tuning/set", func(r *http.Request, v mc.TuningChange) (mc.Tuning, error) { return h.CoreTuning(radio(r), &v) })
+	getRoute(api, "meshcore/autoadd", func(r *http.Request) (mc.AutoAddConfig, error) { return h.CoreAutoAdd(radio(r), nil) })
+	postRoute(api, "meshcore/autoadd/set", func(r *http.Request, v mc.AutoAddChange) (mc.AutoAddConfig, error) {
+		return h.CoreAutoAdd(radio(r), &v)
+	})
+	getRoute(api, "meshcore/customvars", func(r *http.Request) ([]mc.CustomVar, error) { return h.CoreCustomVars(radio(r), nil) })
+	postRoute(api, "meshcore/customvars/set", func(r *http.Request, v mc.CustomVarChange) ([]mc.CustomVar, error) {
+		return h.CoreCustomVars(radio(r), &v)
+	})
+	getRoute(api, "meshcore/radio-options", func(r *http.Request) (mc.RadioOptions, error) { return h.CoreRadioOptions(radio(r), nil) })
+	postRoute(api, "meshcore/radio-options/set", func(r *http.Request, v mc.RadioOptionsChange) (mc.RadioOptions, error) {
+		return h.CoreRadioOptions(radio(r), &v)
+	})
+	getRoute(api, "meshcore/diagnostics", func(r *http.Request) (mc.Diagnostics, error) { return h.CoreDiagnostics(radio(r)) })
+	postRoute(api, "meshcore/advert", func(r *http.Request, v mc.AdvertRequest) (okResult, error) { return ok(h.CoreSendAdvert(radio(r), v)) })
+	getRoute(api, "meshcore/contact", func(r *http.Request) (mc.ContactDetail, error) { return h.CoreContactDetail(radio(r), q(r, "key")) })
+	postRoute(api, "meshcore/contact/operation", func(r *http.Request, v mc.ContactOperation) (mc.ContactDetail, error) {
+		return h.CoreContactOperation(radio(r), v)
+	})
+	getRoute(api, "meshcore/contact/export", func(r *http.Request) (map[string]string, error) {
+		v, e := h.CoreExportContact(radio(r), q(r, "identity"), q(r, "key"))
+		return map[string]string{"advert": v}, e
+	})
+	getRoute(api, "meshcore/remote/capabilities", func(r *http.Request) (mc.RemoteCapabilities, error) {
+		return h.CoreRemoteCapabilities(radio(r), q(r, "key"))
+	})
+	getRoute(api, "meshcore/remote/sessions", func(r *http.Request) ([]mc.RemoteSession, error) { return h.CoreRemoteSessions(radio(r)) })
+	getRoute(api, "meshcore/remote/settings", func(r *http.Request) ([]mc.RemoteSettingSpec, error) { return mc.RemoteSettings(), nil })
+	postRoute(api, "meshcore/remote/login", func(r *http.Request, v mc.RemoteLoginRequest) (mc.RemoteSession, error) {
+		return h.CoreRemoteLogin(radio(r), v)
+	})
+	postRoute(api, "meshcore/remote/logout", func(r *http.Request, v mc.RemoteRequest) (okResult, error) {
+		return ok(h.CoreRemoteLogout(radio(r), v))
+	})
+	postRoute(api, "meshcore/remote/status", func(r *http.Request, v mc.RemoteRequest) (mc.RemoteStatus, error) {
+		return h.CoreRemoteStatus(radio(r), v)
+	})
+	postRoute(api, "meshcore/remote/telemetry", func(r *http.Request, v mc.RemoteRequest) (mc.Telemetry, error) {
+		return h.CoreRemoteTelemetry(radio(r), v)
+	})
+	postRoute(api, "meshcore/remote/get", func(r *http.Request, v mc.RemoteGetRequest) (mc.RemoteValue, error) {
+		return h.CoreRemoteGet(radio(r), v)
+	})
+	postRoute(api, "meshcore/remote/set", func(r *http.Request, v mc.RemoteSetRequest) (mc.RemoteValue, error) {
+		return h.CoreRemoteSet(radio(r), v)
+	})
+}
+
 func checkedBLE(e *radios.Entry, r *http.Request) (*transport.BLELink, error) {
 	b, err := e.BLE()
 	if err != nil {
@@ -434,7 +555,14 @@ func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	if r.URL.Path == "/api/settings/restore" {
 		limit = 65536
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	// Read into a buffer this handler owns so it can be cleared: bodies may carry
+	// a remote login password or channel secret.
+	body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	defer clear(body)
+	if e != nil {
+		return e
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
 	if e := d.Decode(out); e != nil {
 		return e

@@ -8,9 +8,10 @@ import (
 func TestLocalConfigWireAndAllowlist(t *testing.T) {
 	r, e := ReadLocalConfigRequest(0x12345678, 0x11223344, 1)
 	want := []byte{0x94, 0xc3, 0, 24, 0x0a, 22, 0x15, 0x78, 0x56, 0x34, 0x12, 0x22, 8, 0x08, 6, 0x12, 2, 0x28, 0, 0x18, 1, 0x35, 0x44, 0x33, 0x22, 0x11, 0x50, 1}
-	if e != nil || !bytes.Equal(r, want) {
-		t.Fatalf("%x %v", r, e)
+	if e != nil {
+		t.Fatal(e)
 	}
+	sameToRadio(t, r, want)
 	// Device role 2, node-info 10800, unknown length-delimited field.
 	unknown := []byte{0xa2, 0x01, 0x03, 0x01, 0x02, 0x03}
 	cfg := bytesf(nil, 1, append(varf(varf(nil, 1, 2), 7, 10800), unknown...))

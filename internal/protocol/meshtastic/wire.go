@@ -1,16 +1,40 @@
-// Package meshtastic implements a bounded subset of the public PhoneAPI wire format.
+// Package meshtastic implements the Meshtastic PhoneAPI stream protocol using
+// Go bindings generated from the pinned upstream schema (package meshpb, see
+// third_party/meshtastic-protobufs/PROVENANCE and docs/MESHTASTIC-PROTOBUFS.md).
+// It adds the stream framing, bounded validation, request/ACK correlation data
+// and secret redaction that the generated types do not provide.
 package meshtastic
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
 	"unicode/utf8"
+
+	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
+// MaxFrame is the firmware's maximum ToRadio/FromRadio size (MAX_TO_FROM_RADIO_SIZE).
 const MaxFrame = 512
 const Broadcast = uint32(0xffffffff)
+
+// Deterministic output keeps request bytes and revision inputs stable.
+var marshalOpts = proto.MarshalOptions{Deterministic: true}
+
+func marshal(m proto.Message) ([]byte, error) { return marshalOpts.Marshal(m) }
+
+// mustMarshal is used only for messages built entirely from validated values;
+// marshalling such a message cannot fail.
+func mustMarshal(m proto.Message) []byte {
+	b, e := marshal(m)
+	if e != nil {
+		panic(fmt.Sprintf("meshtastic: marshal %T: %v", m, e))
+	}
+	return b
+}
 
 type Decoder struct {
 	state byte
@@ -18,6 +42,9 @@ type Decoder struct {
 	buf   []byte
 }
 
+// Feed consumes stream bytes and emits complete frame payloads. Bytes outside a
+// frame (for example firmware debug text) are skipped; a header announcing more
+// than MaxFrame bytes is discarded and the decoder resynchronises.
 func (d *Decoder) Feed(b []byte, emit func([]byte)) {
 	for _, c := range b {
 		switch d.state {
@@ -63,98 +90,40 @@ func Frame(p []byte) ([]byte, error) {
 	return append([]byte{0x94, 0xc3, byte(len(p) >> 8), byte(len(p))}, p...), nil
 }
 
-type field struct {
-	num  uint64
-	wire uint64
-	v    uint64
-	b    []byte
+func toRadioPacket(pkt *pb.MeshPacket) ([]byte, error) {
+	b, e := marshal(&pb.ToRadio{PayloadVariant: &pb.ToRadio_Packet{Packet: pkt}})
+	if e == nil && len(b) > MaxFrame {
+		e = errors.New("request exceeds the firmware frame limit")
+	}
+	return b, e
 }
 
-func parse(p []byte) ([]field, error) {
-	if len(p) > MaxFrame {
-		return nil, errors.New("protobuf too large")
-	}
-	var out []field
-	for len(p) > 0 {
-		k, n := binary.Uvarint(p)
-		if n <= 0 || k>>3 == 0 || k>>3 > 536870911 {
-			return nil, errors.New("invalid protobuf key")
-		}
-		p = p[n:]
-		f := field{num: k >> 3, wire: k & 7}
-		switch f.wire {
-		case 0:
-			v, n := binary.Uvarint(p)
-			if n <= 0 {
-				return nil, errors.New("invalid varint")
-			}
-			f.v = v
-			p = p[n:]
-		case 1:
-			if len(p) < 8 {
-				return nil, errors.New("short fixed64")
-			}
-			f.v = binary.LittleEndian.Uint64(p)
-			p = p[8:]
-		case 2:
-			v, n := binary.Uvarint(p)
-			if n <= 0 || v > uint64(len(p)-n) {
-				return nil, errors.New("invalid length")
-			}
-			p = p[n:]
-			f.b = p[:int(v)]
-			p = p[int(v):]
-		case 5:
-			if len(p) < 4 {
-				return nil, errors.New("short fixed32")
-			}
-			f.v = uint64(binary.LittleEndian.Uint32(p))
-			p = p[4:]
-		default:
-			return nil, errors.New("unsupported wire type")
-		}
-		out = append(out, f)
-	}
-	return out, nil
+// ConfigRequest returns an unframed ToRadio.want_config_id.
+func ConfigRequest(id uint32) []byte {
+	return mustMarshal(&pb.ToRadio{PayloadVariant: &pb.ToRadio_WantConfigId{WantConfigId: id}})
 }
-func get(fs []field, n, w uint64) (field, bool) {
-	for i := len(fs) - 1; i >= 0; i-- {
-		if fs[i].num == n && fs[i].wire == w {
-			return fs[i], true
-		}
-	}
-	return field{}, false
+
+// Heartbeat returns an unframed ToRadio.heartbeat.
+func Heartbeat() []byte {
+	return mustMarshal(&pb.ToRadio{PayloadVariant: &pb.ToRadio_Heartbeat{Heartbeat: &pb.Heartbeat{}}})
 }
-func v(fs []field, n, w uint64) uint64 { f, _ := get(fs, n, w); return f.v }
-func b(fs []field, n uint64) []byte    { f, _ := get(fs, n, 2); return f.b }
-func varf(p []byte, n, v uint64) []byte {
-	p = binary.AppendUvarint(p, n<<3)
-	return binary.AppendUvarint(p, v)
-}
-func fix(p []byte, n uint64, v uint32) []byte {
-	p = binary.AppendUvarint(p, n<<3|5)
-	return binary.LittleEndian.AppendUint32(p, v)
-}
-func bytesf(p []byte, n uint64, v []byte) []byte {
-	p = binary.AppendUvarint(p, n<<3|2)
-	p = binary.AppendUvarint(p, uint64(len(v)))
-	return append(p, v...)
-}
-func ConfigRequest(id uint32) []byte { return varf(nil, 3, uint64(id)) }
-func Heartbeat() []byte              { return bytesf(nil, 7, nil) }
+
+// TextRequest returns an unframed ToRadio text packet. Direct messages request
+// a firmware ACK; broadcasts do not.
 func TextRequest(to, id uint32, channel uint8, text string) ([]byte, error) {
 	if to == 0 || id == 0 || channel > 7 || len(text) == 0 || len(text) > 200 || !utf8.ValidString(text) {
 		return nil, errors.New("invalid destination, channel or text (1–200 UTF-8 bytes)")
 	}
-	d := bytesf(varf(nil, 1, 1), 2, []byte(text))
-	p := fix(nil, 2, to)
-	p = varf(p, 3, uint64(channel))
-	p = bytesf(p, 4, d)
-	p = fix(p, 6, id)
-	if to != Broadcast {
-		p = varf(p, 10, 1)
-	}
-	return bytesf(nil, 1, p), nil
+	return toRadioPacket(&pb.MeshPacket{
+		To:      to,
+		Channel: uint32(channel),
+		Id:      id,
+		WantAck: to != Broadcast,
+		PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{
+			Portnum: pb.PortNum_TEXT_MESSAGE_APP,
+			Payload: []byte(text),
+		}},
+	})
 }
 
 type Node struct {
@@ -175,37 +144,27 @@ type Metrics struct {
 	Uptime      *uint32  `json:"uptime,omitempty"`
 }
 
-func metrics(p []byte) (*Metrics, error) {
-	f, e := parse(p)
-	if e != nil {
-		return nil, e
+func finite(f float32) bool { return !math.IsNaN(float64(f)) && !math.IsInf(float64(f), 0) }
+
+// metrics keeps only plausible device metrics; other telemetry variants are not exported.
+func metrics(t *pb.Telemetry) *Metrics {
+	dm := t.GetDeviceMetrics()
+	if dm == nil {
+		return nil
 	}
-	data := b(f, 2)
-	if data == nil {
-		return nil, nil
+	m := &Metrics{Time: t.GetTime(), Uptime: dm.UptimeSeconds}
+	if dm.BatteryLevel != nil && *dm.BatteryLevel <= 101 {
+		m.Battery = dm.BatteryLevel
 	}
-	g, e := parse(data)
-	if e != nil {
-		return nil, e
+	if v := dm.Voltage; v != nil && finite(*v) && *v >= 0 {
+		m.Voltage = v
 	}
-	m := &Metrics{Time: uint32(v(f, 1, 5))}
-	if x, ok := get(g, 1, 0); ok && x.v <= 101 {
-		n := uint32(x.v)
-		m.Battery = &n
-	}
-	if x, ok := get(g, 5, 0); ok && x.v <= math.MaxUint32 {
-		n := uint32(x.v)
-		m.Uptime = &n
-	}
-	for i, target := range []**float32{&m.Voltage, &m.ChannelUtil, &m.AirUtil} {
-		if x, ok := get(g, uint64(i+2), 5); ok {
-			n := math.Float32frombits(uint32(x.v))
-			if !math.IsNaN(float64(n)) && !math.IsInf(float64(n), 0) && n >= 0 && (i == 0 || n <= 100) {
-				*target = &n
-			}
+	for _, p := range []struct{ src, dst **float32 }{{&dm.ChannelUtilization, &m.ChannelUtil}, {&dm.AirUtilTx, &m.AirUtil}} {
+		if v := *p.src; v != nil && finite(*v) && *v >= 0 && *v <= 100 {
+			*p.dst = v
 		}
 	}
-	return m, nil
+	return m
 }
 
 type Message struct {
@@ -236,172 +195,168 @@ type Update struct {
 	RoutingChannel  uint32
 }
 
-func user(p []byte, n *Node) error {
-	f, e := parse(p)
-	if e != nil {
-		return e
-	}
-	n.Name = string(b(f, 2))
-	n.Short = string(b(f, 3))
-	return nil
+func applyUser(u *pb.User, n *Node) {
+	n.Name = u.GetLongName()
+	n.Short = u.GetShortName()
 }
-func position(p []byte, n *Node) error {
-	f, e := parse(p)
-	if e != nil {
-		return e
+func applyPosition(p *pb.Position, n *Node) {
+	if p.LatitudeI == nil || p.LongitudeI == nil {
+		return
 	}
-	a, ok := get(f, 1, 5)
-	z, ok2 := get(f, 2, 5)
-	if ok && ok2 {
-		lat, lon := float64(int32(a.v))/1e7, float64(int32(z.v))/1e7
-		if math.Abs(lat) <= 90 && math.Abs(lon) <= 180 {
-			n.Lat = &lat
-			n.Lon = &lon
-		}
+	lat, lon := float64(*p.LatitudeI)/1e7, float64(*p.LongitudeI)/1e7
+	if math.Abs(lat) <= 90 && math.Abs(lon) <= 180 {
+		n.Lat, n.Lon = &lat, &lon
 	}
-	return nil
 }
+
+var (
+	fromRadioDesc = (&pb.FromRadio{}).ProtoReflect().Descriptor()
+	adminDesc     = (&pb.AdminMessage{}).ProtoReflect().Descriptor()
+)
+
+// Decode interprets one FromRadio payload. Settings variants (config, module
+// config, channel) are additionally checked with validateStrict because their
+// bytes feed network proofs and may be edited and written back.
 func Decode(p []byte) (Update, error) {
-	f, e := parse(p)
-	if e != nil {
+	if len(p) > MaxFrame {
+		return Update{}, errors.New("protobuf too large")
+	}
+	var fr pb.FromRadio
+	if e := proto.Unmarshal(p, &fr); e != nil {
 		return Update{}, e
 	}
-	for i := len(f) - 1; i >= 0; i-- {
-		x := f[i]
-		switch x.num {
-		case 3:
-			if x.wire != 2 {
-				continue
-			}
-			g, e := parse(x.b)
-			return Update{Type: "local", Local: uint32(v(g, 1, 0))}, e
-		case 4:
-			if x.wire != 2 {
-				continue
-			}
-			g, e := parse(x.b)
-			if e != nil {
-				return Update{}, e
-			}
-			n := Node{ID: uint32(v(g, 1, 0))}
-			if q := b(g, 2); q != nil {
-				if e = user(q, &n); e != nil {
-					return Update{}, e
-				}
-			}
-			if q := b(g, 3); q != nil {
-				if e = position(q, &n); e != nil {
-					return Update{}, e
-				}
-			}
-			if sn, ok := get(g, 4, 5); ok {
-				val := math.Float32frombits(uint32(sn.v))
-				if !math.IsNaN(float64(val)) && !math.IsInf(float64(val), 0) {
-					n.SNR = &val
-				}
-			}
-			return Update{Type: "node", Node: &n}, nil
-		case 7:
-			if x.wire == 0 {
-				return Update{Type: "complete", Nonce: uint32(x.v)}, nil
-			}
-		case 8:
-			if x.wire == 0 && x.v != 0 {
-				return Update{Type: "reboot"}, nil
-			}
-		case 10:
-			if x.wire == 2 {
-				c, e := channelInfo(x.b)
-				return Update{Type: "config-10", ChannelInfo: c, NetworkMaterial: x.b}, e
-			}
-		case 5, 9:
-			if x.wire == 2 {
-				kind := "radio"
-				if x.num == 9 {
-					kind = "module"
-				}
-				c, e := configSection(kind, x.b)
-				u := Update{Type: fmt.Sprintf("config-%d", x.num), ConfigSection: c}
-				if c != nil && kind == "radio" && c.Field == 6 {
-					u.NetworkMaterial = x.b
-				}
-				if e == nil && c != nil && kind == "radio" && c.Field == 5 {
-					u.DisplayInfo, e = displayInfo(x.b)
-				}
-				return u, e
-			}
-		case 13:
-			if x.wire == 2 {
-				return Update{Type: "config-13"}, nil
-			}
-		case 2:
-			if x.wire != 2 {
-				continue
-			}
-			g, e := parse(x.b)
-			if e != nil {
-				return Update{}, e
-			}
-			d, e := parse(b(g, 4))
-			if e != nil {
-				return Update{}, e
-			}
-			n := Node{ID: uint32(v(g, 1, 5))}
-			if sn, ok := get(g, 8, 5); ok {
-				val := math.Float32frombits(uint32(sn.v))
-				if !math.IsNaN(float64(val)) && !math.IsInf(float64(val), 0) {
-					n.SNR = &val
-				}
-			}
-			payload := b(d, 2)
-			switch v(d, 1, 0) {
-			case 1:
-				if !utf8.Valid(payload) || len(payload) == 0 || v(g, 3, 0) > 7 || n.ID == 0 {
-					return Update{}, errors.New("invalid text packet")
-				}
-				return Update{Type: "text", Node: &n, Message: &Message{From: n.ID, To: uint32(v(g, 2, 5)), ID: uint32(v(g, 6, 5)), Channel: uint8(v(g, 3, 0)), Text: string(payload), Status: "received"}}, nil
-			case 3:
-				if e = position(payload, &n); e != nil {
-					return Update{}, e
-				}
-				return Update{Type: "node", Node: &n}, nil
-			case 4:
-				if e = user(payload, &n); e != nil {
-					return Update{}, e
-				}
-				return Update{Type: "node", Node: &n}, nil
-			case 67:
-				n.Metrics, e = metrics(payload)
-				if e != nil {
-					return Update{}, e
-				}
-				return Update{Type: "telemetry", Node: &n}, nil
-			case 6:
-				a, e := decodeAdminDisplay(payload, n.ID, uint32(v(g, 2, 5)), uint32(v(d, 6, 5)))
-				return Update{Type: "admin-display", AdminDisplay: a}, e
-			case 5:
-				r, e := parse(payload)
-				if e != nil {
-					return Update{}, e
-				}
-				// Routing is a oneof. A route request/reply or missing variant is not an ACK.
-				for j := len(r) - 1; j >= 0; j-- {
-					a := r[j]
-					if (a.num == 1 || a.num == 2) && a.wire == 2 {
-						break
-					}
-					if a.num == 3 && a.wire == 0 {
-						if v(d, 6, 5) == 0 || n.ID == 0 || v(g, 2, 5) == 0 || v(g, 3, 0) > 7 {
-							return Update{}, errors.New("invalid routing identity")
-						}
-						return Update{Type: "routing", RequestID: uint32(v(d, 6, 5)), RoutingCode: a.v, RoutingFrom: n.ID, RoutingTo: uint32(v(g, 2, 5)), RoutingChannel: uint32(v(g, 3, 0))}, nil
-					}
-				}
-				return Update{Type: "packet", Node: &n}, nil
-			default:
-				return Update{Type: "packet", Node: &n}, nil
-			}
+	switch v := fr.PayloadVariant.(type) {
+	case *pb.FromRadio_MyInfo:
+		return Update{Type: "local", Local: v.MyInfo.GetMyNodeNum()}, nil
+	case *pb.FromRadio_NodeInfo:
+		ni := v.NodeInfo
+		n := Node{ID: ni.GetNum()}
+		if ni.User != nil {
+			applyUser(ni.User, &n)
 		}
+		if ni.Position != nil {
+			applyPosition(ni.Position, &n)
+		}
+		if s := ni.GetSnr(); s != 0 && finite(s) {
+			n.SNR = &s
+		}
+		return Update{Type: "node", Node: &n}, nil
+	case *pb.FromRadio_ConfigCompleteId:
+		return Update{Type: "complete", Nonce: v.ConfigCompleteId}, nil
+	case *pb.FromRadio_Rebooted:
+		if v.Rebooted {
+			return Update{Type: "reboot"}, nil
+		}
+	case *pb.FromRadio_Channel:
+		if e := validateStrict(p, fromRadioDesc); e != nil {
+			return Update{}, e
+		}
+		c, e := channelInfo(v.Channel)
+		return Update{Type: "config-10", ChannelInfo: c, NetworkMaterial: rawField(p, 10)}, e
+	case *pb.FromRadio_Config:
+		if e := validateStrict(p, fromRadioDesc); e != nil {
+			return Update{}, e
+		}
+		u := Update{Type: "config-5", ConfigSection: configSection("radio", v.Config)}
+		if u.ConfigSection != nil && u.ConfigSection.Field == 6 {
+			u.NetworkMaterial = rawField(p, 5)
+		}
+		if d := v.Config.GetDisplay(); d != nil {
+			u.DisplayInfo = displayInfo(d)
+		}
+		return u, nil
+	case *pb.FromRadio_ModuleConfig:
+		if e := validateStrict(p, fromRadioDesc); e != nil {
+			return Update{}, e
+		}
+		return Update{Type: "config-9", ConfigSection: configSection("module", v.ModuleConfig)}, nil
+	case *pb.FromRadio_Metadata:
+		return Update{Type: "config-13"}, nil
+	case *pb.FromRadio_Packet:
+		return decodePacket(v.Packet)
 	}
 	return Update{Type: "other"}, nil
+}
+
+func decodePacket(pkt *pb.MeshPacket) (Update, error) {
+	n := Node{ID: pkt.GetFrom()}
+	if s := pkt.GetRxSnr(); s != 0 && finite(s) {
+		n.SNR = &s
+	}
+	d := pkt.GetDecoded()
+	payload := d.GetPayload()
+	switch d.GetPortnum() {
+	case pb.PortNum_TEXT_MESSAGE_APP:
+		if !utf8.Valid(payload) || len(payload) == 0 || pkt.GetChannel() > 7 || n.ID == 0 {
+			return Update{}, errors.New("invalid text packet")
+		}
+		return Update{Type: "text", Node: &n, Message: &Message{From: n.ID, To: pkt.GetTo(), ID: pkt.GetId(), Channel: uint8(pkt.GetChannel()), Text: string(payload), Status: "received"}}, nil
+	case pb.PortNum_POSITION_APP:
+		var pos pb.Position
+		if e := proto.Unmarshal(payload, &pos); e != nil {
+			return Update{}, e
+		}
+		applyPosition(&pos, &n)
+		return Update{Type: "node", Node: &n}, nil
+	case pb.PortNum_NODEINFO_APP:
+		var u pb.User
+		if e := proto.Unmarshal(payload, &u); e != nil {
+			return Update{}, e
+		}
+		applyUser(&u, &n)
+		return Update{Type: "node", Node: &n}, nil
+	case pb.PortNum_TELEMETRY_APP:
+		var t pb.Telemetry
+		if e := proto.Unmarshal(payload, &t); e != nil {
+			return Update{}, e
+		}
+		n.Metrics = metrics(&t)
+		return Update{Type: "telemetry", Node: &n}, nil
+	case pb.PortNum_ADMIN_APP:
+		a, e := decodeAdmin(payload, n.ID, pkt.GetTo(), d.GetRequestId())
+		return Update{Type: "admin-display", AdminDisplay: a}, e
+	case pb.PortNum_ROUTING_APP:
+		var r pb.Routing
+		if e := proto.Unmarshal(payload, &r); e != nil {
+			return Update{}, e
+		}
+		// Routing is a oneof. A route request/reply or missing variant is not an ACK.
+		reason, ok := r.Variant.(*pb.Routing_ErrorReason)
+		if !ok {
+			return Update{Type: "packet", Node: &n}, nil
+		}
+		if d.GetRequestId() == 0 || n.ID == 0 || pkt.GetTo() == 0 || pkt.GetChannel() > 7 {
+			return Update{}, errors.New("invalid routing identity")
+		}
+		return Update{Type: "routing", RequestID: d.GetRequestId(), RoutingCode: uint64(reason.ErrorReason), RoutingFrom: n.ID, RoutingTo: pkt.GetTo(), RoutingChannel: pkt.GetChannel()}, nil
+	}
+	return Update{Type: "packet", Node: &n}, nil
+}
+
+// oneofNumber reports the set member of the message's only oneof, or the field
+// number of an unknown length-delimited member (a variant newer than the pinned
+// schema), so capability inventory still sees it.
+func oneofNumber(m protoreflect.Message) protowire.Number {
+	o := m.Descriptor().Oneofs().Get(0)
+	if fd := m.WhichOneof(o); fd != nil {
+		return fd.Number()
+	}
+	var num protowire.Number
+	b := m.GetUnknown()
+	for len(b) > 0 {
+		n, typ, l := protowire.ConsumeTag(b)
+		if l < 0 {
+			return 0
+		}
+		b = b[l:]
+		l = protowire.ConsumeFieldValue(n, typ, b)
+		if l < 0 {
+			return 0
+		}
+		if typ == protowire.BytesType && n <= 64 {
+			num = n
+		}
+		b = b[l:]
+	}
+	return num
 }

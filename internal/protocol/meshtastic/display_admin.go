@@ -1,8 +1,10 @@
 package meshtastic
 
 import (
-	"encoding/binary"
 	"errors"
+
+	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
+	"google.golang.org/protobuf/proto"
 )
 
 // DisplayEdit exposes only local, non-RF display settings. A fresh read is required.
@@ -21,69 +23,93 @@ type DisplaySettings struct {
 	Revision string      `json:"revision"`
 	Display  DisplayInfo `json:"display"`
 }
+
+// AdminDisplayReply is a correlated local admin get_*_response. Config holds
+// the exact reported bytes of the returned Config (and, for the generic section
+// API, ModuleConfig, Channel or User) message; Section names which one. Config
+// and Passkey are secrets and must never be logged or returned to clients.
 type AdminDisplayReply struct {
 	RequestID, From, To uint32
 	Config, Passkey     []byte
+	Section             string
 }
 
-func localAdminPacket(local, id uint32, admin []byte, read bool) ([]byte, error) {
+// localAdminPacket wraps an AdminMessage in a correlated, ACK-requested
+// MeshPacket addressed to the local node. Reads also request a response.
+func localAdminPacket(local, id uint32, admin *pb.AdminMessage, read bool) ([]byte, error) {
 	if local == 0 || local == Broadcast || id == 0 {
 		return nil, errors.New("invalid local admin identity")
 	}
-	d := bytesf(varf(nil, 1, 6), 2, admin)
-	if read {
-		d = varf(d, 3, 1)
+	if len(admin.SessionPasskey) != 0 && len(admin.SessionPasskey) != 8 {
+		return nil, errors.New("invalid admin session key")
 	}
-	p := fix(nil, 2, local)
-	p = bytesf(p, 4, d)
-	p = fix(p, 6, id)
-	p = varf(p, 10, 1)
-	return Frame(bytesf(nil, 1, p))
+	payload, e := marshal(admin)
+	if e != nil {
+		return nil, e
+	}
+	p, e := toRadioPacket(&pb.MeshPacket{
+		To:      local,
+		Id:      id,
+		WantAck: true,
+		PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{
+			Portnum:      pb.PortNum_ADMIN_APP,
+			Payload:      payload,
+			WantResponse: read,
+		}},
+	})
+	if e != nil {
+		return nil, e
+	}
+	return Frame(p)
 }
 func ReadDisplayRequest(local, id uint32) ([]byte, error) {
-	return localAdminPacket(local, id, varf(nil, 5, 4), true)
+	return ReadLocalConfigRequest(local, id, 5)
 }
 func WriteDisplayRequest(local, id uint32, config, key []byte) ([]byte, error) {
 	if _, e := ValidateDisplayConfig(config); e != nil {
 		return nil, e
 	}
-	if len(key) != 0 && len(key) != 8 {
-		return nil, errors.New("invalid admin session key")
-	}
-	a := bytesf(nil, 34, config)
-	if len(key) > 0 {
-		a = bytesf(a, 101, key)
-	}
-	return localAdminPacket(local, id, a, false)
+	return setConfigRequest(local, id, config, key)
 }
 
-// Reject ambiguous or multiple Config variants; preserve unedited display fields.
+// setConfigRequest builds AdminMessage.set_config from already validated
+// Config bytes; unknown fields are carried through unchanged.
+func setConfigRequest(local, id uint32, config, key []byte) ([]byte, error) {
+	var c pb.Config
+	if e := proto.Unmarshal(config, &c); e != nil {
+		return nil, e
+	}
+	return localAdminPacket(local, id, &pb.AdminMessage{SessionPasskey: key, PayloadVariant: &pb.AdminMessage_SetConfig{SetConfig: &c}}, false)
+}
+
+// decodeVariantConfig strictly decodes Config bytes that must contain exactly
+// the given variant and nothing else at the top level.
+func decodeVariantConfig(config []byte, variant uint64) (*pb.Config, error) {
+	if len(config) > MaxFrame {
+		return nil, errors.New("configuration too large")
+	}
+	if e := validateStrict(config, configDesc); e != nil {
+		return nil, e
+	}
+	var c pb.Config
+	if e := proto.Unmarshal(config, &c); e != nil {
+		return nil, e
+	}
+	if fd := c.ProtoReflect().WhichOneof(configOneof); fd == nil || uint64(fd.Number()) != variant || len(c.ProtoReflect().GetUnknown()) != 0 {
+		return nil, errors.New("unexpected configuration variant")
+	}
+	return &c, nil
+}
+
+// ValidateDisplayConfig rejects ambiguous or multiple Config variants and
+// returns the known display fields; unedited and unknown fields are preserved
+// by EditDisplayConfig.
 func ValidateDisplayConfig(config []byte) (DisplayInfo, error) {
-	f, e := parse(config)
+	c, e := decodeVariantConfig(config, 5)
 	if e != nil {
-		return DisplayInfo{}, e
+		return DisplayInfo{}, errors.New("expected exactly one unambiguous display config variant: " + e.Error())
 	}
-	if len(f) != 1 || f[0].num != 5 || f[0].wire != 2 {
-		return DisplayInfo{}, errors.New("expected exactly one display config variant")
-	}
-	g, e := parse(f[0].b)
-	if e != nil {
-		return DisplayInfo{}, e
-	}
-	seen := map[uint64]bool{}
-	for _, x := range g {
-		if x.num == 1 || x.num == 3 || x.num == 5 || x.num == 9 || x.num == 10 {
-			if seen[x.num] || x.wire != 0 || ((x.num == 5 || x.num == 9 || x.num == 10) && x.v > 1) || x.v > 0xffffffff {
-				return DisplayInfo{}, errors.New("ambiguous display setting")
-			}
-			seen[x.num] = true
-		}
-	}
-	d, e := displayInfo(config)
-	if e != nil {
-		return DisplayInfo{}, e
-	}
-	return *d, nil
+	return *displayInfo(c.GetDisplay()), nil
 }
 func EditDisplayConfig(config []byte, edit DisplayEdit) ([]byte, DisplayInfo, error) {
 	d, e := ValidateDisplayConfig(config)
@@ -93,83 +119,21 @@ func EditDisplayConfig(config []byte, edit DisplayEdit) ([]byte, DisplayInfo, er
 	if !edit.Confirm || (edit.ScreenOnSeconds == nil && edit.Flip == nil && edit.CarouselSeconds == nil && edit.Bold == nil && edit.WakeOnMotion == nil) {
 		return nil, d, errors.New("explicit confirmation and display change required")
 	}
-	if edit.ScreenOnSeconds != nil && *edit.ScreenOnSeconds > 86400 && *edit.ScreenOnSeconds != ^uint32(0) {
-		return nil, d, errors.New("screen timeout must be 0–86400 seconds or 4294967295 for always on")
-	}
-	if edit.CarouselSeconds != nil && *edit.CarouselSeconds != 0 && (*edit.CarouselSeconds < 15 || *edit.CarouselSeconds > 900) {
-		return nil, d, errors.New("carousel interval must be 0 or 15–900 seconds")
-	}
-	changes := map[uint64]uint64{}
-	if edit.ScreenOnSeconds != nil {
-		changes[1] = uint64(*edit.ScreenOnSeconds)
-	}
-	if edit.CarouselSeconds != nil {
-		changes[3] = uint64(*edit.CarouselSeconds)
-	}
-	for n, value := range map[uint64]*bool{5: edit.Flip, 9: edit.Bold, 10: edit.WakeOnMotion} {
-		if value != nil {
-			changes[n] = 0
-			if *value {
-				changes[n] = 1
-			}
+	changes := map[string]any{}
+	for name, v := range map[string]*uint32{"screen_on_secs": edit.ScreenOnSeconds, "auto_screen_carousel_secs": edit.CarouselSeconds} {
+		if v != nil {
+			changes[name] = *v
 		}
 	}
-	f, _ := parse(config)
-	g, _ := parse(f[0].b)
-	var out []byte
-	for _, x := range g {
-		if _, changed := changes[x.num]; changed {
-			continue
-		}
-		switch x.wire {
-		case 0:
-			out = varf(out, x.num, x.v)
-		case 1:
-			out = binary.AppendUvarint(out, x.num<<3|1)
-			out = binary.LittleEndian.AppendUint64(out, x.v)
-		case 2:
-			out = bytesf(out, x.num, x.b)
-		case 5:
-			out = fix(out, x.num, uint32(x.v))
+	for name, v := range map[string]*bool{"flip_screen": edit.Flip, "heading_bold": edit.Bold, "wake_on_tap_or_motion": edit.WakeOnMotion} {
+		if v != nil {
+			changes[name] = *v
 		}
 	}
-	for _, n := range []uint64{1, 3, 5, 9, 10} {
-		if value, ok := changes[n]; ok {
-			out = varf(out, n, value)
-		}
-	}
-	cfg := bytesf(nil, 5, out)
-	d, e = ValidateDisplayConfig(cfg)
-	return cfg, d, e
-}
-func decodeAdminDisplay(payload []byte, from, to, request uint32) (*AdminDisplayReply, error) {
-	f, e := parse(payload)
+	out, _, e := EditSection("config.display", config, changes, EditOptions{})
 	if e != nil {
-		return nil, e
+		return nil, d, e
 	}
-	// Exactly one payload variant, optional passkey. Unknown variants ignored.
-	var config, key []byte
-	count := 0
-	keys := 0
-	for _, x := range f {
-		if x.num == 101 {
-			keys++
-			if keys > 1 || x.wire != 2 || len(x.b) != 8 {
-				return nil, errors.New("invalid admin key")
-			}
-			key = x.b
-			continue
-		}
-		count++
-		if x.num == 6 && x.wire == 2 {
-			config = x.b
-		}
-	}
-	if count != 1 || config == nil || from == 0 || to == 0 || request == 0 {
-		return nil, nil
-	}
-	if AdminConfigVariant(config) == 0 {
-		return nil, errors.New("invalid or unsupported local admin config")
-	}
-	return &AdminDisplayReply{request, from, to, append([]byte(nil), config...), append([]byte(nil), key...)}, nil
+	d, e = ValidateDisplayConfig(out)
+	return out, d, e
 }

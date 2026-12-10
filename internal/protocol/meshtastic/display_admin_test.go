@@ -8,9 +8,10 @@ import (
 func TestDisplayAdminWire(t *testing.T) {
 	r, e := ReadDisplayRequest(0x12345678, 0x11223344)
 	want := []byte{0x94, 0xc3, 0, 24, 0x0a, 22, 0x15, 0x78, 0x56, 0x34, 0x12, 0x22, 8, 0x08, 6, 0x12, 2, 0x28, 4, 0x18, 1, 0x35, 0x44, 0x33, 0x22, 0x11, 0x50, 1}
-	if e != nil || !bytes.Equal(r, want) {
-		t.Fatalf("got %x err %v want %x", r, e, want)
+	if e != nil {
+		t.Fatal(e)
 	}
+	sameToRadio(t, r, want)
 }
 func TestEditDisplayPreservesUnknown(t *testing.T) {
 	cfg := []byte{0x2a, 7, 0x08, 60, 0x38, 1, 0x80, 1, 1}

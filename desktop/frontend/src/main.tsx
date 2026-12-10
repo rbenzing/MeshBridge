@@ -1,8 +1,9 @@
 import React,{useState,useEffect,useRef,useCallback,FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
+import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,nativeBLE,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
 import {Run,Field,Check,Records,Item,Status,usePoll} from './ui';
 import {SettingsView} from './settings';
+import {BleScan,BleProblemNote} from './ble';
 
 type Notification={enabled:boolean;lastError?:string};
 
@@ -42,6 +43,7 @@ function App(){
     </div>
     <Status>{selected?.retrying?'Automatic reconnect active. ':''}{selected?.lastError||''}{notification?.lastError?` Notifications: ${notification.lastError}`:''}</Status>
     <p className="error" role="alert">{error}</p>
+    <BleProblemNote error={error}/>
    </section>
    <RadioWorkspace key={active} radio={active} initial={selected} profiles={profiles} refresh={reload} run={run} busy={busy}/>
   </main>
@@ -64,32 +66,39 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
   }catch(e){if(mounted.current&&g===generation.current&&id===requestId.current)setPollError(message(e))}
  },[radio]);
  usePoll(poll,600);
- const kind=(v:string)=>{setSpec(s=>({...s,kind:v}));if(v!=='serial'&&v!=='tcp')setAuto(false)};
+ const autoKinds=['serial','tcp',nativeBLE];
+ const kind=(v:string)=>{setSpec(s=>({...s,kind:v,protocol:v===nativeBLE&&s.protocol==='raw'?'meshtastic':s.protocol,address:v===s.kind?s.address:''}));if(!autoKinds.includes(v))setAuto(false)};
  const change=(v:Partial<Spec>)=>setSpec(s=>({...s,...v}));
  const current=state?.spec?.protocol||spec.protocol;
  const connected=!!state?.connected;
  const connectionLocked=connected||!!initial?.connected||!!initial?.retrying;
+ const ble=spec.kind===nativeBLE;
+ const [scanning,setScanning]=useState(false);
+ const loadProfile=(name:string)=>{setProfile(name);const p=profiles.find(x=>x.name===name);if(p){setSpec(normalizeSpec(p.spec));setAuto(p.auto&&autoKinds.includes(p.spec.kind));setProfileName(name)}};
+ const connect=()=>run(async()=>{await api('connect',radio,{...spec,auto});generation.current++;cursor.current=0;setLogs([]);await poll();await refresh()});
  return <>
   <section aria-labelledby="connection-title">
    <h2 id="connection-title">Connection &amp; profiles</h2>
    <div className="toolbar">
-    <Field label="Saved profile"><select value={profile} disabled={busy||connectionLocked} onChange={e=>{const name=e.target.value;setProfile(name);const p=profiles.find(x=>x.name===name);if(p){setSpec(normalizeSpec(p.spec));setAuto(p.auto&&['serial','tcp'].includes(p.spec.kind));setProfileName(name)}}}><option value="">Select profile</option>{profiles.map(p=><option key={p.name}>{p.name}</option>)}</select></Field>
+    <Field label="Saved profile"><select value={profile} disabled={busy||connectionLocked} onChange={e=>loadProfile(e.target.value)}><option value="">Select profile</option>{profiles.map(p=><option key={p.name}>{p.name}</option>)}</select></Field>
     <Field label="Profile name"><input maxLength={40} value={profileName} onChange={e=>setProfileName(e.target.value)}/></Field>
     <button disabled={busy||!profileName.trim()} onClick={()=>run(async()=>{const name=profileName.trim();await api('profiles/save','default',{name,spec,auto});await refresh();setProfile(name)})}>Save profile</button>
     <button disabled={busy||!profile} onClick={()=>run(async()=>{if(!await ask(`Delete the saved profile "${profile}"?`))return;await api('profiles/delete','default',{name:profile});setProfile('');await refresh()})}>Delete profile</button>
    </div>
-   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('connect',radio,{...spec,auto});generation.current++;cursor.current=0;setLogs([]);await poll();await refresh()})}}>
-    <Field label="Transport"><select value={spec.kind} disabled={busy||connectionLocked} onChange={e=>kind(e.target.value)}><option value="simulator">Simulator</option><option value="serial">USB / COM</option><option value="tcp">TCP</option><option value="ble" disabled>Bluetooth LE (native BLE not yet available)</option></select></Field>
-    <Field label="Address"><input value={spec.address} list="ports" disabled={busy||connectionLocked||spec.kind==='simulator'} onChange={e=>change({address:e.target.value})} placeholder="COM5 or host:4403"/><datalist id="ports">{ports.map(p=><option key={p.address} value={p.address}>{p.name}{p.vid?` [${p.vid}:${p.pid}]`:''}</option>)}</datalist></Field>
-    <Field label="Protocol"><select value={spec.protocol} disabled={busy||connectionLocked} onChange={e=>change({protocol:e.target.value as Spec['protocol']})}><option value="raw">Raw console</option><option value="meshtastic">Meshtastic</option><option value="meshcore">MeshCore companion</option></select></Field>
-    <Field label="Baud"><select value={spec.baud} disabled={busy||connectionLocked||spec.kind!=='serial'} onChange={e=>change({baud:Number(e.target.value)})}>{[9600,19200,38400,57600,115200,230400].map(v=><option key={v} value={v}>{v}</option>)}</select></Field>
-    <Check label="Auto reconnect (USB/TCP)" value={auto} onChange={setAuto} disabled={busy||connectionLocked||!['serial','tcp'].includes(spec.kind)}/>
-    <button type="button" disabled={busy||connectionLocked} onClick={()=>run(async()=>{const p=await api<Port[]>('devices',radio);setPorts(p??[]);kind('serial');if(p?.length===1)change({address:p[0].address});if(!p?.length)throw Error('No serial ports found')})}>Scan ports</button>
-    <button disabled={busy||connectionLocked}>Connect</button>
+   <form onSubmit={e=>{e.preventDefault();connect()}}>
+    <Field label="Transport"><select value={spec.kind} disabled={busy||connectionLocked} onChange={e=>kind(e.target.value)}><option value="simulator">Simulator</option><option value="serial">USB / COM</option><option value="tcp">TCP</option><option value={nativeBLE}>Bluetooth (native)</option></select></Field>
+    <Field label={ble?'Bluetooth address (identifier)':'Address'}><input value={spec.address} list={ble?undefined:'ports'} disabled={busy||connectionLocked||spec.kind==='simulator'} onChange={e=>change({address:e.target.value})} placeholder={ble?'Select a scan result':'COM5 or host:4403'}/><datalist id="ports">{ports.map(p=><option key={p.address} value={p.address}>{p.name}{p.vid?` [${p.vid}:${p.pid}]`:''}</option>)}</datalist></Field>
+    <Field label={ble?'Firmware':'Protocol'}><select value={spec.protocol} disabled={busy||connectionLocked} onChange={e=>change({protocol:e.target.value as Spec['protocol']})}>{!ble&&<option value="raw">Raw console</option>}<option value="meshtastic">Meshtastic</option><option value="meshcore">MeshCore companion</option></select></Field>
+    {!ble&&<Field label="Baud"><select value={spec.baud} disabled={busy||connectionLocked||spec.kind!=='serial'} onChange={e=>change({baud:Number(e.target.value)})}>{[9600,19200,38400,57600,115200,230400].map(v=><option key={v} value={v}>{v}</option>)}</select></Field>}
+    <Check label="Auto reconnect (USB/TCP/Bluetooth)" value={auto} onChange={setAuto} disabled={busy||connectionLocked||!autoKinds.includes(spec.kind)}/>
+    {!ble&&<button type="button" disabled={busy||connectionLocked} onClick={()=>run(async()=>{const p=await api<Port[]>('devices',radio);setPorts(p??[]);kind('serial');if(p?.length===1)change({address:p[0].address});if(!p?.length)throw Error('No serial ports found')})}>Scan ports</button>}
+    <button disabled={busy||connectionLocked||(ble&&(scanning||!spec.address))}>Connect</button>
     <button type="button" disabled={busy} onClick={()=>run(async()=>{await api('disconnect',radio,{});await poll();await refresh()})}>Disconnect</button>
    </form>
-   <p className="muted">Bluetooth LE: native BLE is not yet available in the desktop application. Use USB / COM, TCP, or the browser host's Web Bluetooth.</p>
-   <Status>{state?.connected?`Connected via ${state.spec.kind} · ${current}`:'Disconnected'} {initial?.lastError||''}</Status>
+   {ble&&!connectionLocked&&<BleScan selected={spec.address} onSelect={r=>change({address:r.address,protocol:r.protocol})} onRunning={setScanning} run={run} busy={busy} disabled={connectionLocked}/>}
+   {ble&&<p className="muted">Pair PIN-protected radios in Windows Settings › Bluetooth &amp; devices first. The Bluetooth address only identifies the radio; it does not prove the radio’s identity. Saved profiles can store this endpoint.</p>}
+   <Status>{state?.connected?`Connected via ${state.spec.kind===nativeBLE?'native Bluetooth':state.spec.kind} · ${current}`:'Disconnected'} {initial?.lastError||''}</Status>
+   <BleProblemNote error={initial?.lastError}/>
    <p className="error" role="alert">{pollError||state?.historyError||state?.meshcore?.historyError||''}</p>
   </section>
   <nav className="nav" aria-label="Radio views">{tabs.map(([id,title])=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{title}</button>)}</nav>

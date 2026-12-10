@@ -44,3 +44,8 @@ EXIT=0
 $ go mod verify
 all modules verified
 EXIT=0
+$ go mod tidy
+EXIT=0
+$ go mod verify
+all modules verified
+EXIT=0

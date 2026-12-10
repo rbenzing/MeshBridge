@@ -60,14 +60,14 @@ function Press-DialogButton($dialog, [string]$automationId) {
   $null = [MeshBridgeTest.User32]::PostMessage([IntPtr]$b.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
 }
 function Complete-FileDialog($dialog, [string]$path) {
-  # 1001 is the shell dialog's file name edit; 1 is Save/Open.
-  $edit = Wait-For 'file name field' { Find-Win32 $dialog '1001' 'Edit' }
+  # File name edit: 1001 in the save dialog, 1148 (inside the name combo box) in the open dialog; 1 is Save/Open.
+  $edit = Wait-For 'file name field' { $x = Find-Win32 $dialog '1001' 'Edit'; if (-not $x) { $x = Find-Win32 $dialog '1148' 'Edit' }; $x }
   $null = [MeshBridgeTest.User32]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $path) # WM_SETTEXT
   Press-DialogButton $dialog '1'
 }
 # Chromium's <select> exposes no selection pattern to the managed UIA client: focus it and use the keyboard.
 function Select-NextOption($parent, [string]$combo, [int]$steps) {
-  $c = Wait-For "combo '$combo'" { Find-Named $parent $combo $CT::ComboBox }
+  $c = Wait-For "focusable combo '$combo'" { $x = Find-Named $parent $combo $CT::ComboBox; if ($x -and $x.Current.IsEnabled -and $x.Current.IsKeyboardFocusable) { $x } }
   $c.SetFocus()
   Add-Type -AssemblyName System.Windows.Forms
   for ($i = 0; $i -lt $steps; $i++) { [System.Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep -Milliseconds 200 }
@@ -134,15 +134,16 @@ try {
 
   # 5. Real open dialog imports a backup bundle; malformed files are rejected in Go.
   Select-NextOption $window 'Protocol' 1 # Raw console -> Meshtastic
+  $openBackup = 'Open encrypted backup' + [char]0x2026 # keep this script ASCII for Windows PowerShell 5.1
   Invoke-Button $window 'Connect'
   Invoke-Button $window 'Settings'
   $good = Join-Path $files 'backup-good.json'; '{"bundle":"uia-native-dialog-test"}' | Set-Content -Encoding ascii -NoNewline $good
   $bad = Join-Path $files 'backup-bad.json'; '{"bundle":"x","extra":1}' | Set-Content -Encoding ascii -NoNewline $bad
-  Invoke-Button $window 'Open encrypted backup…'
+  Invoke-Button $window $openBackup
   Complete-FileDialog (Wait-Dialog $p.Id 'Open encrypted MeshBridge settings backup') $good
   $null = Wait-For 'backup loaded' { Find-Text $window 'Encrypted backup loaded' }
   Write-Host 'PASS open dialog: backup bundle loaded'
-  Invoke-Button $window 'Open encrypted backup…'
+  Invoke-Button $window $openBackup
   Complete-FileDialog (Wait-Dialog $p.Id 'Open encrypted MeshBridge settings backup') $bad
   $null = Wait-For 'invalid backup error' { Find-Text $window 'invalid backup file' }
   Write-Host 'PASS open dialog: malformed backup rejected'

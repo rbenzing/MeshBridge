@@ -205,6 +205,14 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	if e != nil || !strings.Contains(contacts, "Demo pending") || strings.Contains(contacts, `"pending":[{`) {
 		return fmt.Errorf("MeshCore contact approval evidence missing: %v %s", e, contacts)
 	}
+	scan, e := d.Request("ble/scan", "default", "")
+	if e != nil || !strings.Contains(scan, `"running":false`) || !(strings.Contains(scan, `"cancelled":true`) || strings.Contains(scan, `"error":`)) {
+		return fmt.Errorf("native BLE scan was not cancelled or failed visibly: %v %s", e, scan)
+	}
+	profiles, e := d.Request("profiles", "default", "")
+	if e != nil || !strings.Contains(profiles, `"name":"native-ble-profile"`) || !strings.Contains(profiles, `"kind":"ble-native"`) {
+		return fmt.Errorf("native BLE profile evidence missing: %v %s", e, profiles)
+	}
 	// Expected exports in UI order: the overwrite attempt and the cancelled dialog
 	// must not have produced a file of their own.
 	files := []struct{ name, want string }{

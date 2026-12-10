@@ -15,10 +15,16 @@ whose methods are the whole renderer-to-native surface:
 UI-provided and device-supplied strings are rendered as React text, never HTML. Do not run the desktop and the
 browser host against the same databases at the same time.
 
-Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md). Two
-rows are intentionally not at parity: **Bluetooth LE** (the desktop shows "native BLE not yet available"; the
-bridge refuses `kind: ble`; native BLE is a separate work package) and the browser **Web Notification API**
-(replaced by the native notifications toggle, whose OS display is owned by the notifications work package).
+Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
+
+**Bluetooth**: the desktop uses the Go-native OS Bluetooth central (`ble-native`, `internal/transport`). The
+Connection panel offers "Bluetooth (native)" with a firmware picker, a scan (1–30 s) with progress and cancel
+showing name, RSSI and firmware (the address is shown only as an identifier), select → connect with optional
+auto-reconnect, and saving the endpoint as a profile. Failures are explained distinctly: pairing required (pair
+the radio and enter its PIN in Windows Settings › Bluetooth & devices), firmware profile mismatch, link lost,
+payload too large, adapter off/unavailable, timeout. The browser-only Web Bluetooth lease (`kind: ble`) is not
+available in the desktop; the bridge refuses it. The browser **Web Notification API** is replaced by the native
+notifications toggle, whose OS display is owned by the notifications work package.
 
 ## Dependencies (pinned and locked)
 
@@ -59,7 +65,8 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
   backup exports (including refused overwrite and cancelled dialog), profiles, Meshtastic chat, display and
   device/position/power configuration, Meshtastic extended backup and restore, history search/read/export,
   offline outbox with declined and accepted release, MeshCore chat, rename/clock/position/power/policy, contact
-  approval, channel slot write, all-channel backup and restore, and radio removal with declined and accepted
+  approval, channel slot write, all-channel backup and restore, native Bluetooth scan controls (start, status,
+  settled outcome; no device required) and a `ble-native` profile, and radio removal with declined and accepted
   confirmation. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
   the exported files and the prompts shown, and reopens both databases after a normal window shutdown. The smoke
   script and harness are absent from the production build (tag-gated; marker scan with positive control).
@@ -72,6 +79,8 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
 
 Verified on Windows 11 x64 with Go 1.27.5, Node 24.22.1, npm 11.19.1 and WebView2 158 — see
 `evidence/0.6.21-windows/SUMMARY.txt` for commands, exit codes and hashes. Not verified: physical radios
-(USB/TCP against real firmware), native BLE (not implemented), native OS notification display, other operating
-systems, code signing/installer packaging, and a manual screen-reader/keyboard audit. The milestone gate status is
-decided by the coordinator from the evidence; this README does not claim a gate has passed.
+(USB/TCP/native Bluetooth against real firmware), the native Bluetooth scan running → cancel path on a powered
+adapter (the host's Bluetooth radio was off, so the smoke tests exercised the classified adapter-off path),
+native OS notification display, other operating systems, code signing/installer packaging, and a manual
+screen-reader/keyboard audit. The milestone gate status is decided by the coordinator from the evidence; this
+README does not claim a gate has passed.

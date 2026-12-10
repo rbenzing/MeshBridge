@@ -170,6 +170,29 @@
   step('remove radio with native confirmation');
   await fill('New radio ID','fourth');await click('Add radio');
   await wait('fourth radio',()=>field('Active radio')?.value==='fourth');
+  step('native Bluetooth scan controls (no device required)');
+  const conn='Connection & profiles';
+  await fill('Transport','ble-native');
+  await wait('firmware picker',()=>field('Firmware')&&![...field('Firmware').options].some(o=>o.value==='raw'));
+  if(button('Connect'))throw Error('Connect enabled without a selected Bluetooth radio');
+  await fill('Scan duration (seconds)',30);await click('Scan for radios');
+  // With the adapter off the OS ends the scan within milliseconds, so settle before choosing the path.
+  await wait('scan running or failed',()=>contains(conn,'Scanning…')||contains(conn,'Scan failed'));await sleep(1500);
+  const scanState=contains(conn,'Scanning…')?'running':'failed';
+  if(scanState==='running'){
+   await wait('scan progress',()=>section(conn).querySelector('progress[aria-label="Scan progress"]'));
+   await click('Cancel scan');await waitIn(conn,'Scan cancelled');
+   const list=section(conn).querySelector('[aria-label="Bluetooth scan results"]');
+   if(!list&&!contains(conn,'No Meshtastic or MeshCore radios found'))throw Error('Cancelled empty scan did not render its empty state');
+  } else {
+   // No usable adapter on this host: the failure must be classified, not shown as an empty success.
+   await waitIn(conn,'Scan failed');await waitIn(conn,'Bluetooth adapter off or unavailable');
+   if(button('Cancel scan'))throw Error('Cancel offered after the scan ended');
+  }
+  await fill('Bluetooth address (identifier)','AA:BB:CC:DD:EE:FF');await fill('Firmware','meshcore');
+  await fill('Profile name','native-ble-profile');await setCheck('Auto reconnect (USB/TCP/Bluetooth)',true);await click('Save profile');
+  await wait('BLE profile saved',()=>field('Saved profile')?.value==='native-ble-profile');
+
   await scripted('DeclineNext');await click('Remove radio');await sleep(600);
   if(field('Active radio')?.value!=='fourth')throw Error('Declined removal removed the radio');
   await click('Remove radio');await wait('radio removed',()=>field('Active radio')?.value==='default'&&![...field('Active radio').options].some(o=>o.value==='fourth'));
@@ -180,6 +203,6 @@
   if(errors.length)throw Error(errors.join('; '));
   window.runtime.EventsEmit('meshbridge:native-smoke-result','PASS');
  } catch(e) {
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}`);
+  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}`);
  } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);}
 })();

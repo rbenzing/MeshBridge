@@ -13,6 +13,7 @@ $env:APPDATA = $data
 try {
   Write-Host "Executable SHA256: $((Get-FileHash $exe -Algorithm SHA256).Hash)"
   for ($cycle = 1; $cycle -le $Cycles; $cycle++) {
+    $launched = Get-Date
     $p = Start-Process $exe -PassThru
     $null = $p.Handle # keep the handle open so ExitCode is available after exit
     try {
@@ -23,18 +24,23 @@ try {
         $p.Refresh()
         if ($p.HasExited) { throw "Cycle ${cycle}: desktop exited during startup with $($p.ExitCode)" }
       } while ((($p.MainWindowTitle -notlike 'MeshBridge*') -or -not (Test-Path $db)) -and (Get-Date) -lt $deadline)
-      if ($p.MainWindowTitle -notlike 'MeshBridge*') { throw "Cycle ${cycle}: desktop window not found" }
+      if ($p.MainWindowTitle -notlike 'MeshBridge*') {
+        $windows = Get-Process -Id $p.Id -ErrorAction SilentlyContinue | ForEach-Object { "handle=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' responding=$($_.Responding) threads=$($_.Threads.Count)" }
+        throw "Cycle ${cycle}: desktop window not found within 45 s ($windows; database opened: $(Test-Path $db))"
+      }
       if (-not (Test-Path $db)) { throw "Cycle ${cycle}: profile database was not opened" }
       # Let the React UI finish its first poll cycle through the real binding.
       Start-Sleep -Seconds 3
       $p.Refresh()
       if ($p.HasExited) { throw "Cycle ${cycle}: desktop exited after startup with $($p.ExitCode)" }
-      Write-Host "Cycle ${cycle}: window '$($p.MainWindowTitle)' visible; closing via CloseMainWindow"
+      $ready = [int]((Get-Date) - $launched).TotalMilliseconds
+      Write-Host "Cycle ${cycle}: window '$($p.MainWindowTitle)' and database ready after $ready ms; closing via CloseMainWindow"
       if (-not $p.CloseMainWindow()) { throw "Cycle ${cycle}: could not close desktop window" }
+      $closing = Get-Date
       if (-not $p.WaitForExit(20000)) { throw "Cycle ${cycle}: desktop shutdown timed out" }
       $p.WaitForExit()
       if ($null -eq $p.ExitCode -or $p.ExitCode -ne 0) { throw "Cycle ${cycle}: desktop exit code '$($p.ExitCode)'" }
-      Write-Host "Cycle ${cycle}: clean exit 0"
+      Write-Host "Cycle ${cycle}: clean exit 0 after $([int]((Get-Date) - $closing).TotalMilliseconds) ms"
     } finally {
       if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
     }

@@ -42,7 +42,9 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `meshcore/device`, `meshcore/device/set` (name/clock/position/policy/RF modem/RF power) | yes | yes | NS, NS-Go (name, position, power, policy); clock: NS; RF modem: Code |
 | `meshcore/contacts`, `meshcore/contacts/set` (approve/dismiss/remove) | yes | yes | approve + declined remove: NS, NS-Go; dismiss/accepted remove: Code |
 | `meshcore/channel`, `meshcore/channel/set` (read/write/delete) | yes | yes | read/write: NS, NS-Go; delete: Code |
-| `ble/next`, `ble/push`, `ble/close` (Web Bluetooth lease) | yes | **no** | Not at parity: native BLE is a separate work package; desktop shows "Bluetooth LE (native BLE not yet available)" and the bridge refuses `kind: ble` |
+| `ble/scan/start`, `ble/scan`, `ble/scan/cancel` (native OS discovery) | yes (native panel) | yes | NS and PW (both UIs): start, status, settled outcome; adapter off on this host → classified failure rendered and cancel disabled; NS-Go checks the final status. Running → cancel: Code + PW branch, not exercised here (radio off) |
+| `connect` with `kind: ble-native` (profiles may store `ble-native`) | yes | yes | Profile save with `ble-native` + auto: NS, NS-Go; connect: Code (no radio attached) |
+| `ble/next`, `ble/push`, `ble/close` (Web Bluetooth lease) | yes | n/a | Browser-owned GATT only; the bridge refuses `kind: ble` and the desktop uses native Bluetooth |
 
 ## Feature matrix
 
@@ -56,7 +58,9 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Saved connection profiles (select/save/delete) | yes | yes (delete asks for native confirmation) | NS save; Code delete |
 | Transports: simulator / TCP / USB-COM with baud, auto-reconnect | yes | yes | NS simulator; TCP/USB: Code (no hardware) |
 | Serial port scan | yes | yes | Code |
-| Bluetooth LE | Web Bluetooth | **"native BLE not yet available" (disabled option + note)** | Not at parity by design (native-ble gate) |
+| Bluetooth (native): transport option, firmware picker (no raw console), scan with progress/cancel, results with name/RSSI/firmware and address shown only as identifier, select → connect, auto-reconnect, save as profile | yes | yes | NS, PW; connecting to a real radio: not verified (none attached) |
+| Native BLE error guidance: pairing required (pair and enter PIN in Windows Settings › Bluetooth), firmware profile mismatch, link lost, payload too large, adapter off, timeout, unsupported OS | yes | yes | Adapter off: NS, PW; others: Code (classification of core error text) |
+| Web Bluetooth lease (browser-owned GATT) | yes | n/a | n/a (desktop uses native Bluetooth) |
 | Raw terminal: send, hex input, append LF, hex view, clear | yes | yes | NS (send, hex view); Code (hex input, LF) |
 | Console log export | browser download | native save dialog, new file only | NS (export, overwrite refused, cancel), NS-Go, UT |
 | Meshtastic chat, nodes with SNR/position/battery/voltage/utilization | yes | yes | NS (echo, "Demo peer" node) |
@@ -85,7 +89,10 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 
 ## Rows not at parity
 
-1. **Bluetooth LE**: browser uses Web Bluetooth; desktop intentionally shows a disabled "native BLE not yet
-   available" option and note, and the bridge rejects `kind: ble`. Owned by the `native-ble` work package.
+1. **Web Bluetooth lease**: browser-only by design (the browser owns GATT). Both UIs offer native Bluetooth
+   (`ble-native`). Not verified here: a native BLE connection to a physical radio, the scan's running → cancel
+   path on a powered adapter (the Windows Bluetooth radio was off on this host, so the smoke tests took the
+   classified "adapter off or unavailable" path), and the pairing/profile/link/payload error renderings, which
+   are exercised only through their message classification in code.
 2. **Notifications**: browser Web Notification API has no desktop equivalent by design; the native toggle exists
    but native display/E2E is owned by the notifications work package.

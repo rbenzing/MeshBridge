@@ -55,3 +55,21 @@ export function parseNode(value:string){const s=value.trim().replace(/^!|^0x/i,'
 export function sameTarget(a:Target,b:Target){return !!a.identity&&a.protocol===b.protocol&&a.identity===b.identity&&a.kind===b.kind&&a.address===b.address&&!!a.network&&a.network===b.network}
 export function targetText(t?:Target){return t?.identity?`${t.protocol} · ${t.identity} · ${t.kind}${t.address?' / '+t.address:''} · ${t.network?'network fingerprint recorded':'network unverified'}`:'No verified identity'}
 export const channelRoles=['Disabled','Primary','Secondary'];
+
+/** Transport kind of the Go-native (OS) Bluetooth LE central. */
+export const nativeBLE='ble-native';
+export type BleScanResult={address:string;name:string;rssi:number;protocol:Protocol};
+export type BleScanStatus={running:boolean;cancelled:boolean;truncated:boolean;error?:string;results:BleScanResult[]|null};
+export type BleProblem={title:string;help:string};
+// Classifies the native BLE errors returned by internal/transport (gatt.go, ble_windows.go). The API
+// returns plain messages, so these fragments must track those error texts.
+const bleProblems:[string[],BleProblem][]=[
+ [['pairing required'],{title:'Pairing required',help:'Pair the radio in Windows Settings › Bluetooth & devices and enter its PIN there, then connect again.'}],
+ [['expected firmware GATT profile','GATT service not found','GATT characteristic not found'],{title:'Firmware profile mismatch',help:'The radio does not expose the selected firmware’s Bluetooth service. Check the firmware selection and that the radio runs Meshtastic or MeshCore companion firmware with Bluetooth enabled.'}],
+ [['Bluetooth link lost'],{title:'Bluetooth link lost',help:'The radio disconnected or went out of range. Nothing is resent automatically; reconnect and check message delivery state.'}],
+ [['exceeds the Bluetooth write bound','larger than the firmware frame bound'],{title:'Payload too large',help:'The data exceeds the Bluetooth frame limit. Shorten the message; oversized frames are refused rather than split.'}],
+ [['adapter off or unavailable'],{title:'Bluetooth adapter off or unavailable',help:'Turn Bluetooth on in Windows Settings › Bluetooth & devices (or connect a Bluetooth adapter) and try again.'}],
+ [['Bluetooth operation timed out'],{title:'Bluetooth operation timed out',help:'The outcome is unknown and was not retried; the link was closed. Reconnect before trying again.'}],
+ [['not supported on this operating system'],{title:'Native Bluetooth unsupported',help:'Native Bluetooth is implemented for Windows only. Use USB / COM or TCP.'}],
+];
+export function bleProblem(error?:string):BleProblem|undefined{if(!error)return;for(const [fragments,problem] of bleProblems)if(fragments.some(f=>error.includes(f)))return problem}

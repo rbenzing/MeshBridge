@@ -1,0 +1,16 @@
+# source commit: 4c6956ab90f2dac12214831d7121ca7dae75fd29; 2026-12-10T23:49:09Z
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-production-restart.ps1 -Cycles 3
+Executable SHA256: D7D76A0CC0B7E03F8F329CBD5A70665A70B2CF72F1124E54591B121252A87EF8
+Cycle 1: window 'MeshBridge 0.6.20' and database ready after 4418 ms; closing via CloseMainWindow
+Cycle 1: clean exit 0 after 74 ms
+Cycle 2: window 'MeshBridge 0.6.20' and database ready after 4323 ms; closing via CloseMainWindow
+Cycle 2: clean exit 0 after 38 ms
+Cycle 3: window 'MeshBridge 0.6.20' and database ready after 4343 ms; closing via CloseMainWindow
+Cycle 3: clean exit 0 after 47 ms
+Files in isolated APPDATA\MeshBridge after final exit:
+  messages.json.sqlite3 (65536 bytes)
+  messages.json.sqlite3.key (262 bytes)
+  profiles.json.sqlite3 (20480 bytes)
+  profiles.json.sqlite3.key (262 bytes)
+Production launch/close/reopen (3 cycles, same databases): PASS
+EXIT=0

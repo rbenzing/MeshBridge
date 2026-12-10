@@ -1,0 +1,11 @@
+# source commit: 4c6956ab90f2dac12214831d7121ca7dae75fd29; 2026-12-10T23:49:09Z
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-native-dialogs.ps1
+Window: MeshBridge 0.6.20
+Timed out waiting for native dialog 'Export MeshBridge data'
+At C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\test-native-dialogs.ps1:26 char:3
++   throw "Timed out waiting for $what"
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Timed out waiti...eshBridge data':String) [], RuntimeException
+    + FullyQualifiedErrorId : Timed out waiting for native dialog 'Export MeshBridge data'
+ 
+EXIT=1

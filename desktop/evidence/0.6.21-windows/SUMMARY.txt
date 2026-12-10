@@ -1,0 +1,60 @@
+MeshBridge desktop-stack evidence (milestone 0.1.0 gate `desktop-stack`; implementer evidence, not a gate decision)
+==================================================================================================================
+
+Branch: worktree-agent-a4e25eff43515ec8e (baseline 0.6.20, merged main 2a57482 native BLE)
+Application source commit for all builds/tests: 4c6956ab90f2dac12214831d7121ca7dae75fd29
+Test-script-only follow-up: f7b87ce72b0b70f9b28a4c6e31802a38be60ef80 (desktop/test-native-dialogs.ps1)
+Host: Windows 11 Pro x64 10.0.26300 (26H2); Intel Wireless Bluetooth adapter present, Bluetooth radio OFF;
+no Meshtastic/MeshCore radio attached.
+Tools: go1.27.5 windows/amd64 (GOTOOLCHAIN=local); Node v24.22.1; npm 11.19.1; Python 3.14.10;
+WebView2 158.0.4370.61; Wails CLI v2.14.0 (see wails-doctor.log); Playwright 1.66.0 (isolated venv).
+
+SHA256
+------
+70C70D4D78A0C5C314C75BE0413A2CBBA50B0294ECD058CA0B280CB05F98EF8E  desktop/frontend/package-lock.json
+7598B52E80B8CB08CA5E380D2409B520FD2B8C9778614B49D9A0D898E82C7DD5  desktop/frontend/package.json
+AA7C3A196E269AEB287C175F0DFE54926E47785770AB8F14A175B313996B4F52  desktop/go.sum
+CA169DABCA4F52E2DA3660D4C515462F59A4448A692174B780205110876E0A45  desktop/go.mod
+D7D76A0CC0B7E03F8F329CBD5A70665A70B2CF72F1124E54591B121252A87EF8  desktop/build/bin/MeshBridge-desktop.exe (13,804,544 bytes; not committed)
+Executable hash is from the -Locked build (also printed in production-restart.log); an earlier pre-commit
+build of the same application source produced the same hash, but a hash comparison of the two final builds
+was not recorded.
+
+Commands and exit codes
+-----------------------
+node/npm/go/python --version                      *-version.txt                      recorded
+npm install --no-audit --no-fund (lock created)   npm-install.log                    0 (esbuild install script denied via allowScripts)
+npm audit ; npm audit --omit=dev                  npm-audit.log, npm-audit-final.log 0, 0 (0 vulnerabilities)
+npm run build (tsc --noEmit + esbuild) baseline   npm-build-baseline.log             0 (also run inside both builds)
+go mod tidy / go mod verify (v2.11.0, v2.14.0,    go-mod.log                         0 (all modules verified)
+  and after merging main)
+go install wails@v2.11.0 ; wails doctor           wails-install.log, wails-doctor.log 0, 0
+Wails CLI compatibility probe v2.11/12/13/14      wails-cli-compat-probe.log         1,1,1,0 -> pinned v2.14.0 (nearest working)
+desktop go build ./... ; go vet ./...             desktop-go-build-vet.log           0, 0
+build-windows.ps1 -NativeSmoke                    build-windows-nativesmoke.log      0
+build-windows.ps1 -Locked -NativeSmoke            build-windows-locked-nativesmoke.log 0 (lockfile hashes unchanged)
+  (each: npm ci/build, go mod verify, go vet, go vet -tags meshbridge_native_smoke, go test ./...,
+   production build, smoke-marker scan of production exe, smoke exe build + positive marker control,
+   WebView2 smoke of 17 steps + Go-side verification + database reopen)
+root go test -count=1 ./... ; go vet ./...        root-go-test-vet.log               0, 0
+test-production-restart.ps1 -Cycles 3             production-restart.log             0 (window+DB ~4.4 s, exit 0 each cycle)
+test-native-dialogs.ps1 (UI Automation)          native-dialogs-uia.log             0
+  earlier attempt before robustness fix           native-dialogs-uia-failed-before-retry-fix.log 1 (dialog wait too short)
+go build ./cmd/meshbridge (console host)          console-host-build.log             0
+python test/desktop_frontend_smoke.py             playwright-smoke.log               0
+govulncheck on desktop module                     NOT RUN (tool execution was not permitted in this session)
+
+Production binary smoke-string check
+------------------------------------
+Markers searched (ASCII): meshbridge:native-smoke-result, MeshBridge NATIVE SMOKE, native-raw-smoke,
+meshbridge-native-smoke-, main.verifyLiveEvidence, SmokeControl.
+Production exe: 0 of 6 present (both builds). Smoke exe: 6 of 6 present (positive control; the build fails otherwise).
+
+Known limitations
+-----------------
+- Native smoke scripts the OS prompt windows (fixed answers/paths); the real Win32 save/open/MessageBox
+  dialogs are exercised separately by test-native-dialogs.ps1 against the production exe.
+- Bluetooth radio was off: native BLE scan tests took the classified "adapter off or unavailable" path; the
+  running -> cancel path on a powered adapter and any native BLE connection to a radio were not exercised.
+- No physical radios; no notification display test; no manual screen-reader audit; Windows x64 only.
+- Local logs contain the tool-printed paths of this workstation.

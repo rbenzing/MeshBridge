@@ -1,0 +1,9 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "MeshBridge",
+  "outputfilename": "MeshBridge-desktop",
+  "frontend:install": "npm install --no-audit --no-fund",
+  "frontend:build": "npm run build",
+  "author": {"name": "MeshBridge contributors", "email": ""},
+  "info": {"companyName":"MeshBridge","productName":"MeshBridge","productVersion":"0.6.20","comments":"Desktop integration preview"}
+}

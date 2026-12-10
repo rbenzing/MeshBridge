@@ -1,0 +1,138 @@
+# Changelog
+
+## 0.6.20 — Meshtastic device, position and power administration
+- Shared correlated local admin exchanges now support device, position and power variants as well as display, with a typed field allowlist, fresh session-bound revisions, explicit confirmation and readback. Unknown fields preserved in writes; unsupported fields cannot be edited.
+- Optional encrypted extended settings backup and verified one-section restore; backward compatible display-only backups. Both UI sources updated.
+- Full firmware administration and external validation remain open; no acceptance gate closed.
+
+## 0.6.19 — MeshCore modem and power administration
+- Fresh device RF read, separate modem and power writes, explicit confirmation and exact readback. Frequency in kHz and bandwidth in Hz; conservative same-band limits, supported bandwidth/SF/CR choices and reported power cap. Not regulatory certification or full radio band support.
+- Network fingerprint invalidated before modem changes, stale verified messages rejected; reconnect or read all channel slots to derive a new fingerprint. Encrypted settings bundles now include RF parameters; legacy bundles without RF remain readable, per-section restore uses fresh expected values. Browser and React source updated.
+- Remaining firmware administration and external validation unchanged; no gate closed.
+
+## 0.6.18 — Full MeshCore channel inventory backup
+- Opt-in encrypted inventory of all reported channel slots (1–64), including empty secondary slots. Redacted per-slot diff, verified one-slot restoration, fresh inventory preview before each additional write, and rejection of conflicting single/all selections. Both UI sources support inventory export/import.
+- Inventory reads are sequential, not atomic on firmware. Full administration and external validation remain outstanding; no acceptance gate closed.
+
+## 0.6.17 — MeshCore encrypted channel backup
+- Optional one-slot MeshCore backup includes its actual channel secret only inside the authenticated encrypted settings bundle; older backups remain readable. Preview shows slot/name/key presence and whether key changes, never the key itself.
+- Explicit restore, same reported identity and firmware, fresh serialized identity check, same-name key change detection, stale/replay rejection and exact secret readback. Supports restoring an empty secondary slot; primary deletion prohibited. Both UI sources updated.
+- Linux unit/integration tests, vet, targeted race checks, compiled SQLite smoke and Windows x64 cross-build pass. Full race suite did not complete within execution window. Native UI and physical radio remain unverified; no gate closure.
+
+## 0.6.16 — Encrypted local settings backup
+- Passphrase-protected AES-256-GCM settings bundle with PBKDF2-HMAC-SHA256 (600,000 rounds), random salt and nonce; distinct authenticated format from key recovery.
+- Live preview, reported-radio identity and protocol matching, time-limited session-bound revision, one explicitly selected section per restore, existing validated writes and readback. Browser and React panels.
+- Simulator/bridge round trips for Meshtastic display and MeshCore name, position and policy; malformed bundle, wrong passphrase, tamper, stale and replay protection and reconnect tests. Not a full configuration backup; no gate closed.
+
+## 0.6.15 — MeshCore manual contacts
+- Bounded pending-advertisement inventory, explicit approval/dismissal and saved contact removal, serialized with other radio operations. Fresh identity and inventory, per-session revision for approval/dismissal, and post-write contact inventory verification. New contacts do not inherit route or telemetry permission flags.
+- Browser and React controls, Go bridge routes, v3/v5/v7 synthetic tests. Pending entries are session-local; newer protocol formats, independent firmware and broader administration are unverified. No acceptance gate closed.
+
+## 0.6.14 — Companion policy and host validation
+- MeshCore local privacy/contact policy controls: version-gated manual contacts, advertised-location sharing, telemetry access and extra acknowledgments. Explicit confirmation, fresh identity and policy comparison, validated values and verified readback. Reject unknown policy values; no automatic RF send.
+- Browser and React source controls plus fixed-byte v3/v5/v7 and simulator/bridge tests. Manual contact approval and newer auto-add configuration are not implemented.
+- Cross-platform host validation collector with test, vet, build, storage runtime logs, hashes and optional Windows native desktop smoke. No ledger mutations. Linux collector run passes; Windows and physical hardware still unverified. No formal gate closed.
+
+## 0.6.13 — Extended local firmware settings
+- Meshtastic: carousel interval, bold headings and motion wake edit/readback; bounded and duplicate-field validation; preserve untouched fields.
+- MeshCore: local advertised coordinates read/edit/readback with signed microdegree bounds, fresh identity/name/position checks, explicit confirmation, no automatic location collection or advertisement. Coordinates are excluded from normal snapshots and diagnostic exports.
+- Browser and React source controls; fixed-byte and simulator/bridge regression tests. No gate closed; native runtime and firmware validation pending.
+
+## 0.6.12 — Local Meshtastic display administration
+- Fresh correlated local admin reads, session-scoped HMAC revisions, explicitly confirmed screen timeout/flip changes, optional returned session passkey echo, local routing ACK and verified readback.
+- Preserve other display fields and reject ambiguous config, stale edits, wrong radio and uncorrelated replies; timeout is an unverified outcome, not a retry.
+- Browser and React controls, Go bridge/API integration, fixed-wire, simulator and timeout tests. Full settings and backup/restore remain open; no hardware or native UI sign-off.
+
+## 0.6.11 — Protected chat metadata and portable key recovery
+- Migrate chat relational schema to `chat-aead-v3`: authenticated complete records, radio identities, bindings and tombstones, keyed opaque indexes and archive manifest. Preserve the original key and network proof identity. Reject modified or deleted rows on reopen.
+- Add offline passphrase-protected key export/restore for chat and profiles, PBKDF2-HMAC-SHA256 (600,000 rounds) and AES-256-GCM; refuse overwrite.
+- Linux unit/integration, race, vet, SQLite process smoke, acceptance-gate tests and Windows cross-build/cross-vet pass. Encryption implementation gate moves to blocked Windows runtime validation; no formal acceptance closure.
+
+## 0.6.10 — Profile protection and configuration reports
+- Encrypt all saved profile fields (including names and endpoints) with AES-256-GCM and a separate OS-protected key; domain-separated HMAC indexes, empty-store key verifier, transactional JSON/snapshot/relational migration, downgrade rejection and tamper tests. Shared key vault preserves existing chat key format.
+- Export redacted, explicitly non-restorable reported settings for synchronized Meshtastic and MeshCore sessions through the browser and desktop source; exclude channel secrets, transport endpoint, history, contact locations and network fingerprint.
+- Linux Go tests, race detector, vet, compiled SQLite process smoke and Windows x64 cross-build pass. Configuration writes/restore, broader chat metadata encryption, dependency-backed desktop and physical/runtime validation remain open. No gate closure.
+
+## 0.6.9 — Device configuration remediation
+- MeshCore local advertised name and host-clock updates with fresh identity and expected-name checks, confirmation, serialized requests and readback.
+- Meshtastic typed read-only OLED and display settings; fixed-byte decoding and malformed field regression tests.
+- Browser and React settings source, Go API and desktop bridge. Linux Go tests, vet and race detector pass; Windows cross-build and UI syntax validation. Full settings, hardware, native desktop and all 13 prior acceptance gates remain open.
+
+## 0.6.8 — Network binding and native notifications remediation
+- Installation-keyed HMAC-SHA256 fingerprints for reported radio and channel settings, included in durable outbox bindings and authenticated message metadata. Changes invalidate pending release; legacy drafts lack proof and cannot be released.
+- Transactional encrypted history schema migration to `chat-aead-v2`; existing message bodies and key files retained.
+- Opt-in native notifications with Windows notification-area API and Linux/macOS OS helpers, content-free batched notifications across radio histories, explicit failure state, and disable/shutdown cleanup. Browser and desktop source controls included.
+- Linux Go and simulator tests, notification fake-sink tests, storage smoke, race detection, vet and Windows cross-build. Native notification display, complete configuration readback on real firmware, Wails/React and Windows runtime remain unverified. Criterion 12 moved from open implementation work to externally blocked; no acceptance gate closure.
+
+## 0.6.7 — Message protection and all-radio unread remediation
+- AES-256-GCM encrypted SQLite message bodies, authenticated record metadata, random per-write nonces, and fail-closed key verification, including empty archives.
+- Windows user-scoped DPAPI key wrapper; Linux/macOS restricted local key file. Transactional migration from plaintext relational history, snapshots and JSON; secure-delete enabled. Metadata and profiles remain plaintext; not full database encryption.
+- Content-free all-radio unread summary and process-local new-arrival counter, browser notifications across radio sessions, and React unread indicators. Native OS notifications and safe network identity verification remain open.
+- Regression tests for migration, tampering, key loss/wrong keys, rollback, search and restart, plus unread summary and native bridge integration. No minor advancement or acceptance gate closure.
+
+## 0.6.6 — Configuration remediation
+- Add MeshCore Companion channel read, create/update and delete (except deletion of slot zero). Explicit confirmation, local radio identity, session-scoped HMAC revision, secret redaction and exact readback checks.
+- Decode Meshtastic channel inventory and configuration section presence without returning keys or unrecognized config values.
+- Browser and native desktop source settings UI and shared authenticated API/bridge.
+- Fixed-byte, simulator, stale-edit, redaction and API tests; full firmware administration, runtime/hardware and dependencies remain outstanding. No minor milestone closed.
+
+## 0.6.5 — Desktop verification remediation
+- Add a separately tagged native WebView2 simulator smoke harness exercising the actual React DOM and Wails Go bindings, session isolation, profile save, chat archive, offline draft, graceful close and SQLite reopen. No test harness is embedded in the normal executable.
+- Windows build now supports reviewed lockfile enforcement, module verification, one frontend build, and optional native smoke execution. Connected CI runs the smoke harness; Windows execution remains unverified here.
+- Prevent transport/profile changes during connected/retrying sessions, reject stale radio-list responses, and refresh history after mutation using the current query instead of an old page.
+- Extract native export validation and exclusive file creation into tested Go application services (size, type, Unicode, non-overwrite).
+- Linux Go tests, vet, race, storage smoke, standalone API typecheck, TSX syntax and Windows cross-build pass. Native build/full React typecheck and actual WebView2 smoke remain blocked by registry DNS and Windows runtime availability. All 13 prior gate criteria remain unresolved.
+
+## 0.6.4 — Desktop architecture remediation
+- Shared Go application lifecycle and in-process allowlisted request bridge; no local HTTP listener in native host.
+- Wails v2 host and React TypeScript preview with radio/profile controls, raw console, both mesh chat views, node/contact data, history/outbox and native export dialogs.
+- Windows build script and connected CI workflow; independent Go bridge tests for simulator messaging, SQLite restart, session isolation and invalid requests.
+- Root application builds and tests pass; native Wails compilation, full React typecheck, lockfiles, UI parity and runtime tests blocked by registry DNS failures. Native BLE and notifications remain absent from the preview; Windows ZIP is the existing browser host. No milestone closed.
+
+## 0.6.3 — Relational SQLite remediation
+- Individual message and profile rows, normalized radio identities/bindings, tombstones, indexed conversations and enforced foreign keys.
+- Transactional, versioned migration from JSON or 0.6.2 snapshots; fail closed on schema conflicts or downgrade artifacts.
+- Incremental changed-row writes; rollback, identity preservation, typed parameter and upgrade regression tests.
+- Linux runtime verified; Windows cross-build only. Wails/React, storage encryption and physical validation remain open. No minor milestone closed.
+## 0.6.2 — SQLite foundation remediation
+- Use native SQLite for production profiles and message snapshots on Windows and cgo-enabled Linux/macOS; no external Go module downloads.
+- One-time non-destructive legacy JSON import, bounded transactions, restart recovery and corrupt-file rejection.
+- Add Linux/Windows storage QA workflow and executable-level API restart test.
+- Linux validation passes; Windows runtime, normalized schema, encryption and Wails/React remain open. No milestone sign-off.
+
+## 0.6.1 — milestone remediation
+- Freeze new minor work until all preceding milestones pass. Add explicit acceptance ledger, gate CLI, tests and CI workflow.
+- Reject invalid Meshtastic text frames and ambiguous routing variants; correlate routing responses with local destination, expected peer and channel. These are protocol-level acknowledgments, not authenticated delivery proof.
+- Browser smoke test reads the executable version rather than hardcoding it.
+- All previously documented external blockers remain; no milestone declared complete.
+
+## 0.6.0
+- Persistent local message archive for both firmware drivers, per-radio and identity filters, sender metadata, conversation search, paging, unread states and JSON export.
+- Durable outbox records before immediate sends, offline draft queue, explicit release against matching radio identity and endpoint, and uncertain-send recovery without automatic replay.
+- Browser notification opt-in (active radio), in-app unread counts, cancel/delete and mark-read actions.
+- Tests cover restart, reconnect, storage errors, authorization, cross-radio isolation and duplicate dispatch.
+- Partial: SQLite/encryption-at-rest, native notifications and physical interoperability remain outstanding.
+
+## 0.5.0
+- Up to 16 independent radio sessions, endpoint reservation, session switching, manual disconnect and bounded USB/TCP reconnect.
+- Persistent named connection profiles with atomic file replacement.
+- Experimental Web Bluetooth GATT transport for Meshtastic and MeshCore, bounded queues, per-connection lease and fail-closed disconnect.
+- Tests for session isolation, TCP reconnect, profile persistence, GATT framing, both simulated firmware round trips, API lease isolation.
+- Native Go BLE and physical hardware/browser validation remain outstanding.
+
+## 0.4.0
+- MeshCore companion USB protocol v3 client: device/self info, contact sync, channel/direct chat, message polling, ACK matching, battery and read-only RF settings.
+- MeshCore simulator, separate UI and API, bounded command sequencer and timeout handling.
+- Meshtastic device telemetry decoding and display.
+- Golden-byte, malformed handshake, API and simulator tests.
+- Partial: firmware interoperability, full settings, repeater/room administration, BLE and generated protobufs outstanding.
+
+## 0.3.0
+- Meshtastic serial/TCP framing, handshake, text messages, node/position updates, simulator, separate raw mode.
+- Partial milestone: official protobuf code generation, configuration editing, reliable acknowledgments and hardware validation outstanding.
+
+## 0.2.0
+- Native Windows and Linux serial transport, port discovery, baud selector and CP2102 metadata where exposed.
+
+## 0.1.0
+- Loopback UI, authenticated API, raw console, TCP transport and echo simulation.

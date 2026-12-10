@@ -1,0 +1,10 @@
+# Build outputs and local evidence (never commit private evidence or keys)
+/desktop/build/
+/desktop/frontend/node_modules/
+/desktop/frontend/dist/
+/dist/
+/validation-*/
+*.exe
+*.zip
+*.db
+*.key

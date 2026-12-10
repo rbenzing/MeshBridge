@@ -1,0 +1,46 @@
+package transport
+
+import (
+	"context"
+	"fmt"
+	"github.com/rbenzing/meshbridge/internal/protocol/meshcore"
+	"github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
+	"io"
+	"net"
+	"time"
+)
+
+type Spec struct {
+	Kind     string `json:"kind"`
+	Address  string `json:"address"`
+	Baud     int    `json:"baud"`
+	Protocol string `json:"protocol"`
+}
+type Device struct {
+	Address string `json:"address"`
+	Name    string `json:"name"`
+	VID     string `json:"vid,omitempty"`
+	PID     string `json:"pid,omitempty"`
+}
+type Link interface{ io.ReadWriteCloser }
+
+func Open(ctx context.Context, s Spec) (Link, error) {
+	switch s.Kind {
+	case "serial":
+		return OpenSerial(ctx, s)
+	case "tcp":
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", s.Address)
+	case "simulator":
+		if s.Protocol == "meshcore" {
+			return meshcore.Simulate(), nil
+		}
+		if s.Protocol == "meshtastic" {
+			return meshtastic.Simulate(), nil
+		}
+		a, b := net.Pipe()
+		go func() { defer b.Close(); _, _ = io.Copy(b, b) }()
+		return a, nil
+	default:
+		return nil, fmt.Errorf("unsupported transport %q", s.Kind)
+	}
+}

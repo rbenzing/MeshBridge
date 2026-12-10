@@ -1,0 +1,3 @@
+# MeshBridge coordinator entrypoint
+
+Follow `AGENTS.md` in full. Read `docs/HANDOFF.md`, `docs/GA-EXECUTION-PLAN.md`, `docs/MILESTONE-GATES.json`, and the role profiles in `agents/` before planning. Use actual subagents when supported, with explicit file ownership, dependencies, evidence requirements and a merge/review step. Otherwise perform the work packages yourself. The user wants a fully implemented, tested 1.0.0 GA release and strict sequential milestone sign-off, not repeated partial-feature patches or fabricated gate closures. Begin with the external Windows/dependency preflight, then close the earliest existing milestone. Do not move to 0.7.0 before the ledger passes. Report only real results and provide source ZIPs at milestones.

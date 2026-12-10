@@ -1,0 +1,19 @@
+# Network binding and notifications (0.6.8)
+
+The outbox compares the saved protocol, local node identity, transport endpoint and an installation-keyed HMAC-SHA256 fingerprint of reported RF/channel settings. The proof key is domain-separated from the protected history key, so it is stable across SQLite restarts and differs between installations. Raw channel keys and settings are not published through the API. A fingerprint is not public network identification or physical device attestation.
+
+- Meshtastic: capture the reported LoRa configuration (Config oneof field 6) and channel frames, ordered by slot; require a synchronized local node, one primary channel and reported supported active PSK formats. Changes in the observed frames invalidate previous proofs. Semantically equivalent but differently serialized configuration may conservatively change the fingerprint.
+- MeshCore: use reported frequency, bandwidth, spreading factor, coding rate and channel slot responses; require the full advertised slot inventory (bounded to 64). Slot writes invalidate the proof until successful readback. Firmware that cannot report the full inventory has no proof. Ordinary immediate sends can still be explicitly initiated, but a proofless delayed draft cannot be released.
+- Missing or changed proof: delayed drafts remain queued. Old drafts are retained without proof; review their contents and re-create them using the current radio/network if desired. No automatic rebinding or RF resend. Incoming history from before configuration synchronization may have no proof.
+- Physical firmware interoperability and the completeness/freshness of reported settings remain unverified. The application cannot guarantee that an external change not reported by the radio has been detected. Verify settings before transmitting; the comparison is not cryptographic remote attestation.
+
+## Notifications
+
+Native notifications are off by default each launch. Enable them in the browser-host or native desktop UI. The service submits only the count of new durably archived incoming messages since enabling, never message text, node identity, channel name or location. It batches on a one-second interval, does not replay pre-enable arrivals, reports failures and closes the native sink on disable or shutdown. Windows uses Shell_NotifyIconW; Linux requires notify-send and a desktop notification service; macOS uses osascript. OS settings may suppress displayed notifications even if submission succeeds. The Windows build was cross-compiled, not executed; native display is not certified.
+
+## Windows verification required
+
+1. Back up both database files and the history key together. Use a separate temporary profile path for tests. Run `python test/storage_smoke.py PATH-TO-MeshBridge.exe` from the source tree on Windows, and `go test ./...` to exercise SQLite/DPAPI and migration tests on that host.
+2. Start the executable with `-profiles PATH-TO-TEMP/profiles.json`, connect the Meshtastic simulator, enable native notifications and send a message. Confirm the synthetic reply yields a system notification containing only a count. Disable notifications and verify that the next reply does not notify. Repeat with a second radio while another radio is selected; confirm cleanup on exit. Record actual OS, executable version and results.
+3. On authorized physical radios, verify unchanged configuration permits release after reconnect, changed channel key/RF settings block old drafts, unavailable settings block delayed release, and no secret is exposed in exported state. Use lawful region settings. Record firmware versions, hardware revisions and actual outcomes. Never infer physical interoperability from simulators.
+4. On a connected Windows development machine run `./desktop/build-windows.ps1 -NativeSmoke` to exercise the dependency-backed native UI. Report any failures before changing acceptance status.

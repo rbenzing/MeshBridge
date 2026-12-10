@@ -1,0 +1,26 @@
+name: Milestone gate
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Next minor milestone
+        required: true
+  push:
+    tags: ['v*.*.0']
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s test -p milestone_gate_test.py
+      - env:
+          TARGET: ${{ inputs.target || github.ref_name }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            python scripts/milestone_gate.py "${TARGET#v}" --release
+          else
+            python scripts/milestone_gate.py "${TARGET#v}"
+          fi

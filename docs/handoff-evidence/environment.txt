@@ -1,0 +1,17 @@
+Handoff validation: current environment
+go version go1.23.2 linux/amd64
+Linux x86_64
+v22.16.0
+10.9.2
+Python 3.13.5
+Registry DNS lookups:
+proxy.golang.org: unresolved (getent exit 2)
+registry.npmjs.org: unresolved (getent exit 2)
+github.com: unresolved (getent exit 2)
+Windows runtime compatibility layer:
+wine not installed
+Original source and executable archive SHA256:
+dbb96b3cf5d8577b0fa79be75416ec1356f93b4b0c3efe80accc0523b78f5a28  /mnt/data/MeshBridge-0.6.20.zip
+e6de05c4f6a8027000bcec0a5f7a3163201c325b3fc4e2966d82bfb27a9e34f1  /mnt/data/MeshBridge-0.6.20-windows-x64.zip
+Original archive entries matched working source byte-for-byte before documentation additions.
+Go tests: exit 0 (some cached), go vet: exit 0, Python milestone tests: exit 0 (4 tests), gate 0.7.0: exit 1 (expected). No new Windows build/runtime, native desktop build, hardware or full race test executed.

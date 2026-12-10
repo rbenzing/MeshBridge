@@ -1,0 +1,13 @@
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/application	8.716s
+ok  	github.com/rbenzing/meshbridge/internal/chat	(cached)
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	(cached)
+ok  	github.com/rbenzing/meshbridge/internal/notify	(cached)
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	(cached)
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	0.003s
+ok  	github.com/rbenzing/meshbridge/internal/radios	2.866s
+ok  	github.com/rbenzing/meshbridge/internal/session	5.020s
+ok  	github.com/rbenzing/meshbridge/internal/storage	(cached)
+ok  	github.com/rbenzing/meshbridge/internal/transport	0.010s
+ok  	github.com/rbenzing/meshbridge/internal/vault	(cached)
+ok  	github.com/rbenzing/meshbridge/internal/webapp	0.012s

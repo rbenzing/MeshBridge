@@ -1,0 +1,27 @@
+$ go test -run=^$ -fuzz=^FuzzPushFrames$ -fuzztime=60s ./internal/protocol/meshcore/
+fuzz: elapsed: 0s, gathering baseline coverage: 0/86 completed
+fuzz: elapsed: 3s, gathering baseline coverage: 86/86 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 26125 (8706/sec), new interesting: 0 (total: 86)
+fuzz: elapsed: 6s, execs: 526221 (166509/sec), new interesting: 0 (total: 86)
+fuzz: elapsed: 9s, execs: 1068620 (180786/sec), new interesting: 0 (total: 86)
+fuzz: elapsed: 12s, execs: 1542806 (158155/sec), new interesting: 0 (total: 86)
+fuzz: elapsed: 15s, execs: 1954961 (137230/sec), new interesting: 0 (total: 86)
+fuzz: elapsed: 18s, execs: 2502133 (182310/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 21s, execs: 3000253 (166043/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 24s, execs: 3566207 (188916/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 27s, execs: 4121981 (185435/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 30s, execs: 4665320 (180266/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 33s, execs: 5152029 (162997/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 36s, execs: 5761795 (202413/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 39s, execs: 6377395 (205698/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 42s, execs: 6895507 (172956/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 45s, execs: 7459652 (187450/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 48s, execs: 8088837 (209930/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 51s, execs: 8561812 (157823/sec), new interesting: 1 (total: 87)
+fuzz: elapsed: 54s, execs: 8950317 (129546/sec), new interesting: 2 (total: 88)
+fuzz: elapsed: 57s, execs: 9555612 (202002/sec), new interesting: 2 (total: 88)
+fuzz: elapsed: 1m0s, execs: 10369805 (271279/sec), new interesting: 2 (total: 88)
+fuzz: elapsed: 1m1s, execs: 10369805 (0/sec), new interesting: 2 (total: 88)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	62.294s
+exit: 0

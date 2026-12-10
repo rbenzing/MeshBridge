@@ -29,6 +29,7 @@ type Snapshot struct {
 	Contacts     []Contact `json:"contacts"`
 	Messages     []Message `json:"messages"`
 	BatteryMV    uint16    `json:"batteryMV"`
+	Acks         AckStats  `json:"acks"`
 }
 type request struct {
 	track   string
@@ -50,6 +51,10 @@ type Client struct {
 	channels        chan channelRequest
 	settings        chan deviceRequest
 	contactRequests chan contactRequest
+	ops             chan opRequest
+	acks            *ackTracker
+	wait            *remoteWait              // worker-owned: the one outstanding remote request
+	remote          map[string]RemoteSession // guarded by mu: logins made in this session
 	pendingContacts map[string][]byte
 	channelKey      [32]byte
 	networkKey      [32]byte
@@ -66,7 +71,7 @@ func StartObserved(l io.ReadWriteCloser, observe func(Self, Message) error) *Cli
 	return StartObservedWithNetwork(l, [32]byte{}, observe)
 }
 func StartObservedWithNetwork(l io.ReadWriteCloser, key [32]byte, observe func(Self, Message) error) *Client {
-	c := &Client{networkKey: key, networkSlots: make(map[byte]string), observe: observe, link: l, done: make(chan struct{}), stop: make(chan struct{}), req: make(chan request), channels: make(chan channelRequest), settings: make(chan deviceRequest), contactRequests: make(chan contactRequest), pendingContacts: make(map[string][]byte), frames: make(chan []byte, 32), readErr: make(chan error, 1), s: Snapshot{Connected: true, Contacts: []Contact{}, Messages: []Message{}}}
+	c := &Client{networkKey: key, networkSlots: make(map[byte]string), observe: observe, link: l, done: make(chan struct{}), stop: make(chan struct{}), req: make(chan request), channels: make(chan channelRequest), settings: make(chan deviceRequest), contactRequests: make(chan contactRequest), ops: make(chan opRequest), acks: newAckTracker(), remote: make(map[string]RemoteSession), pendingContacts: make(map[string][]byte), frames: make(chan []byte, 32), readErr: make(chan error, 1), s: Snapshot{Connected: true, Contacts: []Contact{}, Messages: []Message{}}}
 	go c.reader()
 	go c.run()
 	return c
@@ -150,6 +155,7 @@ func (c *Client) write(p []byte) error {
 	if e != nil {
 		return e
 	}
+	defer clear(f) // the framed copy may hold a login password or channel secret
 	if l, ok := c.link.(interface{ SetWriteDeadline(time.Time) error }); ok {
 		_ = l.SetWriteDeadline(time.Now().Add(3 * time.Second))
 	}
@@ -169,32 +175,40 @@ func (c *Client) push(p []byte) {
 	switch p[0] {
 	case 0x8a:
 		c.recordAdvert(p)
-	case 0x80, 0x81:
+	case 0x80, 0x81, 0x8f:
+		// ADVERT, PATH_UPDATED and CONTACT_DELETED (overwrite-oldest, MyMesh.cpp:343-350)
+		// change the saved inventory: resynchronize on the next tick.
 		c.dirty = true
 	case 0x83:
 		c.waiting = true
 	case 0x82:
+		// PUSH_CODE_SEND_CONFIRMED: [0x82, ack tag u32, round trip ms u32] (MyMesh.cpp:413-417).
 		if len(p) >= 9 {
-			a := le.Uint32(p[1:5])
 			c.mu.Lock()
-			match := -1
-			for i := range c.s.Messages {
-				m := &c.s.Messages[i]
-				if m.Outgoing && m.Ack == a && m.Status == "radio accepted; awaiting ACK" {
-					if match >= 0 {
-						match = -2
-						break
-					}
-					match = i
-				}
-			}
-			if match >= 0 {
-				c.s.Messages[match].Status = "mesh acknowledged"
-				c.observeLocked(c.s.Messages[match])
-			}
+			c.applyAcksLocked(c.acks.confirm(le.Uint32(p[1:5]), le.Uint32(p[5:9]), time.Now()))
 			c.mu.Unlock()
 		}
+	case pushLoginSuccess, pushLoginFail, pushStatusResponse, pushTelemetryResponse:
+		c.offerRemote(p)
 	}
+}
+
+// applyAcksLocked records ACK correlation results on the retained messages.
+func (c *Client) applyAcksLocked(updates []ackUpdate) {
+	for _, u := range updates {
+		for i := range c.s.Messages {
+			m := &c.s.Messages[i]
+			if m.ID == u.id && m.Outgoing {
+				m.Status = u.status
+				if u.trip != 0 {
+					m.AckTripMS = u.trip
+				}
+				c.observeLocked(*m)
+				break
+			}
+		}
+	}
+	c.s.Acks = c.acks.stats
 }
 func (c *Client) next(t *time.Timer) ([]byte, error) {
 	for {
@@ -275,7 +289,7 @@ func (c *Client) syncContacts() error {
 	c.mu.Unlock()
 	return nil
 }
-func (c *Client) append(m Message) {
+func (c *Client) append(m Message) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !m.Outgoing && m.Peer != "" {
@@ -298,6 +312,7 @@ func (c *Client) append(m Message) {
 	if len(c.s.Messages) > maxMessages {
 		c.s.Messages = append([]Message(nil), c.s.Messages[len(c.s.Messages)-maxMessages:]...)
 	}
+	return m.ID
 }
 func (c *Client) observeLocked(m Message) {
 	if c.observe != nil {
@@ -309,16 +324,28 @@ func (c *Client) observeLocked(m Message) {
 func (c *Client) drain() error {
 	c.waiting = false
 	for i := 0; i < 32; i++ {
-		p, e := c.exchange([]byte{10}, 7, 8, 16, 17, 10)
+		p, e := c.exchange([]byte{10}, 7, 8, 16, 17, 10, respChannelDataRecv)
 		if e != nil {
 			return e
 		}
 		if p[0] == 10 {
 			return nil
 		}
+		if p[0] == respChannelDataRecv {
+			// Group datagrams (v11+, MyMesh.cpp:588-624) are queued with messages;
+			// MeshBridge does not support them, so they are dequeued and discarded.
+			continue
+		}
 		m, e := message(p)
 		if e != nil {
 			return e
+		}
+		// TXT_TYPE_CLI_DATA (TxtDataHelpers.h:7) is a remote CLI reply, not chat.
+		// It may carry configuration values, so it is never stored in history; it
+		// is delivered only to the matching outstanding remote CLI request.
+		if !m.Outgoing && m.TextType == txtTypeCLIData && m.Peer != "" {
+			c.offerCLI(m)
+			continue
 		}
 		c.append(m)
 	}
@@ -365,16 +392,21 @@ func (c *Client) send(r request) (error, bool) {
 		return errors.New("radio rejected message"), false
 	}
 	if expected == 6 {
+		// RESP_CODE_SENT: [6, flood, expected ack u32, est timeout ms u32] (MyMesh.cpp:1156-1160).
 		if len(reply) < 10 {
 			m.Status = "send outcome uncertain"
 			c.append(m)
 			return errors.New("short sent response"), true
 		}
 		m.Ack = le.Uint32(reply[2:6])
-		m.Status = "radio accepted; awaiting ACK"
-	} else {
-		m.Status = "radio accepted; delivery unconfirmed"
+		m.Status = StatusAwaitingAck
+		id := c.append(m)
+		c.mu.Lock()
+		c.applyAcksLocked(c.acks.expect(m.Ack, id, ackTimeout(le.Uint32(reply[6:10])), time.Now()))
+		c.mu.Unlock()
+		return nil, false
 	}
+	m.Status = "radio accepted; delivery unconfirmed"
 	c.append(m)
 	return nil, false
 }
@@ -519,7 +551,17 @@ func (c *Client) run() {
 				terminal = e
 				return
 			}
+		case r := <-c.ops:
+			v, e, fatal := r.fn()
+			r.result <- opResult{v, e}
+			if fatal {
+				terminal = e
+				return
+			}
 		case <-tick.C:
+			c.mu.Lock()
+			c.applyAcksLocked(c.acks.expire(time.Now()))
+			c.mu.Unlock()
 			if c.dirty {
 				if terminal = c.syncContacts(); terminal != nil {
 					return

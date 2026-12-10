@@ -65,11 +65,15 @@ func str(p []byte) string {
 	return strings.ToValidUTF8(string(p), "�")
 }
 
+// Device is RESP_CODE_DEVICE_INFO. Bytes 4..7 carry the BLE pairing PIN and are
+// deliberately never decoded or retained.
 type Device struct {
-	Version     byte   `json:"version"`
-	MaxChannels byte   `json:"maxChannels"`
-	Model       string `json:"model"`
-	Firmware    string `json:"firmware"`
+	Version      byte   `json:"version"`
+	MaxChannels  byte   `json:"maxChannels"`
+	Model        string `json:"model"`
+	Firmware     string `json:"firmware"`
+	ClientRepeat *bool  `json:"clientRepeat,omitempty"` // byte 80, FIRMWARE_VER_CODE 9+
+	PathHashMode *byte  `json:"pathHashMode,omitempty"` // byte 81, FIRMWARE_VER_CODE 10+
 }
 type Self struct {
 	Position  AdvertPosition `json:"-"`
@@ -107,6 +111,7 @@ type Message struct {
 	SNR       *float64 `json:"snr,omitempty"`
 	PathLen   byte     `json:"pathLen"`
 	TextType  byte     `json:"textType"`
+	AckTripMS uint32   `json:"ackTripMs,omitempty"`
 	Ack       uint32   `json:"-"`
 }
 
@@ -120,6 +125,14 @@ func device(p []byte) (Device, error) {
 	}
 	if len(p) >= 80 {
 		d.Firmware = str(p[60:80])
+	}
+	if len(p) >= 81 && d.Version >= 9 {
+		v := p[80] != 0
+		d.ClientRepeat = &v
+	}
+	if len(p) >= 82 && d.Version >= 10 {
+		v := p[81]
+		d.PathHashMode = &v
 	}
 	return d, nil
 }

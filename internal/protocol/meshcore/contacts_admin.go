@@ -48,7 +48,7 @@ func (c *Client) recordAdvert(p []byte) {
 		return
 	}
 	// Only known wire versions; do not reinterpret newer path encodings.
-	if d := c.Snapshot().Device.Version; d < 3 || d > 7 {
+	if d := c.Snapshot().Device.Version; !knownVersion(d) {
 		return
 	}
 	if _, ok := c.pendingContacts[v.Key]; !ok && len(c.pendingContacts) >= maxPendingContacts {
@@ -98,7 +98,7 @@ func (c *Client) ContactAdmin(change *ContactChange) (ContactAdmin, error) {
 }
 func (c *Client) executeContact(r contactRequest) (ContactAdmin, error, bool) {
 	v := r.change
-	if d := c.Snapshot().Device.Version; d < 3 || d > 7 {
+	if d := c.Snapshot().Device.Version; !knownVersion(d) {
 		return ContactAdmin{}, errors.New("contact administration not validated for this protocol version"), false
 	}
 	if v != nil {

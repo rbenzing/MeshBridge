@@ -1,0 +1,27 @@
+$ go test -run=^$ -fuzz=^FuzzAdminResponses$ -fuzztime=60s ./internal/protocol/meshcore/
+fuzz: elapsed: 0s, gathering baseline coverage: 0/10 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 10/10 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 572784 (190672/sec), new interesting: 97 (total: 107)
+fuzz: elapsed: 6s, execs: 1123857 (183702/sec), new interesting: 116 (total: 126)
+fuzz: elapsed: 9s, execs: 1735427 (203540/sec), new interesting: 123 (total: 133)
+fuzz: elapsed: 12s, execs: 2197392 (154227/sec), new interesting: 125 (total: 135)
+fuzz: elapsed: 15s, execs: 3865371 (556599/sec), new interesting: 131 (total: 141)
+fuzz: elapsed: 18s, execs: 4443657 (192734/sec), new interesting: 131 (total: 141)
+fuzz: elapsed: 21s, execs: 4804658 (120328/sec), new interesting: 136 (total: 146)
+fuzz: elapsed: 24s, execs: 5089939 (95109/sec), new interesting: 138 (total: 148)
+fuzz: elapsed: 27s, execs: 5323809 (77952/sec), new interesting: 138 (total: 148)
+fuzz: elapsed: 30s, execs: 5414251 (30098/sec), new interesting: 138 (total: 148)
+fuzz: elapsed: 33s, execs: 5434699 (6815/sec), new interesting: 138 (total: 148)
+fuzz: elapsed: 36s, execs: 5434699 (0/sec), new interesting: 138 (total: 148)
+fuzz: elapsed: 39s, execs: 6448675 (337728/sec), new interesting: 139 (total: 149)
+fuzz: elapsed: 42s, execs: 6450712 (680/sec), new interesting: 139 (total: 149)
+fuzz: elapsed: 45s, execs: 6477655 (8986/sec), new interesting: 139 (total: 149)
+fuzz: elapsed: 48s, execs: 7499735 (340510/sec), new interesting: 139 (total: 149)
+fuzz: elapsed: 51s, execs: 9633625 (710243/sec), new interesting: 139 (total: 149)
+fuzz: elapsed: 54s, execs: 9784916 (50276/sec), new interesting: 140 (total: 150)
+fuzz: elapsed: 57s, execs: 11954188 (726668/sec), new interesting: 140 (total: 150)
+fuzz: elapsed: 1m0s, execs: 13203628 (416201/sec), new interesting: 144 (total: 154)
+fuzz: elapsed: 1m1s, execs: 13203628 (0/sec), new interesting: 144 (total: 154)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	61.565s
+exit: 0

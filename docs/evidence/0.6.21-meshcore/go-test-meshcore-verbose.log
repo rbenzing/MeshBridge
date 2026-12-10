@@ -1,0 +1,150 @@
+$ go test -count=1 -v ./internal/protocol/meshcore/
+=== RUN   TestAckTrackerOrderings
+=== RUN   TestAckTrackerOrderings/normal:_SENT_then_CONFIRMED
+=== RUN   TestAckTrackerOrderings/early:_CONFIRMED_buffered_before_SENT
+=== RUN   TestAckTrackerOrderings/duplicate_confirmation_ignored_after_match
+=== RUN   TestAckTrackerOrderings/duplicate_early_confirmations_collapse
+=== RUN   TestAckTrackerOrderings/timed_out_then_late_confirmation
+=== RUN   TestAckTrackerOrderings/unknown_confirmation_expires_without_attribution
+=== RUN   TestAckTrackerOrderings/same_tag_on_two_messages_is_ambiguous
+=== RUN   TestAckTrackerOrderings/tag_zero_is_not_tracked
+=== RUN   TestAckTrackerOrderings/bounded_tables
+--- PASS: TestAckTrackerOrderings (0.00s)
+    --- PASS: TestAckTrackerOrderings/normal:_SENT_then_CONFIRMED (0.00s)
+    --- PASS: TestAckTrackerOrderings/early:_CONFIRMED_buffered_before_SENT (0.00s)
+    --- PASS: TestAckTrackerOrderings/duplicate_confirmation_ignored_after_match (0.00s)
+    --- PASS: TestAckTrackerOrderings/duplicate_early_confirmations_collapse (0.00s)
+    --- PASS: TestAckTrackerOrderings/timed_out_then_late_confirmation (0.00s)
+    --- PASS: TestAckTrackerOrderings/unknown_confirmation_expires_without_attribution (0.00s)
+    --- PASS: TestAckTrackerOrderings/same_tag_on_two_messages_is_ambiguous (0.00s)
+    --- PASS: TestAckTrackerOrderings/tag_zero_is_not_tracked (0.00s)
+    --- PASS: TestAckTrackerOrderings/bounded_tables (0.00s)
+=== RUN   TestAckTimeoutBounds
+--- PASS: TestAckTimeoutBounds (0.00s)
+=== RUN   TestClientAckOrderings
+--- PASS: TestClientAckOrderings (0.03s)
+=== RUN   TestChannelLifecycle
+--- PASS: TestChannelLifecycle (0.01s)
+=== RUN   TestChannelWire
+--- PASS: TestChannelWire (0.00s)
+=== RUN   TestChannelBackupIdentityAndExactSecret
+--- PASS: TestChannelBackupIdentityAndExactSecret (0.01s)
+=== RUN   TestManualContactLifecycle
+--- PASS: TestManualContactLifecycle (0.03s)
+=== RUN   TestDeviceSettings
+--- PASS: TestDeviceSettings (0.01s)
+=== RUN   TestAdvertPosition
+--- PASS: TestAdvertPosition (0.01s)
+=== RUN   TestAdvertPositionWire
+--- PASS: TestAdvertPositionWire (0.00s)
+=== RUN   TestLocalAdminWire
+--- PASS: TestLocalAdminWire (0.00s)
+=== RUN   TestCapabilityGates
+--- PASS: TestCapabilityGates (0.00s)
+=== RUN   TestLocalAdminRoundTrips
+--- PASS: TestLocalAdminRoundTrips (0.01s)
+=== RUN   TestContactDeletedPushResyncs
+--- PASS: TestContactDeletedPushResyncs (0.00s)
+=== RUN   TestContactPathReset
+--- PASS: TestContactPathReset (0.00s)
+=== RUN   TestLocalAdminVersionGates
+--- PASS: TestLocalAdminVersionGates (0.02s)
+=== RUN   TestPolicyWireVersions
+--- PASS: TestPolicyWireVersions (0.00s)
+=== RUN   TestPolicyReadback
+--- PASS: TestPolicyReadback (0.03s)
+=== RUN   TestRemoteDecoders
+--- PASS: TestRemoteDecoders (0.00s)
+=== RUN   TestRemoteCLIWire
+--- PASS: TestRemoteCLIWire (0.00s)
+=== RUN   TestRemoteLoginRedaction
+--- PASS: TestRemoteLoginRedaction (0.00s)
+=== RUN   TestRemoteCapabilityMatrix
+--- PASS: TestRemoteCapabilityMatrix (0.00s)
+=== RUN   TestRemoteAdministration
+--- PASS: TestRemoteAdministration (0.01s)
+=== RUN   TestRemoteRolesAndLegacy
+--- PASS: TestRemoteRolesAndLegacy (0.01s)
+=== RUN   TestRemoteTimeoutAndLateReply
+--- PASS: TestRemoteTimeoutAndLateReply (0.46s)
+=== RUN   TestRemoteVersionGate
+--- PASS: TestRemoteVersionGate (0.01s)
+=== RUN   TestRemoteCorrelation
+--- PASS: TestRemoteCorrelation (0.00s)
+=== RUN   TestRFCommand
+--- PASS: TestRFCommand (0.00s)
+=== RUN   TestRFAdmin
+--- PASS: TestRFAdmin (0.01s)
+=== RUN   TestFrameGolden
+--- PASS: TestFrameGolden (0.00s)
+=== RUN   TestMessageGolden
+--- PASS: TestMessageGolden (0.00s)
+=== RUN   TestTextGolden
+--- PASS: TestTextGolden (0.00s)
+=== RUN   TestClient
+--- PASS: TestClient (2.01s)
+=== RUN   TestBadHandshakeCloses
+--- PASS: TestBadHandshakeCloses (0.00s)
+=== RUN   FuzzAdminResponses
+=== RUN   FuzzAdminResponses/seed#0
+=== RUN   FuzzAdminResponses/seed#1
+=== RUN   FuzzAdminResponses/seed#2
+=== RUN   FuzzAdminResponses/seed#3
+=== RUN   FuzzAdminResponses/seed#4
+=== RUN   FuzzAdminResponses/seed#5
+=== RUN   FuzzAdminResponses/seed#6
+=== RUN   FuzzAdminResponses/seed#7
+=== RUN   FuzzAdminResponses/seed#8
+=== RUN   FuzzAdminResponses/caf81e9797b19c76
+--- PASS: FuzzAdminResponses (0.00s)
+    --- PASS: FuzzAdminResponses/seed#0 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#1 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#2 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#3 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#4 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#5 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#6 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#7 (0.00s)
+    --- PASS: FuzzAdminResponses/seed#8 (0.00s)
+    --- PASS: FuzzAdminResponses/caf81e9797b19c76 (0.00s)
+=== RUN   FuzzRemoteResponses
+=== RUN   FuzzRemoteResponses/seed#0
+=== RUN   FuzzRemoteResponses/seed#1
+=== RUN   FuzzRemoteResponses/seed#2
+=== RUN   FuzzRemoteResponses/seed#3
+--- PASS: FuzzRemoteResponses (0.00s)
+    --- PASS: FuzzRemoteResponses/seed#0 (0.00s)
+    --- PASS: FuzzRemoteResponses/seed#1 (0.00s)
+    --- PASS: FuzzRemoteResponses/seed#2 (0.00s)
+    --- PASS: FuzzRemoteResponses/seed#3 (0.00s)
+=== RUN   FuzzRemoteCLIValues
+=== RUN   FuzzRemoteCLIValues/seed#0
+=== RUN   FuzzRemoteCLIValues/seed#1
+=== RUN   FuzzRemoteCLIValues/seed#2
+=== RUN   FuzzRemoteCLIValues/seed#3
+--- PASS: FuzzRemoteCLIValues (0.00s)
+    --- PASS: FuzzRemoteCLIValues/seed#0 (0.00s)
+    --- PASS: FuzzRemoteCLIValues/seed#1 (0.00s)
+    --- PASS: FuzzRemoteCLIValues/seed#2 (0.00s)
+    --- PASS: FuzzRemoteCLIValues/seed#3 (0.00s)
+=== RUN   FuzzAckTracker
+=== RUN   FuzzAckTracker/seed#0
+=== RUN   FuzzAckTracker/seed#1
+--- PASS: FuzzAckTracker (0.00s)
+    --- PASS: FuzzAckTracker/seed#0 (0.00s)
+    --- PASS: FuzzAckTracker/seed#1 (0.00s)
+=== RUN   FuzzPushFrames
+=== RUN   FuzzPushFrames/seed#0
+=== RUN   FuzzPushFrames/seed#1
+=== RUN   FuzzPushFrames/seed#2
+--- PASS: FuzzPushFrames (0.00s)
+    --- PASS: FuzzPushFrames/seed#0 (0.00s)
+    --- PASS: FuzzPushFrames/seed#1 (0.00s)
+    --- PASS: FuzzPushFrames/seed#2 (0.00s)
+=== RUN   FuzzDecode
+=== RUN   FuzzDecode/seed#0
+--- PASS: FuzzDecode (0.00s)
+    --- PASS: FuzzDecode/seed#0 (0.00s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	2.956s
+exit: 0

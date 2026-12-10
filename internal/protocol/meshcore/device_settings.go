@@ -195,6 +195,18 @@ func (c *Client) executeDevice(r deviceRequest) (DeviceSettings, error, bool) {
 			if e != nil {
 				return DeviceSettings{}, e, false
 			}
+			// From FIRMWARE_VER_CODE 9 an omitted repeat byte disables client
+			// repeat (MyMesh.cpp:1425-1438); resend the reported value instead.
+			if p[0] == cmdSetRadioParams && c.Snapshot().Device.Version >= 9 {
+				d, e := c.freshDevice()
+				if e != nil {
+					return DeviceSettings{}, e, true
+				}
+				if d.ClientRepeat == nil {
+					return DeviceSettings{}, errors.New("client repeat state not reported"), false
+				}
+				p = modemCommand(*v.RF, *d.ClientRepeat)
+			}
 			// A modem edit may change the logical network. Discard the old
 			// proof before sending even if the firmware later rejects it.
 			if p[0] == 11 {

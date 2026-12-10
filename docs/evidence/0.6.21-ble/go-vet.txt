@@ -1,0 +1,3 @@
+# command: go vet ./...
+# date: 2026-12-10T23:05:52Z
+# exit code: 0

@@ -2,11 +2,8 @@ package transport
 
 import (
 	"crypto/rand"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	mc "github.com/rbenzing/meshbridge/internal/protocol/meshcore"
-	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
 	"io"
 	"sync"
 	"time"
@@ -66,38 +63,15 @@ func (b *BLELink) Closed() bool {
 	}
 }
 func (b *BLELink) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if len(b.pending) == 0 {
-		select {
-		case <-b.done:
-			return 0, io.EOF
-		case b.pending = <-b.in:
-		}
-	}
-	n := copy(p, b.pending)
-	b.pending = b.pending[n:]
-	return n, nil
+	return readFrames(p, &b.pending, b.in, b.done, func() error { return io.EOF })
 }
 func (b *BLELink) Write(p []byte) (int, error) {
 	if b.Closed() {
 		return 0, io.ErrClosedPipe
 	}
-	var payload []byte
-	if b.protocol == "meshtastic" {
-		if len(p) < 4 || p[0] != 0x94 || p[1] != 0xc3 || int(binary.BigEndian.Uint16(p[2:4])) != len(p)-4 || len(p)-4 > mt.MaxFrame {
-			return 0, errors.New("invalid Meshtastic BLE envelope")
-		}
-		payload = p[4:]
-	} else {
-		if len(p) < 4 || p[0] != '<' || int(binary.LittleEndian.Uint16(p[1:3])) != len(p)-3 || len(p)-3 > mc.MaxFrame {
-			return 0, errors.New("invalid MeshCore BLE envelope")
-		}
-		payload = p[3:]
-	}
-	if len(payload) == 0 {
-		return 0, errors.New("empty BLE envelope")
+	payload, err := unwrapEnvelope(b.protocol, p)
+	if err != nil {
+		return 0, err
 	}
 	select {
 	case <-b.done:
@@ -131,19 +105,7 @@ func (b *BLELink) Push(p []byte) error {
 	if b.Closed() {
 		return io.ErrClosedPipe
 	}
-	var f []byte
-	var e error
-	if b.protocol == "meshtastic" {
-		if len(p) == 0 {
-			return errors.New("empty BLE envelope")
-		}
-		f, e = mt.Frame(p)
-	} else {
-		if len(p) == 0 || len(p) > mc.MaxFrame {
-			return errors.New("invalid MeshCore BLE envelope")
-		}
-		f = append([]byte{'>', byte(len(p)), byte(len(p) >> 8)}, p...)
-	}
+	f, e := wrapPayload(b.protocol, p)
 	if e != nil {
 		return e
 	}

@@ -1,0 +1,4 @@
+# command: go mod verify
+# date: 2026-12-10T23:05:51Z
+all modules verified
+# exit code: 0

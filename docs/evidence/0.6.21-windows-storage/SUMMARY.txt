@@ -1,0 +1,9 @@
+MeshBridge Windows host storage evidence
+Source: git 817d1bf + uncommitted vault/storage tests in this commit
+OS: Microsoft Windows 11 Pro 10.0.26300 x64
+go version go1.27.5 windows/amd64
+Python 3.14.10
+winsqlite3.dll: 3.53.4
+Collector: scripts/collect_validation.py (exit 0; report.json); race not run: cgo/gcc unavailable
+Verbose storage/DPAPI run: windows-storage-dpapi-verbose.log
+Not covered: DPAPI rejection under a different Windows account. Operator approved a temporary account on 2026-12-10, but the UAC elevation prompt was cancelled, so it did not run. Procedure: scripts/dpapi_cross_account.ps1 (elevated).

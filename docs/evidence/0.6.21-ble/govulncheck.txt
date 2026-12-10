@@ -1,0 +1,4 @@
+# command: govulncheck (golang.org/x/vuln/cmd/govulncheck@v1.11.0) ./...
+# date: 2026-12-10T23:07:20Z
+No vulnerabilities found.
+# exit code: 0

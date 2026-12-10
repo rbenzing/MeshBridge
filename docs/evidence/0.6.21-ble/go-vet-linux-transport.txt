@@ -1,0 +1,3 @@
+# command: env GOOS=linux go vet ./internal/transport/...
+# date: 2026-12-10T23:05:53Z
+# exit code: 0

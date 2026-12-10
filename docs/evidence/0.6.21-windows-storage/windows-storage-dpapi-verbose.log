@@ -1,0 +1,83 @@
+=== RUN   TestDPAPIKeyFileIsUserProtectedBlob
+--- PASS: TestDPAPIKeyFileIsUserProtectedBlob (0.03s)
+=== RUN   TestDPAPIRejectsMissingTamperedAndPlaintextKeys
+--- PASS: TestDPAPIRejectsMissingTamperedAndPlaintextKeys (0.11s)
+=== RUN   TestRecoveryPBKDF2Vector
+--- PASS: TestRecoveryPBKDF2Vector (0.00s)
+=== RUN   TestRecoveryRoundTrip
+--- PASS: TestRecoveryRoundTrip (0.51s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/vault	0.970s
+=== RUN   TestSQLiteTransactionAndRestart
+--- PASS: TestSQLiteTransactionAndRestart (0.10s)
+=== RUN   TestCorruptFileNotReplaced
+--- PASS: TestCorruptFileNotReplaced (0.02s)
+=== RUN   TestRelationalSchemaGuardAndBoundValues
+--- PASS: TestRelationalSchemaGuardAndBoundValues (0.05s)
+=== RUN   TestNewerSchemaVersionFailsClosed
+--- PASS: TestNewerSchemaVersionFailsClosed (0.03s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/storage	0.523s
+=== RUN   TestEncryptedRelationalMigration
+--- PASS: TestEncryptedRelationalMigration (0.17s)
+=== RUN   TestEncryptedHistoryMissingAndWrongKey
+--- PASS: TestEncryptedHistoryMissingAndWrongKey (0.14s)
+=== RUN   TestEncryptedHistoryTamper
+=== RUN   TestEncryptedHistoryTamper/UPDATE_messages_SET_payload='bad'
+=== RUN   TestEncryptedHistoryTamper/UPDATE_messages_SET_ordinal=42
+=== RUN   TestEncryptedHistoryTamper/UPDATE_messages_SET_conversation='bad'
+=== RUN   TestEncryptedHistoryTamper/DELETE_FROM_messages
+=== RUN   TestEncryptedHistoryTamper/DELETE_FROM_radio_bindings
+=== RUN   TestEncryptedHistoryTamper/UPDATE_radio_targets_SET_payload='bad'
+=== RUN   TestEncryptedHistoryTamper/UPDATE_chat_manifest_SET_payload='bad'
+--- PASS: TestEncryptedHistoryTamper (0.88s)
+    --- PASS: TestEncryptedHistoryTamper/UPDATE_messages_SET_payload='bad' (0.14s)
+    --- PASS: TestEncryptedHistoryTamper/UPDATE_messages_SET_ordinal=42 (0.13s)
+    --- PASS: TestEncryptedHistoryTamper/UPDATE_messages_SET_conversation='bad' (0.12s)
+    --- PASS: TestEncryptedHistoryTamper/DELETE_FROM_messages (0.13s)
+    --- PASS: TestEncryptedHistoryTamper/DELETE_FROM_radio_bindings (0.12s)
+    --- PASS: TestEncryptedHistoryTamper/UPDATE_radio_targets_SET_payload='bad' (0.12s)
+    --- PASS: TestEncryptedHistoryTamper/UPDATE_chat_manifest_SET_payload='bad' (0.12s)
+=== RUN   TestEncryptedMigrationRollback
+--- PASS: TestEncryptedMigrationRollback (0.16s)
+=== RUN   TestV1NetworkProofMigration
+--- PASS: TestV1NetworkProofMigration (0.21s)
+=== RUN   TestV2MetadataMigrationAndPortableRecovery
+--- PASS: TestV2MetadataMigrationAndPortableRecovery (0.36s)
+=== RUN   TestSQLiteMigrationAndOutboxRecovery
+--- PASS: TestSQLiteMigrationAndOutboxRecovery (0.19s)
+=== RUN   TestSQLiteCorruptLegacyFailsClosed
+--- PASS: TestSQLiteCorruptLegacyFailsClosed (0.14s)
+=== RUN   TestSnapshotToRelationalMigration
+--- PASS: TestSnapshotToRelationalMigration (0.27s)
+=== RUN   TestRelationalMigrationRollback
+--- PASS: TestRelationalMigrationRollback (0.21s)
+=== RUN   TestRelationalWriteRollback
+--- PASS: TestRelationalWriteRollback (0.19s)
+=== RUN   TestDurableOutboxAndCrashRecovery
+--- PASS: TestDurableOutboxAndCrashRecovery (0.04s)
+=== RUN   TestCorruptQueueRejected
+--- PASS: TestCorruptQueueRejected (0.02s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/chat	3.348s
+=== RUN   TestHistoryAcrossReconnectAndRestart
+=== RUN   TestHistoryAcrossReconnectAndRestart/meshtastic
+=== RUN   TestHistoryAcrossReconnectAndRestart/meshcore
+--- PASS: TestHistoryAcrossReconnectAndRestart (2.10s)
+    --- PASS: TestHistoryAcrossReconnectAndRestart/meshtastic (0.06s)
+    --- PASS: TestHistoryAcrossReconnectAndRestart/meshcore (2.05s)
+=== RUN   TestProfilesRoundTrip
+--- PASS: TestProfilesRoundTrip (0.04s)
+=== RUN   TestSQLiteProfilesMigration
+--- PASS: TestSQLiteProfilesMigration (0.15s)
+=== RUN   TestProfileSnapshotToRelational
+--- PASS: TestProfileSnapshotToRelational (0.14s)
+=== RUN   TestEncryptedProfileRelationalMigrationAndTamper
+--- PASS: TestEncryptedProfileRelationalMigrationAndTamper (0.18s)
+=== RUN   TestEncryptedProfileEmptyKeyVerification
+--- PASS: TestEncryptedProfileEmptyKeyVerification (0.08s)
+=== RUN   TestProfilePortableKeyRecovery
+--- PASS: TestProfilePortableKeyRecovery (0.33s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/radios	3.391s
+exit 0

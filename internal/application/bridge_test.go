@@ -146,6 +146,31 @@ func TestBridgeRejectsInvalid(t *testing.T) {
 		}
 	}
 }
+func TestBridgeNativeBLERoutes(t *testing.T) {
+	a, err := Open("", filepath.Join(t.TempDir(), "profiles.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := NewBridge(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Status and cancel never touch the adapter when no scan is running.
+	if r, e := b.Request("ble/scan", "", ""); e != nil || !strings.Contains(r, `"running":false`) {
+		t.Fatal(r, e)
+	}
+	if r, e := b.Request("ble/scan/cancel", "", `{}`); e != nil || !strings.Contains(r, `"results":[]`) {
+		t.Fatal(r, e)
+	}
+	if _, e := b.Request("ble/scan/start", "", `{"seconds":99}`); e == nil {
+		t.Fatal("unbounded scan accepted")
+	}
+	// Native BLE connects through the normal radio path, unlike browser leases.
+	if _, e := b.Request("connect", "", `{"kind":"ble-native","address":"nope","protocol":"meshtastic"}`); e == nil || strings.Contains(e.Error(), "browser") {
+		t.Fatalf("got %v", e)
+	}
+}
 func TestPathCollision(t *testing.T) {
 	d := t.TempDir()
 	p := filepath.Join(d, "same")

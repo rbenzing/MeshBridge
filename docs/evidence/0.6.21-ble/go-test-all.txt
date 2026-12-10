@@ -1,0 +1,16 @@
+# command: go test -count=1 ./...
+# date: 2026-12-10T23:05:56Z
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/application	9.060s
+ok  	github.com/rbenzing/meshbridge/internal/chat	3.306s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	0.408s
+ok  	github.com/rbenzing/meshbridge/internal/notify	0.448s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	2.562s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	0.409s
+ok  	github.com/rbenzing/meshbridge/internal/radios	4.920s
+ok  	github.com/rbenzing/meshbridge/internal/session	5.826s
+ok  	github.com/rbenzing/meshbridge/internal/storage	0.571s
+ok  	github.com/rbenzing/meshbridge/internal/transport	4.171s
+ok  	github.com/rbenzing/meshbridge/internal/vault	1.299s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	1.183s
+# exit code: 0

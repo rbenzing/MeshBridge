@@ -1,0 +1,49 @@
+{
+  "format": "meshbridge-host-validation-v1",
+  "utc": "2026-12-10T22:27:29.364556+00:00",
+  "platform": "Windows",
+  "release": "11",
+  "machine": "AMD64",
+  "checks": [
+    {
+      "name": "go-version",
+      "status": "pass",
+      "returncode": 0,
+      "log": "go-version.log",
+      "sha256": "ae6afb6c7b44e3a75ea1cc0bedfb09ec50e8883e673e3bc87aca5b6303088868"
+    },
+    {
+      "name": "go-tests",
+      "status": "pass",
+      "returncode": 0,
+      "log": "go-tests.log",
+      "sha256": "9463aecacbe67c42ac947d747be0fdbbd15c52548c63c530135c3df2fa567671"
+    },
+    {
+      "name": "go-vet",
+      "status": "pass",
+      "returncode": 0,
+      "log": "go-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "host-build",
+      "status": "pass",
+      "returncode": 0,
+      "log": "host-build.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "storage-runtime",
+      "status": "pass",
+      "returncode": 0,
+      "log": "storage-runtime.log",
+      "sha256": "3b53c3e1e404cf5492a3ebd4f0df3be554cebdd86dc95e2adb04d148464f5f95"
+    }
+  ],
+  "hardware_validated": false,
+  "native_requested": false,
+  "version_source_sha256": "5410604534003a8a0513ad9d9547ade81a08b62cb5e2411d1608eab4f927032c",
+  "executable_sha256": "2108269b9542bc3728a7c6001d69b8537fecf21f5baa7a94cd0889887b05dcf0",
+  "note": "Host evidence only. Physical CP2102, BLE, real firmware, notification display and UI parity require separate verification. No ledger status is changed."
+}

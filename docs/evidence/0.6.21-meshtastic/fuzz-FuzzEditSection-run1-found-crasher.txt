@@ -1,0 +1,35 @@
+$ go test -run=^$ -fuzz=^FuzzEditSection$ -fuzztime=60s ./internal/protocol/meshtastic/
+fuzz: elapsed: 0s, gathering baseline coverage: 0/56 completed
+fuzz: elapsed: 2s, gathering baseline coverage: 56/56 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 14014 (4667/sec), new interesting: 18 (total: 74)
+fuzz: elapsed: 6s, execs: 143733 (43267/sec), new interesting: 138 (total: 194)
+fuzz: elapsed: 9s, execs: 207690 (21267/sec), new interesting: 175 (total: 231)
+fuzz: elapsed: 12s, execs: 213405 (1906/sec), new interesting: 181 (total: 237)
+fuzz: elapsed: 15s, execs: 241019 (9197/sec), new interesting: 205 (total: 261)
+fuzz: elapsed: 18s, execs: 539810 (99789/sec), new interesting: 225 (total: 281)
+fuzz: elapsed: 21s, execs: 990946 (149689/sec), new interesting: 251 (total: 307)
+fuzz: elapsed: 24s, execs: 1711024 (241327/sec), new interesting: 260 (total: 316)
+fuzz: elapsed: 27s, execs: 2281859 (190336/sec), new interesting: 316 (total: 372)
+fuzz: elapsed: 30s, execs: 3049909 (256046/sec), new interesting: 334 (total: 390)
+fuzz: elapsed: 33s, execs: 3512995 (154300/sec), new interesting: 350 (total: 406)
+fuzz: elapsed: 36s, execs: 3955242 (147471/sec), new interesting: 364 (total: 420)
+fuzz: elapsed: 39s, execs: 4234882 (92923/sec), new interesting: 369 (total: 425)
+fuzz: elapsed: 42s, execs: 4402484 (55992/sec), new interesting: 372 (total: 428)
+fuzz: elapsed: 45s, execs: 4572562 (56750/sec), new interesting: 380 (total: 436)
+fuzz: elapsed: 48s, execs: 4726623 (51295/sec), new interesting: 383 (total: 439)
+fuzz: minimizing 116-byte failing input file
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+fuzz: elapsed: 51s, minimizing
+fuzz: elapsed: 51s, minimizing
+--- FAIL: FuzzEditSection (51.29s)
+    --- FAIL: FuzzEditSection (0.00s)
+        fuzz_test.go:166: unedited field override_frequency changed
+    
+    Failing input written to testdata\fuzz\FuzzEditSection\a814ce73abf44514
+    To re-run:
+    go test -run=FuzzEditSection/a814ce73abf44514
+FAIL
+exit status 1
+FAIL	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	52.898s
+exit=1

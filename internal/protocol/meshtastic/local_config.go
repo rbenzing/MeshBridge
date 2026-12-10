@@ -1,11 +1,14 @@
 package meshtastic
 
-// The allowlist is based on meshtastic/protobufs/meshtastic/config.proto and
-// admin.proto. Field numbers are wire identifiers, not user-supplied commands.
+// Legacy flat view of the device, position and power Config variants used by
+// the existing session/UI/backup integration. Field metadata and edit
+// validation come from the generic section policy (settings_rules.go); this
+// file only keeps the legacy names, labels and the legacy editable subset.
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 type ConfigField struct {
@@ -19,43 +22,75 @@ type ConfigField struct {
 	Editable    bool   `json:"editable"`
 }
 type configField struct {
-	num uint64
+	proto string // proto field name within the Config variant
 	ConfigField
 }
 type configSchema struct {
 	variant uint64
+	section string // generic section id
 	fields  []configField
 }
 
-func cf(num uint64, name, label string, min, max uint32, boolean, zero, editable bool) configField {
-	return configField{num, ConfigField{Name: name, Label: label, Min: min, Max: max, Boolean: boolean, ZeroDefault: zero, Editable: editable}}
+// lf declares a legacy field; bounds of editable fields come from the
+// section policy so they cannot drift from the generic API.
+func lf(proto, name, label string, editable bool) configField {
+	return configField{proto, ConfigField{Name: name, Label: label, Editable: editable}}
 }
 
 var localSchemas = map[string]configSchema{
-	"device": {1, []configField{
-		cf(1, "role", "Device role (firmware enum)", 0, 0, false, false, false),
-		cf(6, "rebroadcastMode", "Rebroadcast mode (firmware enum)", 0, 0, false, false, false),
-		cf(7, "nodeInfoInterval", "Node info interval (seconds; 0 = default)", 3600, 604800, false, true, true),
-		cf(8, "doubleTap", "Double tap as button", 0, 1, true, false, true),
-		cf(10, "disableTripleClick", "Disable GPS triple-click shortcut", 0, 1, true, false, true),
-		cf(12, "disableLED", "Disable LED heartbeat", 0, 1, true, false, true),
+	"device": {1, "config.device", []configField{
+		lf("role", "role", "Device role (firmware enum)", false),
+		lf("rebroadcast_mode", "rebroadcastMode", "Rebroadcast mode (firmware enum)", false),
+		lf("node_info_broadcast_secs", "nodeInfoInterval", "Node info interval (seconds; 0 = default)", true),
+		lf("double_tap_as_button_press", "doubleTap", "Double tap as button", true),
+		lf("disable_triple_click", "disableTripleClick", "Disable GPS triple-click shortcut", true),
+		lf("led_heartbeat_disabled", "disableLED", "Disable LED heartbeat", true),
 	}},
-	"position": {2, []configField{
-		cf(1, "broadcastInterval", "Position interval (seconds; 0 = default)", 300, 604800, false, true, true),
-		cf(2, "smartBroadcast", "Smart position broadcast", 0, 1, true, false, true),
-		cf(3, "fixedPosition", "Fixed position active", 0, 1, true, false, false),
-		cf(5, "gpsInterval", "GPS update interval (seconds; 0 = default)", 30, 86400, false, true, true),
-		cf(7, "positionFlags", "Position flags (firmware bit mask)", 0, 0, false, false, false),
-		cf(13, "gpsMode", "GPS mode (firmware enum)", 0, 0, false, false, false),
+	"position": {2, "config.position", []configField{
+		lf("position_broadcast_secs", "broadcastInterval", "Position interval (seconds; 0 = default)", true),
+		lf("position_broadcast_smart_enabled", "smartBroadcast", "Smart position broadcast", true),
+		lf("fixed_position", "fixedPosition", "Fixed position active", false),
+		lf("gps_update_interval", "gpsInterval", "GPS update interval (seconds; 0 = default)", true),
+		lf("position_flags", "positionFlags", "Position flags (firmware bit mask)", false),
+		lf("gps_mode", "gpsMode", "GPS mode (firmware enum)", false),
 	}},
-	"power": {3, []configField{
-		cf(1, "powerSaving", "Power saving active", 0, 1, true, false, false),
-		cf(2, "shutdownAfter", "Shutdown after external power loss (seconds; 0 = disabled)", 30, 86400, false, true, true),
-		cf(4, "waitBluetooth", "Wait for Bluetooth (seconds; 0 = default)", 0, 0, false, false, false),
-		cf(6, "deepSleep", "Deep sleep duration (seconds)", 0, 0, false, false, false),
-		cf(7, "lightSleep", "Light sleep duration (seconds)", 0, 0, false, false, false),
-		cf(8, "minimumWake", "Minimum wake (seconds; 0 = default)", 1, 3600, false, true, true),
+	"power": {3, "config.power", []configField{
+		lf("is_power_saving", "powerSaving", "Power saving active", false),
+		lf("on_battery_shutdown_after_secs", "shutdownAfter", "Shutdown after external power loss (seconds; 0 = disabled)", true),
+		lf("wait_bluetooth_secs", "waitBluetooth", "Wait for Bluetooth (seconds; 0 = default)", false),
+		lf("sds_secs", "deepSleep", "Deep sleep duration (seconds)", false),
+		lf("ls_secs", "lightSleep", "Light sleep duration (seconds)", false),
+		lf("min_wake_secs", "minimumWake", "Minimum wake (seconds; 0 = default)", true),
 	}},
+}
+
+func init() {
+	for name, s := range localSchemas {
+		sec := sectionByID[s.section]
+		if sec == nil || uint64(sec.member.Number()) != s.variant {
+			panic("meshtastic: legacy section mismatch " + name)
+		}
+		for i := range s.fields {
+			f := &s.fields[i]
+			fd := sec.member.Message().Fields().ByName(protoreflect.Name(f.proto))
+			if fd == nil {
+				panic("meshtastic: legacy field missing " + f.proto)
+			}
+			if f.Boolean = fd.Kind() == protoreflect.BoolKind; f.Boolean {
+				f.Max = 1
+			}
+			if !f.Editable {
+				continue
+			}
+			r := sec.rule(f.proto)
+			if r.access != AccessEditable {
+				panic("meshtastic: legacy editable field not editable in policy " + f.proto)
+			}
+			if !f.Boolean {
+				f.Min, f.Max, f.ZeroDefault = uint32(r.min), uint32(r.max), r.zeroOK
+			}
+		}
+	}
 }
 
 type LocalConfig struct {
@@ -79,145 +114,97 @@ func LocalConfigVariant(section string) (uint64, error) {
 	}
 	return s.variant, nil
 }
-func variantFields(config []byte, variant uint64) ([]field, error) {
-	f, e := parse(config)
-	if e != nil {
-		return nil, e
-	}
-	if len(f) != 1 || f[0].num != variant || f[0].wire != 2 {
-		return nil, errors.New("unexpected configuration variant")
-	}
-	return parse(f[0].b)
-}
+
+// DecodeLocalConfig strictly decodes Config bytes holding exactly the
+// section's variant and returns the legacy field list.
 func DecodeLocalConfig(section string, config []byte) ([]ConfigField, error) {
 	s, ok := localSchemas[section]
 	if !ok {
 		return nil, errors.New("unsupported local configuration section")
 	}
-	f, e := variantFields(config, s.variant)
+	c, e := decodeVariantConfig(config, s.variant)
 	if e != nil {
 		return nil, e
 	}
+	m := c.ProtoReflect().Get(sectionByID[s.section].member).Message()
 	out := make([]ConfigField, 0, len(s.fields))
 	for _, def := range s.fields {
 		d := def.ConfigField
-		seen := false
-		for _, x := range f {
-			if x.num != def.num {
-				continue
+		fd := m.Descriptor().Fields().ByName(protoreflect.Name(def.proto))
+		v := m.Get(fd)
+		switch fd.Kind() {
+		case protoreflect.BoolKind:
+			if v.Bool() {
+				d.Value = 1
 			}
-			if seen || x.wire != 0 || x.v > 0xffffffff || (d.Boolean && x.v > 1) {
-				return nil, fmt.Errorf("ambiguous configuration field %s", d.Name)
-			}
-			seen = true
-			d.Value = uint32(x.v)
+		case protoreflect.EnumKind:
+			d.Value = uint32(v.Enum()) // validateStrict rejects negative enums
+		default:
+			d.Value = uint32(v.Uint())
 		}
 		out = append(out, d)
 	}
 	return out, nil
 }
 func EditLocalConfig(section string, config []byte, edit LocalConfigEdit) ([]byte, []ConfigField, error) {
-	_, e := DecodeLocalConfig(section, config)
-	if e != nil {
+	if _, e := DecodeLocalConfig(section, config); e != nil {
 		return nil, nil, e
 	}
 	if !edit.Confirm || edit.Section != section || len(edit.Changes) == 0 {
 		return nil, nil, errors.New("explicit confirmation and changes required")
 	}
 	s := localSchemas[section]
-	changes := map[uint64]uint64{}
+	changes := map[string]any{}
 	for _, d := range s.fields {
 		value, ok := edit.Changes[d.Name]
 		if !ok {
 			continue
 		}
-		if !d.Editable || (!(value == 0 && d.ZeroDefault) && (value < d.Min || value > d.Max)) {
+		if !d.Editable || (d.Boolean && value > 1) {
 			return nil, nil, fmt.Errorf("invalid or read-only field %s", d.Name)
 		}
-		changes[d.num] = uint64(value)
+		if d.Boolean {
+			changes[d.proto] = value == 1
+		} else {
+			changes[d.proto] = value
+		}
 	}
 	if len(changes) != len(edit.Changes) {
 		return nil, nil, errors.New("unknown configuration field")
 	}
-	f, _ := variantFields(config, s.variant)
-	var out []byte
-	for _, x := range f {
-		if _, ok := changes[x.num]; ok {
-			continue
-		}
-		switch x.wire {
-		case 0:
-			out = varf(out, x.num, x.v)
-		case 1:
-			out = binary.AppendUvarint(out, x.num<<3|1)
-			out = binary.LittleEndian.AppendUint64(out, x.v)
-		case 2:
-			out = bytesf(out, x.num, x.b)
-		case 5:
-			out = fix(out, x.num, uint32(x.v))
-		}
+	cfg, _, e := EditSection(s.section, config, changes, EditOptions{})
+	if e != nil {
+		return nil, nil, e
 	}
-	for _, d := range s.fields {
-		if value, ok := changes[d.num]; ok {
-			out = varf(out, d.num, value)
-		}
-	}
-	cfg := bytesf(nil, s.variant, out)
 	after, e := DecodeLocalConfig(section, cfg)
 	if e != nil {
 		return nil, nil, e
 	}
 	return cfg, after, nil
 }
+
+var legacyReadVariants = map[uint64]string{1: "config.device", 2: "config.position", 3: "config.power", 5: "config.display"}
+
 func ReadLocalConfigRequest(local, id uint32, variant uint64) ([]byte, error) {
-	if variant != 1 && variant != 2 && variant != 3 && variant != 5 {
+	section, ok := legacyReadVariants[variant]
+	if !ok {
 		return nil, errors.New("unsupported local config variant")
 	}
-	return localAdminPacket(local, id, varf(nil, 5, variant-1), true)
+	return ReadSectionRequest(local, id, section)
 }
 func WriteLocalConfigRequest(local, id uint32, variant uint64, config, key []byte) ([]byte, error) {
 	if variant == 5 {
 		return WriteDisplayRequest(local, id, config, key)
 	}
-	section := ""
 	for name, s := range localSchemas {
 		if s.variant == variant {
-			section = name
-		}
-	}
-	if _, e := DecodeLocalConfig(section, config); e != nil {
-		return nil, e
-	}
-	if len(key) != 0 && len(key) != 8 {
-		return nil, errors.New("invalid admin session key")
-	}
-	a := bytesf(nil, 34, config)
-	if len(key) > 0 {
-		a = bytesf(a, 101, key)
-	}
-	return localAdminPacket(local, id, a, false)
-}
-
-// Only supported variants may flow into the internal pending admin exchange.
-func AdminConfigVariant(config []byte) uint64 {
-	f, e := parse(config)
-	if e != nil || len(f) != 1 || f[0].wire != 2 {
-		return 0
-	}
-	if f[0].num == 5 {
-		if _, e := ValidateDisplayConfig(config); e == nil {
-			return 5
-		}
-		return 0
-	}
-	for name, s := range localSchemas {
-		if s.variant == f[0].num {
-			if _, e := DecodeLocalConfig(name, config); e == nil {
-				return s.variant
+			if _, e := DecodeLocalConfig(name, config); e != nil {
+				return nil, e
 			}
+			return WriteSectionRequest(local, id, s.section, config, key)
 		}
 	}
-	return 0
+	return nil, errors.New("unsupported local configuration section")
 }
 
 // Backup values are limited to the editable allowlist. Reject a firmware value

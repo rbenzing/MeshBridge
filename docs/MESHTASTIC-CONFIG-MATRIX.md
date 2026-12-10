@@ -1,0 +1,553 @@
+# Meshtastic configuration matrix
+
+Generated from the pinned schema (meshtastic/protobufs v2.7.26, commit
+da60cee584c6dc1efbb4a3809b98666505179b85) and the MeshBridge policy in
+`internal/protocol/meshtastic/settings_rules.go` by
+`MESHBRIDGE_UPDATE_DOCS=1 go test ./internal/protocol/meshtastic -run TestConfigMatrixDoc`.
+Do not edit by hand; the test fails when this file and the code disagree, and
+when a schema field has no policy.
+
+Scope: protocol layer only. Session, UI and backup integration is a separate
+ticket. Firmware behaviour notes refer to firmware v2.7.26
+(`src/modules/AdminModule.cpp`); none of this has been validated on a physical
+radio yet.
+
+## Legend
+
+- **Readable**: `yes` — decoded and returned by `DecodeSection`; `redacted` — secret,
+  returned only as `set: true/false` unless `ViewOptions.IncludeSecrets` (backup opt-in).
+- **MeshBridge**: `editable` — `EditSection` accepts validated changes;
+  `read-only` — reported but never changed (firmware-managed, deprecated or
+  informational); `unsupported` — reported but edits are refused because they
+  cannot be validated safely (reason in Notes).
+- **Secret**: editing requires `EditOptions.AllowSecrets` (explicit operator opt-in).
+- **Bounds**: integers must also fit the field type; enums accept only values
+  defined in the pinned schema and not marked deprecated. String limits are
+  UTF-8 bytes without NUL ("nanopb" = firmware buffer size from the vendored
+  `.options` files, which include the NUL terminator).
+- Every edit preserves unedited fields and unknown fields (newer firmware) at
+  every nesting level; payloads with ambiguous encodings (duplicate fields,
+  several oneof members, wrong wire types, out-of-range varints) are rejected.
+
+## Write protocol
+
+1. Read the section (`ReadSectionRequest`); the correlated reply
+   (`Update.AdminDisplay`) carries the payload and an 8-byte session passkey
+   (firmware renews it after 150 s and rejects it after 300 s).
+2. `BeginEditRequest` (passkey) — firmware defers saving and rebooting.
+3. `EditSection` on the fresh payload, then `WriteSectionRequest` (passkey); wait
+   for the routing ACK with the same request id (a non-zero code is a NAK, e.g.
+   36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
+4. Read the section again and compare with the `EditSection` view.
+5. `CommitEditRequest` (passkey). Firmware v2.7.26 then saves, disables
+   Bluetooth and reboots after DEFAULT_REBOOT_SECONDS (7 s); reconnect and
+   verify again.
+
+Without a transaction, the firmware reboots after a set according to the
+"Reboot" column below (and disables Bluetooth immediately when it will
+reboot). Locally connected clients (from = 0) are not passkey-checked by
+firmware v2.7.26; MeshBridge always echoes it, which remote admin requires.
+
+## Summary
+
+28 sections (channel slots counted once), 262 fields: 125 editable, 26 read-only, 111 unsupported; 6 secret.
+
+| Section | Section status | Editable | Read-only | Unsupported | Secret | Reboot after set (no transaction) |
+|---|---|---|---|---|---|---|
+| [config.device](#configdevice) | editable | 8 | 2 | 2 | 0 | when role, rebroadcast_mode, button_gpio or buzzer_gpio change |
+| [config.position](#configposition) | editable | 7 | 2 | 4 | 0 | always |
+| [config.power](#configpower) | editable | 3 | 1 | 5 | 0 | unless only adc_multiplier_override or powermon_enables change |
+| [config.network](#confignetwork) | editable | 9 | 0 | 4 | 1 | always |
+| [config.display](#configdisplay) | editable | 10 | 2 | 2 | 0 | when screen_on_secs, flip_screen, oled or displaymode change |
+| [config.lora](#configlora) | editable | 6 | 2 | 12 | 0 | when preset, region, modem, power, frequency, channel_num or boosted-gain fields change |
+| [config.bluetooth](#configbluetooth) | editable | 2 | 0 | 1 | 1 | always |
+| [config.security](#configsecurity) | editable | 1 | 1 | 5 | 1 | no (v2.7.26 compares the already-applied values) |
+| [config.sessionkey](#configsessionkey) | read-only | 0 | 0 | 0 | 0 | n/a |
+| [config.device_ui](#configdevice_ui) | unsupported | 0 | 0 | 33 | 1 | n/a |
+| [module.mqtt](#modulemqtt) | editable | 12 | 1 | 0 | 1 | always |
+| [module.serial](#moduleserial) | editable | 4 | 1 | 3 | 0 | always |
+| [module.external_notification](#moduleexternal_notification) | editable | 10 | 0 | 5 | 0 | always |
+| [module.store_forward](#modulestore_forward) | editable | 3 | 3 | 0 | 0 | always |
+| [module.range_test](#modulerange_test) | editable | 3 | 0 | 1 | 0 | always |
+| [module.telemetry](#moduletelemetry) | editable | 15 | 0 | 0 | 0 | always |
+| [module.canned_message](#modulecanned_message) | editable | 1 | 2 | 8 | 0 | always |
+| [module.audio](#moduleaudio) | editable | 2 | 0 | 5 | 0 | always |
+| [module.remote_hardware](#moduleremote_hardware) | editable | 0 | 1 | 2 | 0 | always |
+| [module.neighbor_info](#moduleneighbor_info) | editable | 3 | 0 | 0 | 0 | always |
+| [module.ambient_lighting](#moduleambient_lighting) | editable | 5 | 0 | 0 | 0 | always |
+| [module.detection_sensor](#moduledetection_sensor) | editable | 6 | 0 | 2 | 0 | always |
+| [module.paxcounter](#modulepaxcounter) | editable | 4 | 0 | 0 | 0 | always |
+| [module.statusmessage](#modulestatusmessage) | editable | 1 | 0 | 0 | 0 | no |
+| [module.traffic_management](#moduletraffic_management) | unsupported | 0 | 0 | 14 | 0 | n/a |
+| [module.tak](#moduletak) | unsupported | 0 | 0 | 2 | 0 | n/a |
+| [channel.N (N = 0–7)](#channeln-n--07) | editable | 7 | 3 | 0 | 1 | no |
+| [owner](#owner) | editable | 3 | 5 | 1 | 0 | no |
+
+## config.device
+
+`meshtastic.Config.DeviceConfig` (Config field 1; admin `get_config_request` 0).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `role` | 1 | enum Role | yes | editable |  | CLIENT, CLIENT_MUTE, ROUTER, TRACKER, SENSOR, TAK, CLIENT_HIDDEN, LOST_AND_FOUND, TAK_TRACKER, ROUTER_LATE, CLIENT_BASE | firmware installs role defaults on change; router roles affect the whole mesh |
+| `serial_enabled` | 2 | bool | yes | read-only |  |  | deprecated in the pinned schema; see security.serial_enabled |
+| `button_gpio` | 4 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `buzzer_gpio` | 5 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `rebroadcast_mode` | 6 | enum RebroadcastMode | yes | editable |  | ALL, ALL_SKIP_DECODING, LOCAL_ONLY, KNOWN_ONLY, NONE, CORE_PORTNUMS_ONLY | firmware forces ALL when NONE is combined with a router role |
+| `node_info_broadcast_secs` | 7 | uint32 | yes | editable |  | 0 (default) or 3600–604800 | firmware raises values below 3600 s (min_node_info_broadcast_secs) |
+| `double_tap_as_button_press` | 8 | bool | yes | editable |  |  | requires an accelerometer |
+| `is_managed` | 9 | bool | yes | read-only |  |  | deprecated in the pinned schema; see security.is_managed |
+| `disable_triple_click` | 10 | bool | yes | editable |  |  |  |
+| `tzdef` | 11 | string | yes | editable |  | 0–64 bytes; printable ASCII | POSIX TZ string; nanopb max_size 65; firmware does not validate the syntax |
+| `led_heartbeat_disabled` | 12 | bool | yes | editable |  |  |  |
+| `buzzer_mode` | 13 | enum BuzzerMode | yes | editable |  | ALL_ENABLED, DISABLED, NOTIFICATIONS_ONLY, SYSTEM_ONLY, DIRECT_MSG_ONLY | requires a buzzer |
+
+## config.position
+
+`meshtastic.Config.PositionConfig` (Config field 2; admin `get_config_request` 1).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `position_broadcast_secs` | 1 | uint32 | yes | editable |  | 0 (default) or 300–604800 | client policy; firmware Default.h default 3600 s (12 h for routers) |
+| `position_broadcast_smart_enabled` | 2 | bool | yes | editable |  |  |  |
+| `fixed_position` | 3 | bool | yes | unsupported |  |  | set only through set_fixed_position/remove_fixed_position, which carry a precise location; not implemented |
+| `gps_enabled` | 4 | bool | yes | read-only |  |  | deprecated in the pinned schema; see gps_mode |
+| `gps_update_interval` | 5 | uint32 | yes | editable |  | 0 (default) or 30–86400 | client policy |
+| `gps_attempt_time` | 6 | uint32 | yes | read-only |  |  | deprecated in the pinned schema |
+| `position_flags` | 7 | uint32 | yes | editable |  | 0–1023 | bitwise OR of PositionFlags (bits 1–512) |
+| `rx_gpio` | 8 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `tx_gpio` | 9 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `broadcast_smart_minimum_distance` | 10 | uint32 | yes | editable |  | 0–100000 | metres; 0 selects the firmware default; client policy |
+| `broadcast_smart_minimum_interval_secs` | 11 | uint32 | yes | editable |  | 0 (default) or 15–86400 | client policy; firmware default 300 s |
+| `gps_en_gpio` | 12 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `gps_mode` | 13 | enum GpsMode | yes | editable |  | DISABLED, ENABLED, NOT_PRESENT | NOT_PRESENT disables GPS probing |
+
+## config.power
+
+`meshtastic.Config.PowerConfig` (Config field 3; admin `get_config_request` 2).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `is_power_saving` | 1 | bool | yes | unsupported |  |  | puts the MCU into sleep cycles; can sever the client link or lock out local administration |
+| `on_battery_shutdown_after_secs` | 2 | uint32 | yes | editable |  | 0 (default) or 30–86400 | firmware raises 1–29 s to 30 s |
+| `adc_multiplier_override` | 3 | float | yes | unsupported |  |  | battery ADC calibration; a wrong factor misreports voltage and can trigger shutdown |
+| `wait_bluetooth_secs` | 4 | uint32 | yes | editable |  | 0 (default) or 1–3600 | only used with power saving; client policy |
+| `sds_secs` | 6 | uint32 | yes | unsupported |  |  | super-deep-sleep duration; can sever the client link or lock out local administration |
+| `ls_secs` | 7 | uint32 | yes | unsupported |  |  | light-sleep duration; can sever the client link or lock out local administration |
+| `min_wake_secs` | 8 | uint32 | yes | editable |  | 0 (default) or 1–3600 | client policy; firmware default 10 s |
+| `device_battery_ina_address` | 9 | uint32 | yes | unsupported |  |  | I2C address of an INA power monitor; hardware specific |
+| `powermon_enables` | 32 | uint64 | yes | read-only |  |  | power-monitor debug bitmask (uint64) |
+
+## config.network
+
+`meshtastic.Config.NetworkConfig` (Config field 4; admin `get_config_request` 3).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `wifi_enabled` | 1 | bool | yes | editable |  |  | ESP32 only; Bluetooth and Wi-Fi are mutually exclusive on ESP32, so enabling Wi-Fi over BLE drops the link |
+| `wifi_ssid` | 3 | string | yes | editable |  | 0–32 bytes | nanopb max_size 33 |
+| `wifi_psk` | 4 | string | redacted | editable | yes | 0–64 bytes | WPA passphrase (8–64 bytes) or empty for an open network; nanopb max_size 65 |
+| `ntp_server` | 5 | string | yes | editable |  | 0–32 bytes | nanopb max_size 33 |
+| `eth_enabled` | 6 | bool | yes | editable |  |  | requires Ethernet hardware |
+| `address_mode` | 7 | enum AddressMode | yes | editable |  | DHCP, STATIC | STATIC uses ipv4_config, which MeshBridge cannot edit |
+| `ipv4_config.ip` | 1 | fixed32 | yes | unsupported |  |  | fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware |
+| `ipv4_config.gateway` | 2 | fixed32 | yes | unsupported |  |  | fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware |
+| `ipv4_config.subnet` | 3 | fixed32 | yes | unsupported |  |  | fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware |
+| `ipv4_config.dns` | 4 | fixed32 | yes | unsupported |  |  | fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware |
+| `rsyslog_server` | 9 | string | yes | editable |  | 0–32 bytes | host:port; nanopb max_size 33 |
+| `enabled_protocols` | 10 | uint32 | yes | editable |  | 0–1 | bit field of NetworkConfig.ProtocolFlags (UDP_BROADCAST = 1) |
+| `ipv6_enabled` | 11 | bool | yes | editable |  |  |  |
+
+## config.display
+
+`meshtastic.Config.DisplayConfig` (Config field 5; admin `get_config_request` 4).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `screen_on_secs` | 1 | uint32 | yes | editable |  | 0–86400 or 4294967295 | 0 = firmware default; 4294967295 = always on |
+| `gps_format` | 2 | enum DeprecatedGpsCoordinateFormat | yes | read-only |  |  | deprecated in the pinned schema; see device_ui.gps_format |
+| `auto_screen_carousel_secs` | 3 | uint32 | yes | editable |  | 0 (default) or 15–900 | 0 disables the carousel; client policy |
+| `compass_north_top` | 4 | bool | yes | read-only |  |  | deprecated in the pinned schema |
+| `flip_screen` | 5 | bool | yes | editable |  |  |  |
+| `units` | 6 | enum DisplayUnits | yes | editable |  | METRIC, IMPERIAL |  |
+| `oled` | 7 | enum OledType | yes | unsupported |  |  | display controller type; a wrong value blanks the screen |
+| `displaymode` | 8 | enum DisplayMode | yes | unsupported |  |  | hardware display mode; firmware disables Bluetooth when switching to COLOR (can sever the client link or lock out local administration) |
+| `heading_bold` | 9 | bool | yes | editable |  |  |  |
+| `wake_on_tap_or_motion` | 10 | bool | yes | editable |  |  | requires an accelerometer |
+| `compass_orientation` | 11 | enum CompassOrientation | yes | editable |  | DEGREES_0, DEGREES_90, DEGREES_180, DEGREES_270, DEGREES_0_INVERTED, DEGREES_90_INVERTED, DEGREES_180_INVERTED, DEGREES_270_INVERTED | requires a compass |
+| `use_12h_clock` | 12 | bool | yes | editable |  |  |  |
+| `use_long_node_name` | 13 | bool | yes | editable |  |  |  |
+| `enable_message_bubbles` | 14 | bool | yes | editable |  |  |  |
+
+## config.lora
+
+`meshtastic.Config.LoRaConfig` (Config field 6; admin `get_config_request` 5).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `use_preset` | 1 | bool | yes | read-only |  |  | custom modem parameters are unsupported; MeshBridge edits presets only |
+| `modem_preset` | 2 | enum ModemPreset | yes | editable |  | LONG_FAST, MEDIUM_SLOW, MEDIUM_FAST, SHORT_SLOW, SHORT_FAST, LONG_MODERATE, SHORT_TURBO, LONG_TURBO | only with use_preset = true; changing it splits the node from the existing mesh until all nodes match; LITE_*/NARROW_* are excluded because they are specific to EU 866/868 sub-bands |
+| `bandwidth` | 3 | uint32 | yes | unsupported |  |  | custom modem parameter; regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `spread_factor` | 4 | uint32 | yes | unsupported |  |  | custom modem parameter; regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `coding_rate` | 5 | uint32 | yes | unsupported |  |  | custom modem parameter; regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `frequency_offset` | 6 | float | yes | unsupported |  |  | crystal calibration (float) |
+| `region` | 7 | enum RegionCode | yes | unsupported |  |  | regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge; first set regenerates PKI keys and reboots |
+| `hop_limit` | 8 | uint32 | yes | editable |  | 1–7 | schema: cannot be greater than 7 |
+| `tx_enabled` | 9 | bool | yes | editable |  |  | false makes the radio receive-only |
+| `tx_power` | 10 | int32 | yes | unsupported |  |  | dBm; 0 = maximum legal default. regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `channel_num` | 11 | uint32 | yes | unsupported |  |  | frequency slot; regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `override_duty_cycle` | 12 | bool | yes | unsupported |  |  | regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `sx126x_rx_boosted_gain` | 13 | bool | yes | editable |  |  | SX126x radios only |
+| `override_frequency` | 14 | float | yes | unsupported |  |  | regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge |
+| `pa_fan_disabled` | 15 | bool | yes | unsupported |  |  | power-amplifier fan control; thermal risk |
+| `ignore_incoming` | 103 | repeated uint32 | yes | read-only |  |  | repeated node numbers (nanopb max_count 3); list editing not implemented |
+| `ignore_mqtt` | 104 | bool | yes | editable |  |  |  |
+| `config_ok_to_mqtt` | 105 | bool | yes | editable |  |  | sets the ok_to_mqtt bit on outgoing packets |
+| `fem_lna_mode` | 106 | enum FEM_LNA_Mode | yes | unsupported |  |  | front-end-module hardware setting; firmware normalises unsupported values |
+| `serial_hal_only` | 107 | bool | yes | unsupported |  |  | schema: do not initialise the radio with RadioLib; wait for an external serial HAL connection |
+
+## config.bluetooth
+
+`meshtastic.Config.BluetoothConfig` (Config field 7; admin `get_config_request` 6).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | unsupported |  |  | disabling Bluetooth can sever the client link or lock out local administration |
+| `mode` | 2 | enum PairingMode | yes | editable |  | RANDOM_PIN, FIXED_PIN, NO_PIN | FIXED_PIN requires fixed_pin; changes pairing for all clients |
+| `fixed_pin` | 3 | uint32 | redacted | editable | yes | 100000–999999 | six-digit pairing PIN |
+
+## config.security
+
+`meshtastic.Config.SecurityConfig` (Config field 8; admin `get_config_request` 7).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `public_key` | 1 | bytes | yes | read-only |  |  | node public key (derived from private_key) |
+| `private_key` | 2 | bytes | redacted | unsupported | yes |  | PKI private key; key replacement is not supported |
+| `admin_key` | 3 | repeated bytes | yes | unsupported |  |  | authorises remote administrators; requires out-of-band key verification |
+| `is_managed` | 4 | bool | yes | unsupported |  |  | managed mode ignores local admin and can sever the client link or lock out local administration |
+| `serial_enabled` | 5 | bool | yes | unsupported |  |  | disabling the serial API can sever the client link or lock out local administration |
+| `debug_log_api_enabled` | 6 | bool | yes | editable |  |  | streams firmware logs over the client API |
+| `admin_channel_enabled` | 8 | bool | yes | unsupported |  |  | legacy, insecure channel-based admin |
+
+## config.sessionkey
+
+`meshtastic.Config.SessionkeyConfig` (Config field 9; admin `get_config_request` 8).
+
+**Section read-only:** empty message; the session passkey travels in AdminMessage.session_passkey
+
+
+No fields.
+
+## config.device_ui
+
+`meshtastic.DeviceUIConfig` (Config field 10; admin `get_config_request` 9).
+
+**Section unsupported:** firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement
+
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `version` | 1 | uint32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `screen_brightness` | 2 | uint32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `screen_timeout` | 3 | uint32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `screen_lock` | 4 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `settings_lock` | 5 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `pin_code` | 6 | uint32 | redacted | unsupported | yes |  | screen lock PIN |
+| `theme` | 7 | enum Theme | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `alert_enabled` | 8 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `banner_enabled` | 9 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `ring_tone_id` | 10 | uint32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `language` | 11 | enum Language | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.unknown_switch` | 1 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.offline_switch` | 2 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.public_key_switch` | 3 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.hops_away` | 4 | int32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.position_switch` | 5 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.node_name` | 6 | string | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_filter.channel` | 7 | int32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_highlight.chat_switch` | 1 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_highlight.position_switch` | 2 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_highlight.telemetry_switch` | 3 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_highlight.iaq_switch` | 4 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `node_highlight.node_name` | 5 | string | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `calibration_data` | 14 | bytes | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `map_data.home.zoom` | 1 | int32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `map_data.home.latitude` | 2 | int32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `map_data.home.longitude` | 3 | int32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `map_data.style` | 2 | string | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `map_data.follow_gps` | 3 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `compass_mode` | 16 | enum CompassMode | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `screen_rgb_color` | 17 | uint32 | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `is_clockface_analog` | 18 | bool | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+| `gps_format` | 19 | enum GpsCoordinateFormat | yes | unsupported |  |  | firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement |
+
+## module.mqtt
+
+`meshtastic.ModuleConfig.MQTTConfig` (ModuleConfig field 1; admin `get_module_config_request` 0).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  | publishes mesh traffic to an MQTT broker (internet exposure); firmware validates the configuration and returns BAD_REQUEST when invalid |
+| `address` | 2 | string | yes | editable |  | 0–63 bytes | host[:port]; nanopb max_size 64 |
+| `username` | 3 | string | yes | editable |  | 0–63 bytes | nanopb max_size 64 |
+| `password` | 4 | string | redacted | editable | yes | 0–31 bytes | nanopb max_size 32 |
+| `encryption_enabled` | 5 | bool | yes | editable |  |  |  |
+| `json_enabled` | 6 | bool | yes | read-only |  |  | deprecated in the pinned schema |
+| `tls_enabled` | 7 | bool | yes | editable |  |  |  |
+| `root` | 8 | string | yes | editable |  | 0–31 bytes | topic root; nanopb max_size 32 |
+| `proxy_to_client_enabled` | 9 | bool | yes | editable |  |  | broker traffic is proxied through the connected client |
+| `map_reporting_enabled` | 10 | bool | yes | editable |  |  | publishes node position to the public map |
+| `map_report_settings.publish_interval_secs` | 1 | uint32 | yes | editable |  | 0 (default) or 3600–604800 | client policy; firmware default 3600 s |
+| `map_report_settings.position_precision` | 2 | uint32 | yes | editable |  | 0–32 | bits of location precision (32 = full) |
+| `map_report_settings.should_report_location` | 3 | bool | yes | editable |  |  | explicit consent to share location on the map |
+
+## module.serial
+
+`meshtastic.ModuleConfig.SerialConfig` (ModuleConfig field 2; admin `get_module_config_request` 1).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  | firmware validates the configuration and returns BAD_REQUEST when invalid; a serial module on the API UART can sever the client link or lock out local administration |
+| `echo` | 2 | bool | yes | editable |  |  |  |
+| `rxd` | 3 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `txd` | 4 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `baud` | 5 | enum Serial_Baud | yes | editable |  | BAUD_DEFAULT, BAUD_110, BAUD_300, BAUD_600, BAUD_1200, BAUD_2400, BAUD_4800, BAUD_9600, BAUD_19200, BAUD_38400, BAUD_57600, BAUD_115200, BAUD_230400, BAUD_460800, BAUD_576000, BAUD_921600 |  |
+| `timeout` | 6 | uint32 | yes | read-only |  |  | semantics are undocumented in the pinned schema ("TODO: REPLACE") |
+| `mode` | 7 | enum Serial_Mode | yes | editable |  | DEFAULT, SIMPLE, PROTO, TEXTMSG, NMEA, CALTOPO, WS85, VE_DIRECT, MS_CONFIG, LOG, LOGTEXT |  |
+| `override_console_serial_port` | 8 | bool | yes | unsupported |  |  | takes over the console UART and can sever the client link or lock out local administration |
+
+## module.external_notification
+
+`meshtastic.ModuleConfig.ExternalNotificationConfig` (ModuleConfig field 3; admin `get_module_config_request` 2).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  | requires an output device |
+| `output_ms` | 2 | uint32 | yes | editable |  | 0 (default) or 1–60000 | milliseconds; client policy; firmware default 1000 |
+| `output` | 3 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `output_vibra` | 8 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `output_buzzer` | 9 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `active` | 4 | bool | yes | unsupported |  |  | output polarity of a board-specific GPIO |
+| `alert_message` | 5 | bool | yes | editable |  |  |  |
+| `alert_message_vibra` | 10 | bool | yes | editable |  |  |  |
+| `alert_message_buzzer` | 11 | bool | yes | editable |  |  |  |
+| `alert_bell` | 6 | bool | yes | editable |  |  |  |
+| `alert_bell_vibra` | 12 | bool | yes | editable |  |  |  |
+| `alert_bell_buzzer` | 13 | bool | yes | editable |  |  |  |
+| `use_pwm` | 7 | bool | yes | editable |  |  | buzzer must support PWM |
+| `nag_timeout` | 14 | uint32 | yes | editable |  | 0–3600 | seconds; nanopb int_size 16; client policy |
+| `use_i2s_as_buzzer` | 15 | bool | yes | unsupported |  |  | I2S audio hardware routing |
+
+## module.store_forward
+
+`meshtastic.ModuleConfig.StoreForwardConfig` (ModuleConfig field 4; admin `get_module_config_request` 3).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  | server role needs PSRAM |
+| `heartbeat` | 2 | bool | yes | editable |  |  |  |
+| `records` | 3 | uint32 | yes | read-only |  |  | semantics are undocumented in the pinned schema ("TODO: REPLACE") |
+| `history_return_max` | 4 | uint32 | yes | read-only |  |  | semantics are undocumented in the pinned schema ("TODO: REPLACE") |
+| `history_return_window` | 5 | uint32 | yes | read-only |  |  | semantics are undocumented in the pinned schema ("TODO: REPLACE") |
+| `is_server` | 6 | bool | yes | editable |  |  | requires PSRAM hardware |
+
+## module.range_test
+
+`meshtastic.ModuleConfig.RangeTestConfig` (ModuleConfig field 5; admin `get_module_config_request` 4).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  |  |
+| `sender` | 2 | uint32 | yes | unsupported |  |  | transmit interval; units are undocumented in the pinned schema and range-test transmissions use high duty cycle |
+| `save` | 3 | bool | yes | editable |  |  | ESP32 only; writes a CSV file to flash |
+| `clear_on_reboot` | 4 | bool | yes | editable |  |  |  |
+
+## module.telemetry
+
+`meshtastic.ModuleConfig.TelemetryConfig` (ModuleConfig field 6; admin `get_module_config_request` 5).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `device_update_interval` | 1 | uint32 | yes | editable |  | 0 (default) or 60–604800 | seconds; firmware Default.h min_default_telemetry_interval_secs = 1800 s (12 h for routers) |
+| `environment_update_interval` | 2 | uint32 | yes | editable |  | 0 (default) or 60–604800 | seconds; see device_update_interval |
+| `environment_measurement_enabled` | 3 | bool | yes | editable |  |  | requires a supported sensor |
+| `environment_screen_enabled` | 4 | bool | yes | editable |  |  |  |
+| `environment_display_fahrenheit` | 5 | bool | yes | editable |  |  |  |
+| `air_quality_enabled` | 6 | bool | yes | editable |  |  | requires a supported sensor |
+| `air_quality_interval` | 7 | uint32 | yes | editable |  | 0 (default) or 60–604800 | seconds |
+| `power_measurement_enabled` | 8 | bool | yes | editable |  |  | requires a supported sensor |
+| `power_update_interval` | 9 | uint32 | yes | editable |  | 0 (default) or 60–604800 | seconds |
+| `power_screen_enabled` | 10 | bool | yes | editable |  |  |  |
+| `health_measurement_enabled` | 11 | bool | yes | editable |  |  | requires a supported sensor |
+| `health_update_interval` | 12 | uint32 | yes | editable |  | 0 (default) or 60–604800 | seconds |
+| `health_screen_enabled` | 13 | bool | yes | editable |  |  |  |
+| `device_telemetry_enabled` | 14 | bool | yes | editable |  |  |  |
+| `air_quality_screen_enabled` | 15 | bool | yes | editable |  |  |  |
+
+## module.canned_message
+
+`meshtastic.ModuleConfig.CannedMessageConfig` (ModuleConfig field 7; admin `get_module_config_request` 6).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `rotary1_enabled` | 1 | bool | yes | unsupported |  |  | input hardware selection |
+| `inputbroker_pin_a` | 2 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `inputbroker_pin_b` | 3 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `inputbroker_pin_press` | 4 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `inputbroker_event_cw` | 5 | enum InputEventChar | yes | unsupported |  |  | input hardware event mapping |
+| `inputbroker_event_ccw` | 6 | enum InputEventChar | yes | unsupported |  |  | input hardware event mapping |
+| `inputbroker_event_press` | 7 | enum InputEventChar | yes | unsupported |  |  | input hardware event mapping |
+| `updown1_enabled` | 8 | bool | yes | unsupported |  |  | input hardware selection |
+| `enabled` | 9 | bool | yes | read-only |  |  | deprecated in the pinned schema |
+| `allow_input_source` | 10 | string | yes | read-only |  |  | deprecated in the pinned schema |
+| `send_bell` | 11 | bool | yes | editable |  |  |  |
+
+## module.audio
+
+`meshtastic.ModuleConfig.AudioConfig` (ModuleConfig field 8; admin `get_module_config_request` 7).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `codec2_enabled` | 1 | bool | yes | editable |  |  | ESP32 with audio hardware only |
+| `ptt_pin` | 2 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `bitrate` | 3 | enum Audio_Baud | yes | editable |  | CODEC2_DEFAULT, CODEC2_3200, CODEC2_2400, CODEC2_1600, CODEC2_1400, CODEC2_1300, CODEC2_1200, CODEC2_700, CODEC2_700B |  |
+| `i2s_ws` | 4 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `i2s_sd` | 5 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `i2s_din` | 6 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `i2s_sck` | 7 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+
+## module.remote_hardware
+
+`meshtastic.ModuleConfig.RemoteHardwareConfig` (ModuleConfig field 9; admin `get_module_config_request` 8).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | unsupported |  |  | allows remote nodes to drive GPIO; security sensitive |
+| `allow_undefined_pin_access` | 2 | bool | yes | unsupported |  |  | allows remote access to arbitrary GPIO; security sensitive |
+| `available_pins` | 3 | repeated RemoteHardwarePin | yes | read-only |  |  | repeated RemoteHardwarePin (nanopb max_count 4); list editing not implemented |
+
+## module.neighbor_info
+
+`meshtastic.ModuleConfig.NeighborInfoConfig` (ModuleConfig field 10; admin `get_module_config_request` 9).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  |  |
+| `update_interval` | 2 | uint32 | yes | editable |  | 0 (default) or 14400–604800 | firmware replaces values below 14400 s with 21600 s |
+| `transmit_over_lora` | 3 | bool | yes | editable |  |  |  |
+
+## module.ambient_lighting
+
+`meshtastic.ModuleConfig.AmbientLightingConfig` (ModuleConfig field 11; admin `get_module_config_request` 10).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `led_state` | 1 | bool | yes | editable |  |  | requires an ambient LED |
+| `current` | 2 | uint32 | yes | editable |  | 0–255 | LED current; nanopb int_size 8; firmware default 10 |
+| `red` | 3 | uint32 | yes | editable |  | 0–255 | nanopb int_size 8 |
+| `green` | 4 | uint32 | yes | editable |  | 0–255 | nanopb int_size 8 |
+| `blue` | 5 | uint32 | yes | editable |  | 0–255 | nanopb int_size 8 |
+
+## module.detection_sensor
+
+`meshtastic.ModuleConfig.DetectionSensorConfig` (ModuleConfig field 12; admin `get_module_config_request` 11).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  | requires a sensor on monitor_pin |
+| `minimum_broadcast_secs` | 2 | uint32 | yes | editable |  | 0 (default) or 15–86400 | client policy |
+| `state_broadcast_secs` | 3 | uint32 | yes | editable |  | 0 (default) or 15–86400 | 0 = trigger events only; client policy |
+| `send_bell` | 4 | bool | yes | editable |  |  |  |
+| `name` | 5 | string | yes | editable |  | 0–19 bytes | nanopb max_size 20 |
+| `monitor_pin` | 6 | uint32 | yes | unsupported |  |  | hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data |
+| `detection_trigger_type` | 7 | enum TriggerType | yes | editable |  | LOGIC_LOW, LOGIC_HIGH, FALLING_EDGE, RISING_EDGE, EITHER_EDGE_ACTIVE_LOW, EITHER_EDGE_ACTIVE_HIGH |  |
+| `use_pullup` | 8 | bool | yes | unsupported |  |  | board-specific GPIO pull-up |
+
+## module.paxcounter
+
+`meshtastic.ModuleConfig.PaxcounterConfig` (ModuleConfig field 13; admin `get_module_config_request` 12).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | editable |  |  | ESP32 only; scans Wi-Fi/BLE |
+| `paxcounter_update_interval` | 2 | uint32 | yes | editable |  | 0 (default) or 60–86400 | seconds; client policy |
+| `wifi_threshold` | 3 | int32 | yes | editable |  | -127–0 | RSSI dBm; schema default -80 |
+| `ble_threshold` | 4 | int32 | yes | editable |  | -127–0 | RSSI dBm; schema default -80 |
+
+## module.statusmessage
+
+`meshtastic.ModuleConfig.StatusMessageConfig` (ModuleConfig field 14; admin `get_module_config_request` 13).
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `node_status` | 1 | string | yes | editable |  | 0–79 bytes | nanopb max_size 80; firmware applies it without reboot |
+
+## module.traffic_management
+
+`meshtastic.ModuleConfig.TrafficManagementConfig` (ModuleConfig field 15; admin `get_module_config_request` 14).
+
+**Section unsupported:** firmware v2.7.26 AdminModule does not handle this variant for get or set
+
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `enabled` | 1 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `position_dedup_enabled` | 2 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `position_precision_bits` | 3 | uint32 | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `position_min_interval_secs` | 4 | uint32 | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `nodeinfo_direct_response` | 5 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `nodeinfo_direct_response_max_hops` | 6 | uint32 | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `rate_limit_enabled` | 7 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `rate_limit_window_secs` | 8 | uint32 | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `rate_limit_max_packets` | 9 | uint32 | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `drop_unknown_enabled` | 10 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `unknown_packet_threshold` | 11 | uint32 | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `exhaust_hop_telemetry` | 12 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `exhaust_hop_position` | 13 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `router_preserve_hops` | 14 | bool | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+
+## module.tak
+
+`meshtastic.ModuleConfig.TAKConfig` (ModuleConfig field 16; admin `get_module_config_request` 15).
+
+**Section unsupported:** firmware v2.7.26 AdminModule does not handle this variant for get or set
+
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `team` | 1 | enum Team | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+| `role` | 2 | enum MemberRole | yes | unsupported |  |  | firmware v2.7.26 AdminModule does not handle this variant for get or set |
+
+## channel.N (N = 0–7)
+
+`meshtastic.Channel`; read with `get_channel_request = N + 1`, written with `set_channel`. Firmware demotes the previous primary when a channel is set to PRIMARY.
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `index` | 1 | int32 | yes | read-only |  |  | slot number; fixed by the section |
+| `settings.channel_num` | 1 | uint32 | yes | read-only |  |  | deprecated in the pinned schema; see lora.channel_num |
+| `settings.psk` | 2 | bytes | redacted | editable | yes | length [0 1 16 32] bytes | length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256) |
+| `settings.name` | 3 | string | yes | editable |  | 0–11 bytes | schema: less than 12 bytes; empty selects the preset name |
+| `settings.id` | 4 | fixed32 | yes | read-only |  |  | globally unique channel id, regenerated by clients on incompatible changes |
+| `settings.uplink_enabled` | 5 | bool | yes | editable |  |  | forwards channel traffic to MQTT (internet exposure) |
+| `settings.downlink_enabled` | 6 | bool | yes | editable |  |  | injects MQTT traffic into the mesh |
+| `settings.module_settings.position_precision` | 1 | uint32 | yes | editable |  | 0–32 | bits of location precision (0 = no position, 32 = full) |
+| `settings.module_settings.is_muted` | 2 | bool | yes | editable |  |  |  |
+| `role` | 3 | enum Role | yes | editable |  | DISABLED, PRIMARY, SECONDARY | slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY |
+
+## owner
+
+`meshtastic.User`; read with `get_owner_request`, written with `set_owner`. Firmware applies non-empty names only.
+
+| Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
+|---|---|---|---|---|---|---|---|
+| `id` | 1 | string | yes | read-only |  |  | firmware sets !<node number> |
+| `long_name` | 2 | string | yes | editable |  | 1–39 bytes; not blank | nanopb max_size 40; firmware rejects whitespace-only names and ignores empty ones |
+| `short_name` | 3 | string | yes | editable |  | 1–4 bytes; not blank | nanopb max_size 5; firmware rejects whitespace-only names and ignores empty ones |
+| `macaddr` | 4 | bytes | yes | read-only |  |  | deprecated in the pinned schema |
+| `hw_model` | 5 | enum HardwareModel | yes | read-only |  |  | reported hardware model |
+| `is_licensed` | 6 | bool | yes | unsupported |  |  | licensed (ham) mode makes firmware enforce unencrypted operation (channels.ensureLicensedOperation); use set_ham_mode (not implemented) |
+| `role` | 7 | enum Role | yes | read-only |  |  | mirror of device.role |
+| `public_key` | 8 | bytes | yes | read-only |  |  | node public key |
+| `is_unmessagable` | 9 | optional bool | yes | editable |  |  | advertises that the node does not accept messages |

@@ -2,7 +2,9 @@ package meshtastic
 
 import (
 	"errors"
-	"unicode/utf8"
+
+	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
+	"google.golang.org/protobuf/proto"
 )
 
 // ChannelInfo is deliberately a public view, not a raw configuration backup.
@@ -16,47 +18,44 @@ type ChannelInfo struct {
 	Downlink bool   `json:"downlink"`
 }
 
-func channelInfo(p []byte) (*ChannelInfo, error) {
-	f, e := parse(p)
-	if e != nil {
-		return nil, e
+// maxChannels is the firmware channel table size (MAX_NUM_CHANNELS).
+const maxChannels = 8
+
+// keyMode describes a PSK without revealing it. A one-byte PSK selects a
+// well-known default key (0 means no encryption).
+func keyMode(key []byte) string {
+	switch len(key) {
+	case 0:
+		return "none or omitted"
+	case 1:
+		if key[0] == 0 {
+			return "none"
+		}
+		return "well-known shorthand"
+	case 16:
+		return "128-bit key"
+	case 32:
+		return "256-bit key"
 	}
-	idx, role := v(f, 1, 0), v(f, 3, 0)
-	if idx > 7 || role > 2 {
+	return "unknown key format"
+}
+
+func channelInfo(c *pb.Channel) (*ChannelInfo, error) {
+	idx, role := c.GetIndex(), c.GetRole()
+	if idx < 0 || idx >= maxChannels || role < 0 || role > pb.Channel_SECONDARY {
 		return nil, errors.New("invalid channel index or role")
 	}
-	c := &ChannelInfo{Index: uint8(idx), Role: uint32(role), KeyMode: "not reported"}
-	if settings, ok := get(f, 2, 2); ok {
-		g, e := parse(settings.b)
-		if e != nil {
-			return nil, e
-		}
-		name := b(g, 3)
-		if len(name) > 12 || !utf8.Valid(name) {
+	ci := &ChannelInfo{Index: uint8(idx), Role: uint32(role), KeyMode: "not reported"}
+	if s := c.Settings; s != nil {
+		if len(s.Name) > 12 {
 			return nil, errors.New("invalid channel name")
 		}
-		c.Name = string(name)
-		c.Uplink = v(g, 5, 0) != 0
-		c.Downlink = v(g, 6, 0) != 0
-		key := b(g, 2)
-		switch len(key) {
-		case 0:
-			c.KeyMode = "none or omitted"
-		case 1:
-			if key[0] == 0 {
-				c.KeyMode = "none"
-			} else {
-				c.KeyMode = "well-known shorthand"
-			}
-		case 16:
-			c.KeyMode = "128-bit key"
-		case 32:
-			c.KeyMode = "256-bit key"
-		default:
-			c.KeyMode = "unknown key format"
-		}
+		ci.Name = s.Name
+		ci.Uplink = s.UplinkEnabled
+		ci.Downlink = s.DownlinkEnabled
+		ci.KeyMode = keyMode(s.Psk)
 	}
-	return c, nil
+	return ci, nil
 }
 
 // ConfigSection returns only the schema field numbers (not values) for module
@@ -66,21 +65,11 @@ type ConfigSection struct {
 	Field uint64 `json:"field"`
 }
 
-func configSection(kind string, p []byte) (*ConfigSection, error) {
-	f, e := parse(p)
-	if e != nil {
-		return nil, e
+func configSection(kind string, m proto.Message) *ConfigSection {
+	if n := oneofNumber(m.ProtoReflect()); n != 0 {
+		return &ConfigSection{kind, uint64(n)}
 	}
-	for i := len(f) - 1; i >= 0; i-- {
-		x := f[i]
-		if x.wire == 2 && x.num <= 64 {
-			if _, e = parse(x.b); e != nil {
-				return nil, e
-			}
-			return &ConfigSection{kind, x.num}, nil
-		}
-	}
-	return nil, nil
+	return nil
 }
 
 // DisplayInfo exposes only known non-secret display fields from a reported Config.
@@ -95,22 +84,17 @@ type DisplayInfo struct {
 	WakeOnMotion    bool   `json:"wakeOnMotion"`
 }
 
-func displayInfo(p []byte) (*DisplayInfo, error) {
-	f, e := parse(p)
-	if e != nil {
-		return nil, e
+// displayInfo is only called on strictly validated input, where enums are
+// non-negative int32 values.
+func displayInfo(d *pb.Config_DisplayConfig) *DisplayInfo {
+	return &DisplayInfo{
+		ScreenOnSeconds: d.GetScreenOnSecs(),
+		CarouselSeconds: d.GetAutoScreenCarouselSecs(),
+		Flip:            d.GetFlipScreen(),
+		Units:           uint32(d.GetUnits()),
+		OLED:            uint32(d.GetOled()),
+		Mode:            uint32(d.GetDisplaymode()),
+		Bold:            d.GetHeadingBold(),
+		WakeOnMotion:    d.GetWakeOnTapOrMotion(),
 	}
-	g, e := parse(b(f, 5))
-	if e != nil {
-		return nil, e
-	}
-	for _, x := range g {
-		switch x.num {
-		case 1, 3, 5, 6, 7, 8, 9, 10:
-			if x.wire != 0 || x.v > 0xffffffff {
-				return nil, errors.New("invalid display setting")
-			}
-		}
-	}
-	return &DisplayInfo{uint32(v(g, 1, 0)), uint32(v(g, 3, 0)), v(g, 5, 0) != 0, uint32(v(g, 6, 0)), uint32(v(g, 7, 0)), uint32(v(g, 8, 0)), v(g, 9, 0) != 0, v(g, 10, 0) != 0}, nil
 }

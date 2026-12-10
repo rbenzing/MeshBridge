@@ -1,0 +1,88 @@
+# Reference client (Python meshtastic 2.7.11) decoding the bytes MeshBridge's Go builders produce.
+$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py verify internal/protocol/meshtastic/testdata/go_encoded.json
+versions: {'meshtastic': '2.7.11', 'protobuf': '7.37.0', 'python': '3.14.10'}
+PASS go_want_config (2 bytes)
+  want_config_id: 42
+PASS go_heartbeat (2 bytes)
+  heartbeat { }
+PASS go_text_broadcast (20 bytes)
+  packet { to: 4294967295 decoded { portnum: TEXT_MESSAGE_APP payload: "Hi" } id: 305419896 }
+PASS go_text_direct (33 bytes)
+  packet { to: 2271560481 channel: 2 decoded { portnum: TEXT_MESSAGE_APP payload: "Gr\303\274\303\237e \342\234\223" } id: 16909060 want_ack: true }
+PASS go_get_config_display (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "(\004" want_response: true } id: 257 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_config_request: DISPLAY_CONFIG
+PASS go_get_module_config_mqtt (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "8\000" want_response: true } id: 258 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_module_config_request: MQTT_CONFIG
+PASS go_get_channel_1 (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\010\002" want_response: true } id: 259 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_channel_request: 2
+PASS go_get_owner (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\030\001" want_response: true } id: 260 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_owner_request: true
+PASS go_set_config_display_passkey (40 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\222\002\006*\004\010x(\001" } id: 261 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_config { display { screen_on_secs: 120 flip_screen: true } } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_set_module_config_telemetry (39 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\232\002\0052\003\010\210\016" } id: 262 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_module_config { telemetry { device_update_interval: 1800 } } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_set_channel_1 (64 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\212\002\036\010\001\022\030\022\020\000\001\002\003\004\005\006\007\010\t\n\013\014\r\016\017\032\004Test\030\002" } id: 263 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_channel { index: 1 settings { psk: "\000\001\002\003\004\005\006\007\010\t\n\013\014\r\016\017" name: "Test" } role: SECONDARY } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_set_owner (50 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\202\002\020\022\tTest Node\032\003TST" } id: 264 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_owner { long_name: "Test Node" short_name: "TST" } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_begin_edit (34 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\200\004\001" } id: 265 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: begin_edit_settings: true session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_commit_edit (34 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\210\004\001" } id: 266 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: commit_edit_settings: true session_passkey: "\001\002\003\004\005\006\007\010"
+14 Go-encoded messages checked, 0 failures
+exit=0
+
+# Negative control: one byte changed (want_config_id 42 -> 43) must FAIL.
+$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py verify C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/go_encoded.tampered.json
+versions: {'meshtastic': '2.7.11', 'protobuf': '7.37.0', 'python': '3.14.10'}
+FAIL go_want_config (2 bytes)
+  want_config_id: 43
+PASS go_heartbeat (2 bytes)
+  heartbeat { }
+PASS go_text_broadcast (20 bytes)
+  packet { to: 4294967295 decoded { portnum: TEXT_MESSAGE_APP payload: "Hi" } id: 305419896 }
+PASS go_text_direct (33 bytes)
+  packet { to: 2271560481 channel: 2 decoded { portnum: TEXT_MESSAGE_APP payload: "Gr\303\274\303\237e \342\234\223" } id: 16909060 want_ack: true }
+PASS go_get_config_display (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "(\004" want_response: true } id: 257 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_config_request: DISPLAY_CONFIG
+PASS go_get_module_config_mqtt (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "8\000" want_response: true } id: 258 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_module_config_request: MQTT_CONFIG
+PASS go_get_channel_1 (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\010\002" want_response: true } id: 259 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_channel_request: 2
+PASS go_get_owner (24 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\030\001" want_response: true } id: 260 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: get_owner_request: true
+PASS go_set_config_display_passkey (40 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\222\002\006*\004\010x(\001" } id: 261 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_config { display { screen_on_secs: 120 flip_screen: true } } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_set_module_config_telemetry (39 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\232\002\0052\003\010\210\016" } id: 262 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_module_config { telemetry { device_update_interval: 1800 } } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_set_channel_1 (64 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\212\002\036\010\001\022\030\022\020\000\001\002\003\004\005\006\007\010\t\n\013\014\r\016\017\032\004Test\030\002" } id: 263 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_channel { index: 1 settings { psk: "\000\001\002\003\004\005\006\007\010\t\n\013\014\r\016\017" name: "Test" } role: SECONDARY } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_set_owner (50 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\202\002\020\022\tTest Node\032\003TST" } id: 264 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: set_owner { long_name: "Test Node" short_name: "TST" } session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_begin_edit (34 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\200\004\001" } id: 265 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: begin_edit_settings: true session_passkey: "\001\002\003\004\005\006\007\010"
+PASS go_commit_edit (34 bytes)
+  packet { to: 305419896 decoded { portnum: ADMIN_APP payload: "\252\006\010\001\002\003\004\005\006\007\010\210\004\001" } id: 266 want_ack: true }
+  payload meshtastic.protobuf.AdminMessage: commit_edit_settings: true session_passkey: "\001\002\003\004\005\006\007\010"
+14 Go-encoded messages checked, 1 failures
+exit=1
+

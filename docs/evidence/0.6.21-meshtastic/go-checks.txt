@@ -1,0 +1,594 @@
+$ gofmt -l .
+exit=0
+
+$ go vet ./...
+exit=0
+
+$ go test -count=1 ./...
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/application	17.058s
+ok  	github.com/rbenzing/meshbridge/internal/chat	12.918s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	1.028s
+ok  	github.com/rbenzing/meshbridge/internal/notify	1.138s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	3.572s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	1.749s
+?   	github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/radios	6.648s
+ok  	github.com/rbenzing/meshbridge/internal/session	6.643s
+ok  	github.com/rbenzing/meshbridge/internal/storage	2.488s
+ok  	github.com/rbenzing/meshbridge/internal/transport	1.258s
+ok  	github.com/rbenzing/meshbridge/internal/vault	3.334s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	2.081s
+exit=0
+
+$ go test -count=1 -v -run Fixture|Section|Strict|Simulator|Matrix|Unknown|Display|LocalConfig|Text|Decode|Routing|Telemetry|Channel ./internal/protocol/meshtastic/
+=== RUN   TestChannelConfigRedaction
+--- PASS: TestChannelConfigRedaction (0.00s)
+=== RUN   TestConfigSection
+--- PASS: TestConfigSection (0.00s)
+=== RUN   TestDisplayInfo
+--- PASS: TestDisplayInfo (0.00s)
+=== RUN   TestDisplayAdminWire
+--- PASS: TestDisplayAdminWire (0.00s)
+=== RUN   TestEditDisplayPreservesUnknown
+--- PASS: TestEditDisplayPreservesUnknown (0.00s)
+=== RUN   TestExtendedDisplayEdits
+--- PASS: TestExtendedDisplayEdits (0.00s)
+=== RUN   TestReferenceFixtures
+=== RUN   TestReferenceFixtures/from_radio_module_config_detection_sensor
+=== RUN   TestReferenceFixtures/from_radio_module_config_paxcounter
+=== RUN   TestReferenceFixtures/from_radio_module_config_tak
+=== RUN   TestReferenceFixtures/from_radio_channel_primary
+=== RUN   TestReferenceFixtures/to_radio_text
+=== RUN   TestReferenceFixtures/from_radio_module_config_serial
+=== RUN   TestReferenceFixtures/from_radio_my_info
+=== RUN   TestReferenceFixtures/from_radio_config_security
+=== RUN   TestReferenceFixtures/from_radio_config_complete
+=== RUN   TestReferenceFixtures/from_radio_config_device_ui
+=== RUN   TestReferenceFixtures/from_radio_module_config_telemetry
+=== RUN   TestReferenceFixtures/from_radio_module_config_remote_hardware
+=== RUN   TestReferenceFixtures/from_radio_channel_secondary
+=== RUN   TestReferenceFixtures/from_radio_node_info
+=== RUN   TestReferenceFixtures/from_radio_config_lora
+=== RUN   TestReferenceFixtures/from_radio_module_config_range_test
+=== RUN   TestReferenceFixtures/from_radio_packet_routing_nak
+=== RUN   TestReferenceFixtures/from_radio_admin_get_config_response
+=== RUN   TestReferenceFixtures/from_radio_admin_get_module_config_response
+=== RUN   TestReferenceFixtures/to_radio_want_config
+=== RUN   TestReferenceFixtures/to_radio_admin_get_config
+=== RUN   TestReferenceFixtures/from_radio_config_network
+=== RUN   TestReferenceFixtures/from_radio_packet_position
+=== RUN   TestReferenceFixtures/from_radio_admin_get_channel_response
+=== RUN   TestReferenceFixtures/from_radio_admin_get_owner_response
+=== RUN   TestReferenceFixtures/from_radio_rebooted
+=== RUN   TestReferenceFixtures/from_radio_module_config_neighbor_info
+=== RUN   TestReferenceFixtures/from_radio_config_device
+=== RUN   TestReferenceFixtures/from_radio_config_display
+=== RUN   TestReferenceFixtures/from_radio_config_bluetooth
+=== RUN   TestReferenceFixtures/from_radio_module_config_mqtt
+=== RUN   TestReferenceFixtures/from_radio_module_config_store_forward
+=== RUN   TestReferenceFixtures/from_radio_packet_text
+=== RUN   TestReferenceFixtures/from_radio_config_position
+=== RUN   TestReferenceFixtures/from_radio_config_power
+=== RUN   TestReferenceFixtures/from_radio_config_sessionkey
+=== RUN   TestReferenceFixtures/from_radio_module_config_audio
+=== RUN   TestReferenceFixtures/from_radio_module_config_ambient_lighting
+=== RUN   TestReferenceFixtures/from_radio_module_config_traffic_management
+=== RUN   TestReferenceFixtures/from_radio_packet_routing_ack
+=== RUN   TestReferenceFixtures/to_radio_heartbeat
+=== RUN   TestReferenceFixtures/from_radio_module_config_statusmessage
+=== RUN   TestReferenceFixtures/from_radio_packet_telemetry
+=== RUN   TestReferenceFixtures/to_radio_admin_set_config_passkey
+=== RUN   TestReferenceFixtures/from_radio_module_config_external_notification
+=== RUN   TestReferenceFixtures/from_radio_module_config_canned_message
+--- PASS: TestReferenceFixtures (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_detection_sensor (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_paxcounter (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_tak (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_channel_primary (0.00s)
+    --- PASS: TestReferenceFixtures/to_radio_text (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_serial (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_my_info (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_security (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_complete (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_device_ui (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_telemetry (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_remote_hardware (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_channel_secondary (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_node_info (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_lora (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_range_test (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_packet_routing_nak (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_admin_get_config_response (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_admin_get_module_config_response (0.00s)
+    --- PASS: TestReferenceFixtures/to_radio_want_config (0.00s)
+    --- PASS: TestReferenceFixtures/to_radio_admin_get_config (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_network (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_packet_position (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_admin_get_channel_response (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_admin_get_owner_response (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_rebooted (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_neighbor_info (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_device (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_display (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_bluetooth (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_mqtt (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_store_forward (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_packet_text (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_position (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_power (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_config_sessionkey (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_audio (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_ambient_lighting (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_traffic_management (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_packet_routing_ack (0.00s)
+    --- PASS: TestReferenceFixtures/to_radio_heartbeat (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_statusmessage (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_packet_telemetry (0.00s)
+    --- PASS: TestReferenceFixtures/to_radio_admin_set_config_passkey (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_external_notification (0.00s)
+    --- PASS: TestReferenceFixtures/from_radio_module_config_canned_message (0.00s)
+=== RUN   TestReferenceFixturesThroughAPI
+--- PASS: TestReferenceFixturesThroughAPI (0.03s)
+=== RUN   TestGoEncodedFixtures
+--- PASS: TestGoEncodedFixtures (0.00s)
+=== RUN   TestLocalConfigWireAndAllowlist
+--- PASS: TestLocalConfigWireAndAllowlist (0.00s)
+=== RUN   TestConfigMatrixDoc
+--- PASS: TestConfigMatrixDoc (0.02s)
+=== RUN   TestSectionRulesCoverSchema
+--- PASS: TestSectionRulesCoverSchema (0.00s)
+=== RUN   TestDecodeSectionRedactsSecrets
+--- PASS: TestDecodeSectionRedactsSecrets (0.00s)
+=== RUN   TestEditSectionPolicy
+--- PASS: TestEditSectionPolicy (0.00s)
+=== RUN   TestEditSectionSecretsAndCrossChecks
+--- PASS: TestEditSectionSecretsAndCrossChecks (0.00s)
+=== RUN   TestEditPreservesUnknownFields
+--- PASS: TestEditPreservesUnknownFields (0.00s)
+=== RUN   TestStrictValidation
+--- PASS: TestStrictValidation (0.00s)
+=== RUN   TestSectionRequests
+--- PASS: TestSectionRequests (0.00s)
+=== RUN   TestSimulatorSectionRoundTrip
+--- PASS: TestSimulatorSectionRoundTrip (0.00s)
+=== RUN   TestSimulatorFirmwareBehaviour
+--- PASS: TestSimulatorFirmwareBehaviour (0.00s)
+=== RUN   TestDecodeGolden
+--- PASS: TestDecodeGolden (0.00s)
+=== RUN   TestText
+--- PASS: TestText (0.00s)
+=== RUN   TestTelemetryGolden
+--- PASS: TestTelemetryGolden (0.00s)
+=== RUN   TestRoutingRequiresExplicitVariant
+=== RUN   TestRoutingRequiresExplicitVariant/empty
+=== RUN   TestRoutingRequiresExplicitVariant/route_reply
+=== RUN   TestRoutingRequiresExplicitVariant/explicit_success
+=== RUN   TestRoutingRequiresExplicitVariant/explicit_error
+=== RUN   TestRoutingRequiresExplicitVariant/last_variant_wins
+--- PASS: TestRoutingRequiresExplicitVariant (0.00s)
+    --- PASS: TestRoutingRequiresExplicitVariant/empty (0.00s)
+    --- PASS: TestRoutingRequiresExplicitVariant/route_reply (0.00s)
+    --- PASS: TestRoutingRequiresExplicitVariant/explicit_success (0.00s)
+    --- PASS: TestRoutingRequiresExplicitVariant/explicit_error (0.00s)
+    --- PASS: TestRoutingRequiresExplicitVariant/last_variant_wins (0.00s)
+=== RUN   TestInvalidIncomingText
+--- PASS: TestInvalidIncomingText (0.00s)
+=== RUN   FuzzDecoderFeed
+=== RUN   FuzzDecoderFeed/seed#0
+=== RUN   FuzzDecoderFeed/seed#1
+=== RUN   FuzzDecoderFeed/seed#2
+=== RUN   FuzzDecoderFeed/seed#3
+=== RUN   FuzzDecoderFeed/seed#4
+=== RUN   FuzzDecoderFeed/seed#5
+=== RUN   FuzzDecoderFeed/seed#6
+=== RUN   FuzzDecoderFeed/seed#7
+=== RUN   FuzzDecoderFeed/seed#8
+=== RUN   FuzzDecoderFeed/seed#9
+=== RUN   FuzzDecoderFeed/seed#10
+=== RUN   FuzzDecoderFeed/seed#11
+=== RUN   FuzzDecoderFeed/seed#12
+=== RUN   FuzzDecoderFeed/seed#13
+=== RUN   FuzzDecoderFeed/seed#14
+=== RUN   FuzzDecoderFeed/seed#15
+=== RUN   FuzzDecoderFeed/seed#16
+=== RUN   FuzzDecoderFeed/seed#17
+=== RUN   FuzzDecoderFeed/seed#18
+=== RUN   FuzzDecoderFeed/seed#19
+=== RUN   FuzzDecoderFeed/seed#20
+=== RUN   FuzzDecoderFeed/seed#21
+=== RUN   FuzzDecoderFeed/seed#22
+=== RUN   FuzzDecoderFeed/seed#23
+=== RUN   FuzzDecoderFeed/seed#24
+=== RUN   FuzzDecoderFeed/seed#25
+=== RUN   FuzzDecoderFeed/seed#26
+=== RUN   FuzzDecoderFeed/seed#27
+=== RUN   FuzzDecoderFeed/seed#28
+=== RUN   FuzzDecoderFeed/seed#29
+=== RUN   FuzzDecoderFeed/seed#30
+=== RUN   FuzzDecoderFeed/seed#31
+=== RUN   FuzzDecoderFeed/seed#32
+=== RUN   FuzzDecoderFeed/seed#33
+=== RUN   FuzzDecoderFeed/seed#34
+=== RUN   FuzzDecoderFeed/seed#35
+=== RUN   FuzzDecoderFeed/seed#36
+=== RUN   FuzzDecoderFeed/seed#37
+=== RUN   FuzzDecoderFeed/seed#38
+=== RUN   FuzzDecoderFeed/seed#39
+=== RUN   FuzzDecoderFeed/seed#40
+=== RUN   FuzzDecoderFeed/seed#41
+=== RUN   FuzzDecoderFeed/seed#42
+=== RUN   FuzzDecoderFeed/seed#43
+=== RUN   FuzzDecoderFeed/seed#44
+=== RUN   FuzzDecoderFeed/seed#45
+=== RUN   FuzzDecoderFeed/seed#46
+=== RUN   FuzzDecoderFeed/seed#47
+--- PASS: FuzzDecoderFeed (0.01s)
+    --- PASS: FuzzDecoderFeed/seed#0 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#1 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#2 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#3 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#4 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#5 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#6 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#7 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#8 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#9 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#10 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#11 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#12 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#13 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#14 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#15 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#16 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#17 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#18 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#19 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#20 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#21 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#22 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#23 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#24 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#25 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#26 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#27 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#28 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#29 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#30 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#31 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#32 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#33 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#34 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#35 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#36 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#37 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#38 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#39 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#40 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#41 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#42 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#43 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#44 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#45 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#46 (0.00s)
+    --- PASS: FuzzDecoderFeed/seed#47 (0.00s)
+=== RUN   FuzzEditSection
+=== RUN   FuzzEditSection/seed#0
+=== RUN   FuzzEditSection/seed#1
+=== RUN   FuzzEditSection/seed#2
+=== RUN   FuzzEditSection/seed#3
+=== RUN   FuzzEditSection/seed#4
+=== RUN   FuzzEditSection/seed#5
+=== RUN   FuzzEditSection/seed#6
+=== RUN   FuzzEditSection/seed#7
+=== RUN   FuzzEditSection/seed#8
+=== RUN   FuzzEditSection/seed#9
+=== RUN   FuzzEditSection/seed#10
+=== RUN   FuzzEditSection/seed#11
+=== RUN   FuzzEditSection/seed#12
+=== RUN   FuzzEditSection/seed#13
+=== RUN   FuzzEditSection/seed#14
+=== RUN   FuzzEditSection/seed#15
+=== RUN   FuzzEditSection/seed#16
+=== RUN   FuzzEditSection/seed#17
+=== RUN   FuzzEditSection/seed#18
+=== RUN   FuzzEditSection/seed#19
+=== RUN   FuzzEditSection/seed#20
+=== RUN   FuzzEditSection/seed#21
+=== RUN   FuzzEditSection/seed#22
+=== RUN   FuzzEditSection/seed#23
+=== RUN   FuzzEditSection/seed#24
+=== RUN   FuzzEditSection/seed#25
+=== RUN   FuzzEditSection/seed#26
+=== RUN   FuzzEditSection/seed#27
+=== RUN   FuzzEditSection/seed#28
+=== RUN   FuzzEditSection/seed#29
+=== RUN   FuzzEditSection/seed#30
+=== RUN   FuzzEditSection/seed#31
+=== RUN   FuzzEditSection/seed#32
+=== RUN   FuzzEditSection/seed#33
+=== RUN   FuzzEditSection/seed#34
+=== RUN   FuzzEditSection/seed#35
+=== RUN   FuzzEditSection/seed#36
+=== RUN   FuzzEditSection/seed#37
+=== RUN   FuzzEditSection/seed#38
+=== RUN   FuzzEditSection/seed#39
+=== RUN   FuzzEditSection/seed#40
+=== RUN   FuzzEditSection/seed#41
+=== RUN   FuzzEditSection/seed#42
+=== RUN   FuzzEditSection/seed#43
+=== RUN   FuzzEditSection/seed#44
+=== RUN   FuzzEditSection/seed#45
+=== RUN   FuzzEditSection/seed#46
+=== RUN   FuzzEditSection/seed#47
+=== RUN   FuzzEditSection/seed#48
+=== RUN   FuzzEditSection/seed#49
+=== RUN   FuzzEditSection/seed#50
+=== RUN   FuzzEditSection/seed#51
+=== RUN   FuzzEditSection/seed#52
+=== RUN   FuzzEditSection/seed#53
+=== RUN   FuzzEditSection/seed#54
+=== RUN   FuzzEditSection/seed#55
+=== RUN   FuzzEditSection/a814ce73abf44514
+--- PASS: FuzzEditSection (0.01s)
+    --- PASS: FuzzEditSection/seed#0 (0.00s)
+    --- PASS: FuzzEditSection/seed#1 (0.00s)
+    --- PASS: FuzzEditSection/seed#2 (0.00s)
+    --- PASS: FuzzEditSection/seed#3 (0.00s)
+    --- PASS: FuzzEditSection/seed#4 (0.00s)
+    --- PASS: FuzzEditSection/seed#5 (0.00s)
+    --- PASS: FuzzEditSection/seed#6 (0.00s)
+    --- PASS: FuzzEditSection/seed#7 (0.00s)
+    --- PASS: FuzzEditSection/seed#8 (0.00s)
+    --- PASS: FuzzEditSection/seed#9 (0.00s)
+    --- PASS: FuzzEditSection/seed#10 (0.00s)
+    --- PASS: FuzzEditSection/seed#11 (0.00s)
+    --- PASS: FuzzEditSection/seed#12 (0.00s)
+    --- PASS: FuzzEditSection/seed#13 (0.00s)
+    --- PASS: FuzzEditSection/seed#14 (0.00s)
+    --- PASS: FuzzEditSection/seed#15 (0.00s)
+    --- PASS: FuzzEditSection/seed#16 (0.00s)
+    --- PASS: FuzzEditSection/seed#17 (0.00s)
+    --- PASS: FuzzEditSection/seed#18 (0.00s)
+    --- PASS: FuzzEditSection/seed#19 (0.00s)
+    --- PASS: FuzzEditSection/seed#20 (0.00s)
+    --- PASS: FuzzEditSection/seed#21 (0.00s)
+    --- PASS: FuzzEditSection/seed#22 (0.00s)
+    --- PASS: FuzzEditSection/seed#23 (0.00s)
+    --- PASS: FuzzEditSection/seed#24 (0.00s)
+    --- PASS: FuzzEditSection/seed#25 (0.00s)
+    --- PASS: FuzzEditSection/seed#26 (0.00s)
+    --- PASS: FuzzEditSection/seed#27 (0.00s)
+    --- PASS: FuzzEditSection/seed#28 (0.00s)
+    --- PASS: FuzzEditSection/seed#29 (0.00s)
+    --- PASS: FuzzEditSection/seed#30 (0.00s)
+    --- PASS: FuzzEditSection/seed#31 (0.00s)
+    --- PASS: FuzzEditSection/seed#32 (0.00s)
+    --- PASS: FuzzEditSection/seed#33 (0.00s)
+    --- PASS: FuzzEditSection/seed#34 (0.00s)
+    --- PASS: FuzzEditSection/seed#35 (0.00s)
+    --- PASS: FuzzEditSection/seed#36 (0.00s)
+    --- PASS: FuzzEditSection/seed#37 (0.00s)
+    --- PASS: FuzzEditSection/seed#38 (0.00s)
+    --- PASS: FuzzEditSection/seed#39 (0.00s)
+    --- PASS: FuzzEditSection/seed#40 (0.00s)
+    --- PASS: FuzzEditSection/seed#41 (0.00s)
+    --- PASS: FuzzEditSection/seed#42 (0.00s)
+    --- PASS: FuzzEditSection/seed#43 (0.00s)
+    --- PASS: FuzzEditSection/seed#44 (0.00s)
+    --- PASS: FuzzEditSection/seed#45 (0.00s)
+    --- PASS: FuzzEditSection/seed#46 (0.00s)
+    --- PASS: FuzzEditSection/seed#47 (0.00s)
+    --- PASS: FuzzEditSection/seed#48 (0.00s)
+    --- PASS: FuzzEditSection/seed#49 (0.00s)
+    --- PASS: FuzzEditSection/seed#50 (0.00s)
+    --- PASS: FuzzEditSection/seed#51 (0.00s)
+    --- PASS: FuzzEditSection/seed#52 (0.00s)
+    --- PASS: FuzzEditSection/seed#53 (0.00s)
+    --- PASS: FuzzEditSection/seed#54 (0.00s)
+    --- PASS: FuzzEditSection/seed#55 (0.00s)
+    --- PASS: FuzzEditSection/a814ce73abf44514 (0.00s)
+=== RUN   FuzzDecode
+=== RUN   FuzzDecode/seed#0
+=== RUN   FuzzDecode/seed#1
+=== RUN   FuzzDecode/seed#2
+=== RUN   FuzzDecode/seed#3
+=== RUN   FuzzDecode/seed#4
+=== RUN   FuzzDecode/seed#5
+=== RUN   FuzzDecode/seed#6
+=== RUN   FuzzDecode/seed#7
+=== RUN   FuzzDecode/seed#8
+=== RUN   FuzzDecode/seed#9
+=== RUN   FuzzDecode/seed#10
+=== RUN   FuzzDecode/seed#11
+=== RUN   FuzzDecode/seed#12
+=== RUN   FuzzDecode/seed#13
+=== RUN   FuzzDecode/seed#14
+=== RUN   FuzzDecode/seed#15
+=== RUN   FuzzDecode/seed#16
+=== RUN   FuzzDecode/seed#17
+=== RUN   FuzzDecode/seed#18
+=== RUN   FuzzDecode/seed#19
+=== RUN   FuzzDecode/seed#20
+=== RUN   FuzzDecode/seed#21
+=== RUN   FuzzDecode/seed#22
+=== RUN   FuzzDecode/seed#23
+=== RUN   FuzzDecode/seed#24
+=== RUN   FuzzDecode/seed#25
+=== RUN   FuzzDecode/seed#26
+=== RUN   FuzzDecode/seed#27
+=== RUN   FuzzDecode/seed#28
+=== RUN   FuzzDecode/seed#29
+=== RUN   FuzzDecode/seed#30
+=== RUN   FuzzDecode/seed#31
+=== RUN   FuzzDecode/seed#32
+=== RUN   FuzzDecode/seed#33
+=== RUN   FuzzDecode/seed#34
+=== RUN   FuzzDecode/seed#35
+=== RUN   FuzzDecode/seed#36
+=== RUN   FuzzDecode/seed#37
+=== RUN   FuzzDecode/seed#38
+=== RUN   FuzzDecode/seed#39
+=== RUN   FuzzDecode/seed#40
+=== RUN   FuzzDecode/seed#41
+=== RUN   FuzzDecode/seed#42
+=== RUN   FuzzDecode/seed#43
+=== RUN   FuzzDecode/seed#44
+=== RUN   FuzzDecode/seed#45
+=== RUN   FuzzDecode/seed#46
+=== RUN   FuzzDecode/seed#47
+=== RUN   FuzzDecode/seed#48
+=== RUN   FuzzDecode/seed#49
+=== RUN   FuzzDecode/seed#50
+=== RUN   FuzzDecode/seed#51
+=== RUN   FuzzDecode/seed#52
+=== RUN   FuzzDecode/seed#53
+=== RUN   FuzzDecode/seed#54
+=== RUN   FuzzDecode/seed#55
+=== RUN   FuzzDecode/seed#56
+=== RUN   FuzzDecode/seed#57
+=== RUN   FuzzDecode/seed#58
+=== RUN   FuzzDecode/seed#59
+=== RUN   FuzzDecode/seed#60
+=== RUN   FuzzDecode/seed#61
+=== RUN   FuzzDecode/seed#62
+=== RUN   FuzzDecode/seed#63
+=== RUN   FuzzDecode/seed#64
+=== RUN   FuzzDecode/seed#65
+=== RUN   FuzzDecode/seed#66
+=== RUN   FuzzDecode/seed#67
+=== RUN   FuzzDecode/seed#68
+=== RUN   FuzzDecode/seed#69
+=== RUN   FuzzDecode/seed#70
+=== RUN   FuzzDecode/seed#71
+=== RUN   FuzzDecode/seed#72
+=== RUN   FuzzDecode/seed#73
+=== RUN   FuzzDecode/seed#74
+=== RUN   FuzzDecode/seed#75
+=== RUN   FuzzDecode/seed#76
+=== RUN   FuzzDecode/seed#77
+=== RUN   FuzzDecode/seed#78
+=== RUN   FuzzDecode/seed#79
+=== RUN   FuzzDecode/seed#80
+=== RUN   FuzzDecode/seed#81
+=== RUN   FuzzDecode/seed#82
+=== RUN   FuzzDecode/seed#83
+=== RUN   FuzzDecode/seed#84
+=== RUN   FuzzDecode/seed#85
+=== RUN   FuzzDecode/seed#86
+=== RUN   FuzzDecode/seed#87
+=== RUN   FuzzDecode/seed#88
+=== RUN   FuzzDecode/seed#89
+=== RUN   FuzzDecode/seed#90
+=== RUN   FuzzDecode/seed#91
+=== RUN   FuzzDecode/seed#92
+--- PASS: FuzzDecode (0.01s)
+    --- PASS: FuzzDecode/seed#0 (0.00s)
+    --- PASS: FuzzDecode/seed#1 (0.00s)
+    --- PASS: FuzzDecode/seed#2 (0.00s)
+    --- PASS: FuzzDecode/seed#3 (0.00s)
+    --- PASS: FuzzDecode/seed#4 (0.00s)
+    --- PASS: FuzzDecode/seed#5 (0.00s)
+    --- PASS: FuzzDecode/seed#6 (0.00s)
+    --- PASS: FuzzDecode/seed#7 (0.00s)
+    --- PASS: FuzzDecode/seed#8 (0.00s)
+    --- PASS: FuzzDecode/seed#9 (0.00s)
+    --- PASS: FuzzDecode/seed#10 (0.00s)
+    --- PASS: FuzzDecode/seed#11 (0.00s)
+    --- PASS: FuzzDecode/seed#12 (0.00s)
+    --- PASS: FuzzDecode/seed#13 (0.00s)
+    --- PASS: FuzzDecode/seed#14 (0.00s)
+    --- PASS: FuzzDecode/seed#15 (0.00s)
+    --- PASS: FuzzDecode/seed#16 (0.00s)
+    --- PASS: FuzzDecode/seed#17 (0.00s)
+    --- PASS: FuzzDecode/seed#18 (0.00s)
+    --- PASS: FuzzDecode/seed#19 (0.00s)
+    --- PASS: FuzzDecode/seed#20 (0.00s)
+    --- PASS: FuzzDecode/seed#21 (0.00s)
+    --- PASS: FuzzDecode/seed#22 (0.00s)
+    --- PASS: FuzzDecode/seed#23 (0.00s)
+    --- PASS: FuzzDecode/seed#24 (0.00s)
+    --- PASS: FuzzDecode/seed#25 (0.00s)
+    --- PASS: FuzzDecode/seed#26 (0.00s)
+    --- PASS: FuzzDecode/seed#27 (0.00s)
+    --- PASS: FuzzDecode/seed#28 (0.00s)
+    --- PASS: FuzzDecode/seed#29 (0.00s)
+    --- PASS: FuzzDecode/seed#30 (0.00s)
+    --- PASS: FuzzDecode/seed#31 (0.00s)
+    --- PASS: FuzzDecode/seed#32 (0.00s)
+    --- PASS: FuzzDecode/seed#33 (0.00s)
+    --- PASS: FuzzDecode/seed#34 (0.00s)
+    --- PASS: FuzzDecode/seed#35 (0.00s)
+    --- PASS: FuzzDecode/seed#36 (0.00s)
+    --- PASS: FuzzDecode/seed#37 (0.00s)
+    --- PASS: FuzzDecode/seed#38 (0.00s)
+    --- PASS: FuzzDecode/seed#39 (0.00s)
+    --- PASS: FuzzDecode/seed#40 (0.00s)
+    --- PASS: FuzzDecode/seed#41 (0.00s)
+    --- PASS: FuzzDecode/seed#42 (0.00s)
+    --- PASS: FuzzDecode/seed#43 (0.00s)
+    --- PASS: FuzzDecode/seed#44 (0.00s)
+    --- PASS: FuzzDecode/seed#45 (0.00s)
+    --- PASS: FuzzDecode/seed#46 (0.00s)
+    --- PASS: FuzzDecode/seed#47 (0.00s)
+    --- PASS: FuzzDecode/seed#48 (0.00s)
+    --- PASS: FuzzDecode/seed#49 (0.00s)
+    --- PASS: FuzzDecode/seed#50 (0.00s)
+    --- PASS: FuzzDecode/seed#51 (0.00s)
+    --- PASS: FuzzDecode/seed#52 (0.00s)
+    --- PASS: FuzzDecode/seed#53 (0.00s)
+    --- PASS: FuzzDecode/seed#54 (0.00s)
+    --- PASS: FuzzDecode/seed#55 (0.00s)
+    --- PASS: FuzzDecode/seed#56 (0.00s)
+    --- PASS: FuzzDecode/seed#57 (0.00s)
+    --- PASS: FuzzDecode/seed#58 (0.00s)
+    --- PASS: FuzzDecode/seed#59 (0.00s)
+    --- PASS: FuzzDecode/seed#60 (0.00s)
+    --- PASS: FuzzDecode/seed#61 (0.00s)
+    --- PASS: FuzzDecode/seed#62 (0.00s)
+    --- PASS: FuzzDecode/seed#63 (0.00s)
+    --- PASS: FuzzDecode/seed#64 (0.00s)
+    --- PASS: FuzzDecode/seed#65 (0.00s)
+    --- PASS: FuzzDecode/seed#66 (0.00s)
+    --- PASS: FuzzDecode/seed#67 (0.00s)
+    --- PASS: FuzzDecode/seed#68 (0.00s)
+    --- PASS: FuzzDecode/seed#69 (0.00s)
+    --- PASS: FuzzDecode/seed#70 (0.00s)
+    --- PASS: FuzzDecode/seed#71 (0.00s)
+    --- PASS: FuzzDecode/seed#72 (0.00s)
+    --- PASS: FuzzDecode/seed#73 (0.00s)
+    --- PASS: FuzzDecode/seed#74 (0.00s)
+    --- PASS: FuzzDecode/seed#75 (0.00s)
+    --- PASS: FuzzDecode/seed#76 (0.00s)
+    --- PASS: FuzzDecode/seed#77 (0.00s)
+    --- PASS: FuzzDecode/seed#78 (0.00s)
+    --- PASS: FuzzDecode/seed#79 (0.00s)
+    --- PASS: FuzzDecode/seed#80 (0.00s)
+    --- PASS: FuzzDecode/seed#81 (0.00s)
+    --- PASS: FuzzDecode/seed#82 (0.00s)
+    --- PASS: FuzzDecode/seed#83 (0.00s)
+    --- PASS: FuzzDecode/seed#84 (0.00s)
+    --- PASS: FuzzDecode/seed#85 (0.00s)
+    --- PASS: FuzzDecode/seed#86 (0.00s)
+    --- PASS: FuzzDecode/seed#87 (0.00s)
+    --- PASS: FuzzDecode/seed#88 (0.00s)
+    --- PASS: FuzzDecode/seed#89 (0.00s)
+    --- PASS: FuzzDecode/seed#90 (0.00s)
+    --- PASS: FuzzDecode/seed#91 (0.00s)
+    --- PASS: FuzzDecode/seed#92 (0.00s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	1.131s
+exit=0
+
+$ go test -count=1 -race ./internal/protocol/meshtastic/
+go: -race requires cgo; enable cgo by setting CGO_ENABLED=1
+exit=2
+
+$ python -m unittest discover -s test -p milestone_gate_test.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+exit=0
+

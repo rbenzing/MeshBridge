@@ -1,0 +1,56 @@
+Meshtastic protobuf schema - vendored subset
+
+Upstream repository: https://github.com/meshtastic/protobufs
+Tag:                 v2.7.26
+Commit:              da60cee584c6dc1efbb4a3809b98666505179b85
+Commit date:         2026-06-17T17:41:16-05:00
+Retrieved:           2026-12-10 (git clone, files copied byte-for-byte; LF line endings, identical to the git blobs)
+License:             GNU General Public License v3.0 (upstream LICENSE copied verbatim to ./LICENSE)
+
+Firmware compatibility
+- Current stable ("Beta" channel, non-prerelease) firmware on 2026-12-10: v2.7.26.54e0d8d
+  (https://github.com/meshtastic/firmware/releases/tag/v2.7.26.54e0d8d, published 2026-06-24).
+  Its protobufs submodule points to 6b1ded439633cd03d4af85b44231b91d1d106278 (protobufs tag v2.7.25).
+  v2.7.25..v2.7.26 changes in the vendored files: mesh.proto adds HardwareModel enum values
+  HELTEC_MESH_TOWER_V2 = 139 and MESHNOLOGY_W10 = 140 only (powermon.proto is reformatted but not vendored).
+  The pinned schema is therefore wire-identical to firmware v2.7.26 for every message MeshBridge uses.
+- The independent reference client used for fixtures, Python meshtastic 2.7.11 (PyPI), embeds exactly this
+  commit (meshtastic/python tag 2.7.11 protobufs submodule = da60cee584c6dc1efbb4a3809b98666505179b85).
+- Intended compatibility range: firmware 2.7.15 (previous stable) through 2.7.26 (current stable). Newer
+  2.8.x alpha builds are not covered; proto3 unknown-field preservation keeps newer fields intact on
+  read/edit/write, but their semantics are not validated. Physical firmware validation is outstanding.
+
+Vendored files (closure of mesh.proto, admin.proto and telemetry.proto imports; nanopb.proto is not needed).
+The nanopb .options files are not used by Go code generation; they are vendored because they hold the
+firmware's fixed buffer sizes (string max_size includes the NUL terminator, bytes max_size does not), which
+MeshBridge uses as validation bounds.
+SHA256 (path relative to this directory):
+3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  LICENSE
+c5d01651c758c43bf1c79a340811d26154aaa6a677c413ed6210e3ebe825ca2e  meshtastic/admin.options
+612b53d321155d74086f76b8cd7cb77f51768aeb8d5a5c8ad281f569afd5f746  meshtastic/atak.options
+fa2713e8e030a4aa9a00f9a4db6da5ba5f71ff590c67c9a3a2aae7d23c6dfb2b  meshtastic/channel.options
+7bc1b892d0cdeb7dc567bc48053609f34d5e7d287740fc7302373b7da687482e  meshtastic/config.options
+97ac3e6394ea5748fb0f389390a85845507eb17593aad58cf620359bcbf9eecb  meshtastic/connection_status.options
+65406f744b969808daaa77d14d68be0fc10c3e3bf156bdb159fb2c2fdadf749b  meshtastic/device_ui.options
+50cffe7e1c969c500fe5198e44d3cc51aedfc6fe5bf6f3e2bbeea4e0109de131  meshtastic/mesh.options
+a3b5bc57534a9025d57d6937b8a00f3054cf60867a20505771dc162e9b326d46  meshtastic/module_config.options
+5d6a55e552d4526fe0b5c9bfd5e8dd8dcb136eaef142aac44afcf30ff3fad5ac  meshtastic/telemetry.options
+7cefbe7b8c91531cfd23ce9a93db1f8e78299897f50297b3e6b459906e359524  meshtastic/xmodem.options
+1d529e6bfcb84ab2c3b0fb9a66b08ae181d72d1ea51f75c093b1571c805f3a64  meshtastic/admin.proto
+91112e26a688fbce14cf662f4ffab43690a3ff42be2f92fc42282f29373bdc1b  meshtastic/atak.proto
+415b5865b57b004ff474dc6be93982dea3f40ea85fcd9adcbbbef88bd9349dce  meshtastic/channel.proto
+0fcf7faa64583654adf43e9f9ceeec49470883eb7d0d86755667f4aacd2cb9e5  meshtastic/config.proto
+623bde706f2db5722aa2c8dc08c9241b4e7d7f4d20bca61b819917a4ed91ea5c  meshtastic/connection_status.proto
+51f5e76c3ea2b25aab9ed0e59222380c7e00ea57777770ba6c72245baced3a97  meshtastic/device_ui.proto
+b0754f77cf77d91efcb931c2022c728d159aebb94fd0991150eff91b8093b4cf  meshtastic/mesh.proto
+db0888bc452d61305b98ecdac9fe1d04051f4bc8fac21e4ea16ed984b51d35fd  meshtastic/module_config.proto
+2bbfd0f78ba21d65e45db47fca5736907803a5d5114b9b9bab1f36ec4e7aceda  meshtastic/portnums.proto
+cfd942cc3965b4e617b9c2e64ba697d2a39dea66badf1034d41c06835b9ef5d9  meshtastic/telemetry.proto
+202012d9ae7642b1599cf269d03d41c6d18f28602f6e65976f0c6e954e3b9ea0  meshtastic/xmodem.proto
+
+Code generation toolchain (see scripts/gen_meshtastic_proto.py and docs/MESHTASTIC-PROTOBUFS.md)
+- protoc 37.0, protoc-37.0-win64.zip from https://github.com/protocolbuffers/protobuf/releases/tag/v37.0
+  sha256 52c6d9c7e3172f1b4fdd4fe4701f6f743acd95a0cb8cbc8d780cf540ce98ec54 (matches the GitHub release asset digest)
+- protoc-gen-go v1.36.12 (google.golang.org/protobuf/cmd/protoc-gen-go, same version as go.mod)
+- Output: internal/protocol/meshtastic/meshpb (Go package meshpb). The upstream go_package option is
+  overridden with protoc-gen-go M flags; the .proto files are not modified.

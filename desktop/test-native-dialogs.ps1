@@ -14,6 +14,7 @@ $Scope = [System.Windows.Automation.TreeScope]
 Add-Type -Namespace MeshBridgeTest -Name User32 -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, string lParam);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
 '@
 
 function New-Condition($property, $value) { New-Object System.Windows.Automation.PropertyCondition($property, $value) }
@@ -47,6 +48,25 @@ function Get-Dialogs([int]$procId) {
   $c = New-Object System.Windows.Automation.AndCondition((New-Condition $AE::ProcessIdProperty $procId), (New-Condition $AE::ClassNameProperty '#32770'))
   @($AE::RootElement.FindAll($Scope::Children, $c)) + @($script:window.FindAll($Scope::Children, $c))
 }
+# Invokes a web button that opens a native dialog and waits for it (the first shell dialog of a session can
+# take several seconds). The UI disables the button while the request is in flight; if it is still enabled
+# after 3 s with no dialog, Chromium dropped the UIA Invoke (seen while its accessibility tree initializes)
+# and it is invoked again, at most three times.
+function Open-Dialog($parent, $button, [string]$title) {
+  $label = [string]$button
+  Invoke-Button $parent $label
+  $invokes = 1; $last = Get-Date; $deadline = (Get-Date).AddSeconds(45)
+  do {
+    foreach ($w in Get-Dialogs $p.Id) { if ($w.Current.Name -eq $title) { return $w } }
+    $b = Find-Named $parent $label $CT::Button
+    if ($b -and $b.Current.IsEnabled -and ((Get-Date) - $last).TotalSeconds -gt 3 -and $invokes -lt 3) {
+      Write-Host "Invoke of '$label' was not processed; invoking again"
+      $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $invokes++; $last = Get-Date
+    }
+    Start-Sleep -Milliseconds 200
+  } while ((Get-Date) -lt $deadline)
+  throw "Native dialog '$title' did not open"
+}
 function Wait-Dialog([int]$procId, [string]$title) {
   Wait-For "native dialog '$title'" { foreach ($w in Get-Dialogs $procId) { if ($w.Current.Name -eq $title) { return $w } } }
 }
@@ -65,12 +85,22 @@ function Complete-FileDialog($dialog, [string]$path) {
   $null = [MeshBridgeTest.User32]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $path) # WM_SETTEXT
   Press-DialogButton $dialog '1'
 }
-# Chromium's <select> exposes no selection pattern to the managed UIA client: focus it and use the keyboard.
-function Select-NextOption($parent, [string]$combo, [int]$steps) {
-  $c = Wait-For "focusable combo '$combo'" { $x = Find-Named $parent $combo $CT::ComboBox; if ($x -and $x.Current.IsEnabled -and $x.Current.IsKeyboardFocusable) { $x } }
-  $c.SetFocus()
+# Chromium's <select> exposes no selection pattern to the managed UIA client: bring the window to the
+# foreground, focus the select, move from the first option with the keyboard, and verify the value.
+function Select-Option($parent, [string]$combo, [int]$index, [string]$expected) {
   Add-Type -AssemblyName System.Windows.Forms
-  for ($i = 0; $i -lt $steps; $i++) { [System.Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep -Milliseconds 200 }
+  for ($attempt = 1; $attempt -le 3; $attempt++) {
+    $c = Wait-For "focusable combo '$combo'" { $x = Find-Named $parent $combo $CT::ComboBox; if ($x -and $x.Current.IsEnabled -and $x.Current.IsKeyboardFocusable) { $x } }
+    $null = [MeshBridgeTest.User32]::SetForegroundWindow([IntPtr]$parent.Current.NativeWindowHandle)
+    $c.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait('{HOME}')
+    for ($i = 0; $i -lt $index; $i++) { [System.Windows.Forms.SendKeys]::SendWait('{DOWN}') }
+    Start-Sleep -Milliseconds 300
+    $value = $c.GetCurrentPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty)
+    if ($value -eq $expected) { return }
+    Write-Host "Select '$combo' shows '$value' after keyboard selection attempt $attempt"
+  }
+  throw "Could not select '$expected' in '$combo'"
 }
 
 $exe = (Resolve-Path $Exe).Path
@@ -91,16 +121,14 @@ try {
 
   # 1. Real save dialog writes a new file.
   $first = Join-Path $files 'console-export.txt'
-  Invoke-Button $window 'Export log'
-  Complete-FileDialog (Wait-Dialog $p.Id 'Export MeshBridge data') $first
+  Complete-FileDialog (Open-Dialog $window 'Export log' 'Export MeshBridge data') $first
   $null = Wait-For 'export success status' { Find-Text $window 'Console log exported' }
   if (-not (Test-Path $first -PathType Leaf)) { throw 'Save dialog export did not create the file' }
   $hash = (Get-FileHash $first).Hash
   Write-Host 'PASS save dialog: new file written'
 
   # 2. Choosing an existing file is refused even after the OS overwrite prompt is accepted.
-  Invoke-Button $window 'Export log'
-  Complete-FileDialog (Wait-Dialog $p.Id 'Export MeshBridge data') $first
+  Complete-FileDialog (Open-Dialog $window 'Export log' 'Export MeshBridge data') $first
   # The shell's "already exists, replace?" prompt is owned by the save dialog.
   $confirm = Wait-For 'overwrite prompt' {
     $c = New-Object System.Windows.Automation.AndCondition((New-Condition $AE::ProcessIdProperty $p.Id), (New-Condition $AE::ClassNameProperty '#32770'))
@@ -113,8 +141,7 @@ try {
   Write-Host 'PASS save dialog: existing file refused and unchanged'
 
   # 3. Cancelling the save dialog writes nothing.
-  Invoke-Button $window 'Export log'
-  Press-DialogButton (Wait-Dialog $p.Id 'Export MeshBridge data') '2'
+  Press-DialogButton (Open-Dialog $window 'Export log' 'Export MeshBridge data') '2'
   $null = Wait-For 'cancel status' { Find-Text $window 'Export cancelled' }
   if ((Get-ChildItem $files).Count -ne 1) { throw 'Cancelled export created a file' }
   Write-Host 'PASS save dialog: cancel writes nothing'
@@ -123,28 +150,24 @@ try {
   Set-Edit $window 'New radio ID' 'uia-radio'
   Invoke-Button $window 'Add radio'
   $null = Wait-For 'radio added' { $b = Find-Named $window 'Remove radio' $CT::Button; $b -and $b.Current.IsEnabled }
-  Invoke-Button $window 'Remove radio'
-  Press-DialogButton (Wait-Dialog $p.Id 'MeshBridge: confirm') '7'
+  Press-DialogButton (Open-Dialog $window 'Remove radio' 'MeshBridge: confirm') '7'
   Start-Sleep -Seconds 2
   if (-not (Find-Named $window 'Remove radio' $CT::Button).Current.IsEnabled) { throw 'Declined confirmation removed the radio' }
-  Invoke-Button $window 'Remove radio'
-  Press-DialogButton (Wait-Dialog $p.Id 'MeshBridge: confirm') '6'
+  Press-DialogButton (Open-Dialog $window 'Remove radio' 'MeshBridge: confirm') '6'
   $null = Wait-For 'radio removed' { -not (Find-Named $window 'Remove radio' $CT::Button).Current.IsEnabled }
   Write-Host 'PASS confirmation dialog: No keeps, Yes removes'
 
   # 5. Real open dialog imports a backup bundle; malformed files are rejected in Go.
-  Select-NextOption $window 'Protocol' 1 # Raw console -> Meshtastic
+  Select-Option $window 'Protocol' 1 'Meshtastic'
   $openBackup = 'Open encrypted backup' + [char]0x2026 # keep this script ASCII for Windows PowerShell 5.1
   Invoke-Button $window 'Connect'
   Invoke-Button $window 'Settings'
   $good = Join-Path $files 'backup-good.json'; '{"bundle":"uia-native-dialog-test"}' | Set-Content -Encoding ascii -NoNewline $good
   $bad = Join-Path $files 'backup-bad.json'; '{"bundle":"x","extra":1}' | Set-Content -Encoding ascii -NoNewline $bad
-  Invoke-Button $window $openBackup
-  Complete-FileDialog (Wait-Dialog $p.Id 'Open encrypted MeshBridge settings backup') $good
+  Complete-FileDialog (Open-Dialog $window $openBackup 'Open encrypted MeshBridge settings backup') $good
   $null = Wait-For 'backup loaded' { Find-Text $window 'Encrypted backup loaded' }
   Write-Host 'PASS open dialog: backup bundle loaded'
-  Invoke-Button $window $openBackup
-  Complete-FileDialog (Wait-Dialog $p.Id 'Open encrypted MeshBridge settings backup') $bad
+  Complete-FileDialog (Open-Dialog $window $openBackup 'Open encrypted MeshBridge settings backup') $bad
   $null = Wait-For 'invalid backup error' { Find-Text $window 'invalid backup file' }
   Write-Host 'PASS open dialog: malformed backup rejected'
 

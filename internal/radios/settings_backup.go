@@ -42,7 +42,96 @@ type localSettings struct {
 	RF         *mc.RFSettings               `json:"rf,omitempty"`
 	Channel    *backupChannel               `json:"channel,omitempty"`
 	Channels   []backupChannel              `json:"channels,omitempty"`
+	// MeshCore settings added in 0.6.21; present only when the companion's
+	// protocol version supports reading them back (mc.Capabilities).
+	Tuning       *mc.Tuning          `json:"tuning,omitempty"`
+	AutoAdd      *mc.AutoAddConfig   `json:"autoAdd,omitempty"`
+	RadioOptions *backupRadioOptions `json:"radioOptions,omitempty"`
+	CustomVars   []mc.CustomVar      `json:"customVars,omitempty"`
 }
+
+// backupRadioOptions excludes the allowed repeat frequencies, which are
+// firmware build constants rather than settings.
+type backupRadioOptions struct {
+	ClientRepeat *bool `json:"clientRepeat,omitempty"`
+	PathHashMode *byte `json:"pathHashMode,omitempty"`
+}
+
+// validCustomVars mirrors the protocol's GET encoding (no ',' or ':') so the
+// generated "custom-var:<name>" section names are unambiguous.
+func validCustomVars(vars []mc.CustomVar) bool {
+	seen := map[string]bool{}
+	for _, v := range vars {
+		if v.Name == "" || len(v.Name) > 32 || len(v.Value) > 64 || seen[v.Name] || strings.ContainsAny(v.Name+v.Value, ",:") || !printable(v.Name) || !printable(v.Value) {
+			return false
+		}
+		seen[v.Name] = true
+	}
+	return true
+}
+func printable(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+func samePtr[T comparable](a, b *T) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+func sameAutoAdd(a, b mc.AutoAddConfig) bool {
+	return a.Flags == b.Flags && samePtr(a.MaxHops, b.MaxHops)
+}
+func varValue(vars []mc.CustomVar, name string) (string, bool) {
+	for _, v := range vars {
+		if v.Name == name {
+			return v.Value, true
+		}
+	}
+	return "", false
+}
+
+// readCoreExtras reads the 0.6.21 settings the companion can verify.
+func readCoreExtras(e *Entry, out *localSettings) error {
+	caps, err := e.Manager.CoreCapabilities()
+	if err != nil {
+		return err
+	}
+	if caps.Tuning {
+		t, err := e.Manager.CoreTuning(nil)
+		if err != nil {
+			return err
+		}
+		out.Tuning = &t
+	}
+	if caps.AutoAdd {
+		a, err := e.Manager.CoreAutoAdd(nil)
+		if err != nil {
+			return err
+		}
+		out.AutoAdd = &a
+	}
+	if caps.ClientRepeat {
+		o, err := e.Manager.CoreRadioOptions(nil)
+		if err != nil {
+			return err
+		}
+		out.RadioOptions = &backupRadioOptions{ClientRepeat: o.ClientRepeat, PathHashMode: o.PathHashMode}
+	}
+	if caps.CustomVars {
+		vars, err := e.Manager.CoreCustomVars(nil)
+		if err != nil {
+			return err
+		}
+		if !validCustomVars(vars) {
+			return errors.New("custom variables cannot be backed up unambiguously")
+		}
+		if len(vars) > 0 {
+			out.CustomVars = vars
+		}
+	}
+	return nil
+}
+
 type backupChannel struct {
 	Index         byte   `json:"index"`
 	Name          string `json:"name"`
@@ -200,7 +289,7 @@ func readLocal(e *Entry) (localSettings, string, error) {
 		out.Position = &v.Position
 		out.Policy = &v.Self.Policy
 		out.RF = &v.RF
-		return out, "", nil
+		return out, "", readCoreExtras(e, &out)
 	default:
 		return out, "", errors.New("backup unsupported for raw console")
 	}
@@ -306,7 +395,8 @@ func decodeLocal(r SettingsRestoreRequest) (localSettings, error) {
 	}
 	switch v.Protocol {
 	case "meshtastic":
-		if v.Local == 0 || v.Display == nil || v.Identity != "" || v.Position != nil || v.Policy != nil || v.Name != "" || v.Version != 0 || v.Firmware != "" || v.Model != "" || v.Channel != nil || v.Channels != nil || v.RF != nil {
+		if v.Local == 0 || v.Display == nil || v.Identity != "" || v.Position != nil || v.Policy != nil || v.Name != "" || v.Version != 0 || v.Firmware != "" || v.Model != "" || v.Channel != nil || v.Channels != nil || v.RF != nil ||
+			v.Tuning != nil || v.AutoAdd != nil || v.RadioOptions != nil || v.CustomVars != nil {
 			return v, errors.New("invalid Meshtastic backup scope")
 		}
 		if v.Extended != nil {
@@ -320,7 +410,7 @@ func decodeLocal(r SettingsRestoreRequest) (localSettings, error) {
 			}
 		}
 	case "meshcore":
-		if v.Extended != nil || v.Local != 0 || v.Display != nil || v.Identity == "" || v.Position == nil || v.Policy == nil || v.Name == "" || (v.Channel != nil && !v.Channel.valid()) || (v.Channels != nil && (v.Channel != nil || !validInventory(v.Channels))) {
+		if v.Extended != nil || v.Local != 0 || v.Display != nil || v.Identity == "" || v.Position == nil || v.Policy == nil || v.Name == "" || (v.Channel != nil && !v.Channel.valid()) || (v.Channels != nil && (v.Channel != nil || !validInventory(v.Channels))) || !validCustomVars(v.CustomVars) {
 			return v, errors.New("invalid MeshCore backup scope")
 		}
 	default:
@@ -418,6 +508,27 @@ func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPrevi
 		if *current.Policy != *desired.Policy {
 			result.Sections = append(result.Sections, "policy")
 		}
+		// 0.6.21 sections: legacy backups omit them and leave them untouched.
+		if desired.Tuning != nil && current.Tuning != nil && *desired.Tuning != *current.Tuning {
+			result.Sections = append(result.Sections, "tuning")
+		}
+		if desired.AutoAdd != nil && current.AutoAdd != nil && !sameAutoAdd(*desired.AutoAdd, *current.AutoAdd) {
+			result.Sections = append(result.Sections, "auto-add")
+		}
+		if d, c := desired.RadioOptions, current.RadioOptions; d != nil && c != nil {
+			if d.ClientRepeat != nil && c.ClientRepeat != nil && *d.ClientRepeat != *c.ClientRepeat {
+				result.Sections = append(result.Sections, "client-repeat")
+			}
+			if d.PathHashMode != nil && c.PathHashMode != nil && *d.PathHashMode != *c.PathHashMode {
+				result.Sections = append(result.Sections, "path-hash-mode")
+			}
+		}
+		// Only variables the firmware still reports can be restored.
+		for _, v := range desired.CustomVars {
+			if now, ok := varValue(current.CustomVars, v.Name); ok && now != v.Value {
+				result.Sections = append(result.Sections, "custom-var:"+v.Name)
+			}
+		}
 		for i, ch := range desired.Channels {
 			if current.Channels[i] != ch {
 				result.Sections = append(result.Sections, fmt.Sprintf("channel:%d", i))
@@ -470,6 +581,20 @@ func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPrevi
 			_, err = e.Manager.CoreSetChannel(mc.ChannelChange{Index: d.Index, Name: d.Name, Secret: d.Secret, Delete: d.Name == "", Confirm: true, ExpectedName: current.Channels[i].Name, Revision: inventoryRevisions[i], ExpectedIdentity: current.Identity})
 			break
 		}
+	} else if name, ok := strings.CutPrefix(r.Section, "custom-var:"); ok {
+		value, _ := varValue(desired.CustomVars, name)
+		expected, _ := varValue(current.CustomVars, name)
+		_, err = e.Manager.CoreCustomVars(&mc.CustomVarChange{Identity: current.Identity, Name: name, Expected: expected, Value: value, Confirm: true})
+	} else if r.Section == "tuning" {
+		_, err = e.Manager.CoreTuning(&mc.TuningChange{Identity: current.Identity, Expected: *current.Tuning, Tuning: *desired.Tuning, Confirm: true})
+	} else if r.Section == "auto-add" {
+		_, err = e.Manager.CoreAutoAdd(&mc.AutoAddChange{Identity: current.Identity, Expected: *current.AutoAdd, Config: *desired.AutoAdd, Confirm: true})
+	} else if r.Section == "client-repeat" {
+		o := mc.RadioOptionsChange{Identity: current.Identity, ClientRepeat: desired.RadioOptions.ClientRepeat, ExpectedClientRepeat: current.RadioOptions.ClientRepeat, Confirm: true}
+		_, err = e.Manager.CoreRadioOptions(&o)
+	} else if r.Section == "path-hash-mode" {
+		o := mc.RadioOptionsChange{Identity: current.Identity, PathHashMode: desired.RadioOptions.PathHashMode, ExpectedPathHashMode: current.RadioOptions.PathHashMode, Confirm: true}
+		_, err = e.Manager.CoreRadioOptions(&o)
 	} else if r.Section == "channel" {
 		d := desired.Channel
 		_, err = e.Manager.CoreSetChannel(mc.ChannelChange{Index: d.Index, Name: d.Name, Secret: d.Secret, Delete: d.Name == "", Confirm: true, ExpectedName: current.Channel.Name, Revision: liveRevision, ExpectedIdentity: current.Identity})

@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/rbenzing/meshbridge/internal/webapp"
 )
 
 // Bridge runs the same validated API in process. No HTTP listener, browser
@@ -31,6 +33,21 @@ var routes = map[string]string{
 	"radios/add": "POST", "radios/remove": "POST", "profiles/save": "POST", "profiles/delete": "POST",
 	"ble/scan": "GET", "ble/scan/start": "POST", "ble/scan/cancel": "POST",
 	"notifications": "GET", "notifications/set": "POST", "history/queue": "POST", "history/dispatch": "POST", "history/read": "POST", "history/delete": "POST",
+	// MeshCore local administration.
+	"meshcore/capabilities": "GET", "meshcore/tuning": "GET", "meshcore/tuning/set": "POST", "meshcore/autoadd": "GET", "meshcore/autoadd/set": "POST",
+	"meshcore/customvars": "GET", "meshcore/customvars/set": "POST", "meshcore/radio-options": "GET", "meshcore/radio-options/set": "POST",
+	"meshcore/diagnostics": "GET", "meshcore/advert": "POST", "meshcore/contact": "GET", "meshcore/contact/operation": "POST", "meshcore/contact/export": "GET",
+	// MeshCore remote-node administration (long routes: see webapp.LongRoutes).
+	"meshcore/remote/capabilities": "GET", "meshcore/remote/sessions": "GET", "meshcore/remote/settings": "GET", "meshcore/remote/login": "POST",
+	"meshcore/remote/logout": "POST", "meshcore/remote/status": "POST", "meshcore/remote/telemetry": "POST", "meshcore/remote/get": "POST", "meshcore/remote/set": "POST",
+}
+
+// bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.
+func bridgeTimeout(path string) time.Duration {
+	if webapp.LongRoutes[path] {
+		return webapp.LongRouteTimeout + webapp.LongRouteGrace
+	}
+	return 30 * time.Second
 }
 
 func NewBridge(a *Application) (*Bridge, error) {
@@ -84,12 +101,16 @@ func (b *Bridge) Request(route, radio, body string) (string, error) {
 			return "", errors.New("browser Bluetooth leases need a browser; use native Bluetooth (ble-native) or USB")
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), bridgeTimeout(path))
 	defer cancel()
 	if path == "notifications/set" {
 		path = "notifications"
 	}
-	r, err := http.NewRequestWithContext(ctx, method, "http://"+bridgeHost+"/api/"+path+"?"+q.Encode(), bytes.NewBufferString(body))
+	// The caller's string is immutable; this copy is ours and may hold a remote
+	// login password, so clear it once handled.
+	raw := []byte(body)
+	defer clear(raw)
+	r, err := http.NewRequestWithContext(ctx, method, "http://"+bridgeHost+"/api/"+path+"?"+q.Encode(), bytes.NewReader(raw))
 	if err != nil {
 		return "", err
 	}

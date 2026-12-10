@@ -1,0 +1,34 @@
+package webapp
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestBoundedLongRoute(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/api/meshcore/remote/login", nil)
+	v, e := bounded(httptest.NewRecorder(), r, time.Second, func() (int, error) { return 7, nil })
+	if e != nil || v != 7 {
+		t.Fatal(v, e)
+	}
+	start := time.Now()
+	_, e = bounded(httptest.NewRecorder(), r, 20*time.Millisecond, func() (int, error) { time.Sleep(300 * time.Millisecond); return 1, nil })
+	if e == nil || !strings.Contains(e.Error(), "timed out") || time.Since(start) > 200*time.Millisecond {
+		t.Fatal("bound not enforced", e)
+	}
+}
+
+// Only routes that wait on a remote mesh node may exceed the default timeouts.
+func TestLongRoutesAreRemoteOnly(t *testing.T) {
+	for path := range LongRoutes {
+		if !strings.HasPrefix(path, "meshcore/remote/") || path == "meshcore/remote/logout" {
+			t.Fatal("unexpected long route", path)
+		}
+	}
+	if len(LongRoutes) != 5 || LongRouteTimeout <= 150*time.Second {
+		t.Fatal("long route bound must exceed the protocol's 150 s operation bound")
+	}
+}

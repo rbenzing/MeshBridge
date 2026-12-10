@@ -5,7 +5,7 @@ This feature restores the local settings for which verified write operations alr
 | Firmware | Restorable sections |
 |---|---|
 | Meshtastic | Display timeout, flip, carousel interval, bold headings, motion wake |
-| MeshCore Companion | Name, advertised coordinates, supported discovery/location/telemetry/ACK policy, supported modem and TX power settings, one explicitly selected channel slot or all reported slots and keys |
+| MeshCore Companion | Name, advertised coordinates, supported discovery/location/telemetry/ACK policy, supported modem and TX power settings, one explicitly selected channel slot or all reported slots and keys. From 0.6.21, when the companion version supports readback: tuning parameters, auto-add configuration, client repeat, path hash mode and reported custom variables |
 
 The Meshtastic preview includes other display fields for context, but they are not written. Unsupported or out-of-range values are rejected by the existing firmware driver. Meshtastic RF settings, module settings, Meshtastic channels, unselected MeshCore channels, private keys, contacts, network credentials, firmware and hardware settings are excluded. MeshCore location data is included only in the explicitly requested encrypted backup and restore preview. No location lookup or automatic advertisement is initiated.
 
@@ -32,3 +32,41 @@ New MeshCore backups contain reported modem and TX power settings. Legacy backup
 ### Extended Meshtastic settings (0.6.20)
 
 Pass `extended: true` in backup creation to include the editable values of all three local device, position and power sections. Unsupported reads or values outside the writable allowlist fail the backup rather than silently omitting fields. Restore preview reports `mt-device`, `mt-position`, `mt-power` as needed; each write requires a new preview. The firmware reads are sequential, not atomic. Earlier display-only files remain supported. No raw configuration or session keys stored.
+
+### Additional MeshCore settings (0.6.21)
+
+New MeshCore backups include any of these settings that the companion's protocol version can read back:
+
+| Setting | Minimum protocol version |
+|---|---|
+| Tuning parameters (`rx delay base`, `airtime factor`) | v7 |
+| Auto-add configuration (max hops from v10) | v9 |
+| Client repeat | v9 |
+| Path hash mode | v10 |
+| Firmware-reported custom variables | v5 |
+
+Restore preview lists each changed setting as its own section: `tuning`, `auto-add`, `client-repeat`, `path-hash-mode` and `custom-var:<name>`.
+
+Each restore follows the same rules as the other sections:
+
+- It needs a fresh preview and explicit confirmation.
+- The radio's identity, firmware and protocol version must match the backup.
+- MeshBridge checks the current value against the preview before writing.
+- It verifies the result by reading it back from the firmware.
+
+Some settings depend on each other. Client repeat can only be enabled on a frequency the firmware allows, so restore `rf-modem` before enabling `client-repeat`. When disabling repeat, restore `client-repeat` first.
+
+Older backups without these fields remain valid and leave the settings untouched. A custom variable that the firmware no longer reports is shown in the preview but cannot be restored.
+
+These settings are not restorable:
+
+| Setting | Reason |
+|---|---|
+| Allowed repeat frequencies | Read-only firmware build constants |
+| Diagnostics and statistics | Read-only measurements |
+| Contacts and pending adverts | Contacts are managed through the verified pending-advert review |
+| Advert transmission, path reset, contact share and export | Actions, not settings |
+| Local CLI-only settings | The local CLI is excluded (it exposes Wi-Fi and BLE secrets) |
+| BLE PIN, private key and flood-scope keys | Secrets that MeshBridge never reads or stores |
+| Remote repeater or room-server settings | They belong to another node and require its password, which is never stored |
+| Settings below their minimum protocol version | They cannot be verified by readback, so they are not backed up |

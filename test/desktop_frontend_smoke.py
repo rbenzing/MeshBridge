@@ -28,8 +28,10 @@ with tempfile.TemporaryDirectory() as tmp:
             page=browser.new_page();page.set_default_timeout(20000)
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.expose_function('testBridge',bridge)
-            page.add_init_script("window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a),Export:()=>Promise.reject(Error('native export not tested'))}}};")
-            page.on('dialog',lambda d:d.accept())
+            # Native dialogs (Export/OpenBackup/Confirm) are exercised only by the WebView2 smoke; here every
+            # confirmation is accepted and file dialogs are unavailable. Browser dialogs must never appear.
+            page.add_init_script("window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a),Export:()=>Promise.reject(Error('native export not tested')),OpenBackup:()=>Promise.reject(Error('native open not tested')),Confirm:()=>Promise.resolve(true),SetUnreadTitle:()=>Promise.resolve()}}};")
+            page.on('dialog',lambda d:(errors.append('unexpected browser dialog: '+d.message),d.dismiss()))
             page.goto(f'http://127.0.0.1:{web.server_port}/')
             expect(page.get_by_text('v'+version.split()[1],exact=True)).to_be_visible()
             page.get_by_role('button',name='Connect',exact=True).click()

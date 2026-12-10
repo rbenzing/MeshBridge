@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -21,6 +22,77 @@ import (
 //go:embed native_smoke.js
 var smokeScript string
 
+const smokeTimeout = 240 * time.Second
+
+// smokeDialogs replaces only the OS prompt UI. Every renderer call still crosses
+// the real Wails binding and the production Export/OpenBackup/Confirm code; the
+// files are written by the production writer into an isolated directory.
+type smokeDialogs struct {
+	mu          sync.Mutex
+	dir         string
+	prompts     []string
+	declineNext bool
+	cancelNext  bool
+	reuseNext   bool
+	saves       int
+	lastSave    string
+	lastBackup  string
+}
+
+func (s *smokeDialogs) dialogs() nativeDialogs {
+	return nativeDialogs{
+		save: func(_ context.Context, o wruntime.SaveDialogOptions) (string, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.cancelNext {
+				s.cancelNext = false
+				return "", nil
+			}
+			if s.reuseNext {
+				// Simulates the user choosing an existing file; the writer must refuse it.
+				s.reuseNext = false
+				return s.lastSave, nil
+			}
+			s.saves++
+			path := filepath.Join(s.dir, fmt.Sprintf("%02d-%s", s.saves, o.DefaultFilename))
+			s.lastSave = path
+			if o.DefaultFilename == "meshbridge-local-settings.json" {
+				s.lastBackup = path
+			}
+			return path, nil
+		},
+		open: func(context.Context, wruntime.OpenDialogOptions) (string, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.lastBackup, nil
+		},
+		message: func(_ context.Context, o wruntime.MessageDialogOptions) (string, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.prompts = append(s.prompts, o.Message)
+			if s.declineNext {
+				s.declineNext = false
+				return "No", nil
+			}
+			return "Yes", nil
+		},
+	}
+}
+
+// SmokeControl scripts the answer to the next OS prompt.
+type SmokeControl struct{ s *smokeDialogs }
+
+func (c *SmokeControl) set(flag *bool) { c.s.mu.Lock(); *flag = true; c.s.mu.Unlock() }
+
+// DeclineNext answers the next confirmation with No.
+func (c *SmokeControl) DeclineNext() { c.set(&c.s.declineNext) }
+
+// CancelNext cancels the next save dialog.
+func (c *SmokeControl) CancelNext() { c.set(&c.s.cancelNext) }
+
+// ReuseNext makes the next save dialog return the previously saved (existing) file.
+func (c *SmokeControl) ReuseNext() { c.set(&c.s.reuseNext) }
+
 // This entire file is excluded from normal releases. Always use fresh simulator
 // databases, not a user's real radios, profiles, or chat history.
 func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
@@ -28,7 +100,16 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 	if err != nil {
 		return nil, err
 	}
+	exports := filepath.Join(dir, "exports")
+	if err = os.Mkdir(exports, 0o700); err != nil {
+		return nil, err
+	}
 	d.profilePath = filepath.Join(dir, "profiles.json")
+	scripted := &smokeDialogs{dir: exports}
+	d.dialogs = scripted.dialogs()
+	// Awaitable from JS (window.go.main.SmokeControl), so a scripted answer is set
+	// before the action that triggers the next prompt. Exists only in this build.
+	opts.Bind = append(opts.Bind, &SmokeControl{s: scripted})
 	opts.Title = "MeshBridge NATIVE SMOKE (simulators only)"
 	var mu sync.Mutex
 	var started, completed bool
@@ -51,6 +132,9 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 					wruntime.Quit(ctx)
 				})
 			}
+			wruntime.EventsOn(ctx, "meshbridge:native-smoke-step", func(data ...interface{}) {
+				fmt.Fprintln(os.Stderr, "native smoke step:", data)
+			})
 			wruntime.EventsOn(ctx, "meshbridge:native-smoke-result", func(data ...interface{}) {
 				if len(data) != 1 {
 					complete(errors.New("invalid smoke result"))
@@ -61,24 +145,12 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 					complete(fmt.Errorf("WebView smoke: %v", data))
 					return
 				}
-				// Independently verify that the UI's real Go calls produced the expected
-				// records. A JS-only success string is not sufficient evidence.
-				raw, e := d.Request("state", "default", "")
-				if e != nil || !strings.Contains(raw, "native-raw-smoke") {
-					complete(fmt.Errorf("raw evidence missing: %v", e))
-					return
-				}
-				history, e := d.Request("history", "second", "")
-				if e != nil || !strings.Contains(history, "Echo: native-chat-smoke") || !strings.Contains(history, "native-offline-draft") {
-					complete(fmt.Errorf("chat evidence missing: %v", e))
-					return
-				}
-				complete(nil)
+				complete(verifyLiveEvidence(d, scripted))
 			})
 			go func() {
 				select {
 				case <-done:
-				case <-time.After(90 * time.Second):
+				case <-time.After(smokeTimeout):
 					complete(errors.New("native WebView smoke timed out"))
 				}
 			}()
@@ -96,28 +168,98 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 		if e != nil {
 			return e
 		}
-		// Reopen the actual database after normal window shutdown.
-		a, e := application.Open("", d.profilePath)
-		if e != nil {
-			return e
-		}
-		defer a.Close()
-		b, e := application.NewBridge(a)
-		if e != nil {
-			return e
-		}
-		// History belongs to a session ID; recreate its session after restarting.
-		if _, e = b.Request("radios/add", "default", `{"id":"second"}`); e != nil {
-			return e
-		}
-		h, e := b.Request("history", "second", "")
-		if e != nil || !strings.Contains(h, "Echo: native-chat-smoke") || !strings.Contains(h, "native-offline-draft") {
-			return fmt.Errorf("native restart history missing: %v", e)
-		}
-		p, e := b.Request("profiles", "default", "")
-		if e != nil || !strings.Contains(p, "native-smoke-profile") {
-			return fmt.Errorf("native restart profile missing: %v", e)
-		}
-		return nil
+		return verifyRestart(d.profilePath)
 	}, nil
+}
+
+// Independently verify that the UI's real Go calls produced the expected
+// records, files and prompts. A JS-only success string is not sufficient evidence.
+func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
+	raw, e := d.Request("state", "default", "")
+	if e != nil || !strings.Contains(raw, "native-raw-smoke") {
+		return fmt.Errorf("raw evidence missing: %v", e)
+	}
+	history, e := d.Request("history", "second", "")
+	if e != nil || !strings.Contains(history, "Echo: native-chat-smoke") || !strings.Contains(history, "native-offline-draft") {
+		return fmt.Errorf("chat evidence missing: %v", e)
+	}
+	display, e := d.Request("meshtastic/display", "second", "")
+	if e != nil || !strings.Contains(display, `"carouselSeconds":45`) {
+		return fmt.Errorf("display write evidence missing: %v %s", e, display)
+	}
+	config, e := d.Request("meshtastic/config?section=device", "second", "")
+	if e != nil || !strings.Contains(config, `"name":"nodeInfoInterval"`) || !strings.Contains(config, `"value":7200`) {
+		return fmt.Errorf("device config write evidence missing: %v %s", e, config)
+	}
+	device, e := d.Request("meshcore/device", "third", "")
+	for _, want := range []string{`"name":"Native smoke core"`, `"power":14`, `"latE6":12500000`, `"lonE6":-45250000`, `"manualContacts":1`} {
+		if e != nil || !strings.Contains(device, want) {
+			return fmt.Errorf("MeshCore device write evidence %s missing: %v %s", want, e, device)
+		}
+	}
+	channel, e := d.Request("meshcore/channel?index=2", "third", "")
+	if e != nil || !strings.Contains(channel, `"name":"smoke-slot"`) || !strings.Contains(channel, `"keyConfigured":true`) {
+		return fmt.Errorf("MeshCore channel write evidence missing: %v %s", e, channel)
+	}
+	contacts, e := d.Request("meshcore/contacts", "third", "")
+	if e != nil || !strings.Contains(contacts, "Demo pending") || strings.Contains(contacts, `"pending":[{`) {
+		return fmt.Errorf("MeshCore contact approval evidence missing: %v %s", e, contacts)
+	}
+	// Expected exports in UI order: the overwrite attempt and the cancelled dialog
+	// must not have produced a file of their own.
+	files := []struct{ name, want string }{
+		{"01-meshbridge-console.txt", "native-raw-smoke"},
+		{"02-meshbridge-history.json", "Echo: native-chat-smoke"},
+		{"03-meshbridge-settings-report.json", "{"},
+		{"04-meshbridge-local-settings.json", `"bundle"`},
+		{"05-meshbridge-local-settings.json", `"bundle"`},
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil || len(entries) != len(files) {
+		return fmt.Errorf("expected %d native exports, found %d: %v", len(files), len(entries), err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(s.dir, f.name))
+		if err != nil || !strings.Contains(string(b), f.want) {
+			return fmt.Errorf("native export %s missing or wrong: %v", f.name, err)
+		}
+		if strings.HasSuffix(f.name, ".json") && !json.Valid(b) {
+			return fmt.Errorf("native export %s is not JSON", f.name)
+		}
+	}
+	s.mu.Lock()
+	prompts := strings.Join(s.prompts, "\n")
+	s.mu.Unlock()
+	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "Restore display", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret"} {
+		if !strings.Contains(prompts, want) {
+			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
+		}
+	}
+	return nil
+}
+
+// Reopen the actual databases after normal window shutdown.
+func verifyRestart(profilePath string) error {
+	a, e := application.Open("", profilePath)
+	if e != nil {
+		return e
+	}
+	defer a.Close()
+	b, e := application.NewBridge(a)
+	if e != nil {
+		return e
+	}
+	// History belongs to a session ID; recreate its session after restarting.
+	if _, e = b.Request("radios/add", "default", `{"id":"second"}`); e != nil {
+		return e
+	}
+	h, e := b.Request("history", "second", "")
+	if e != nil || !strings.Contains(h, "Echo: native-chat-smoke") || !strings.Contains(h, "native-offline-draft") {
+		return fmt.Errorf("native restart history missing: %v", e)
+	}
+	p, e := b.Request("profiles", "default", "")
+	if e != nil || !strings.Contains(p, "native-smoke-profile") {
+		return fmt.Errorf("native restart profile missing: %v", e)
+	}
+	return nil
 }

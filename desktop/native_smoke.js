@@ -1,51 +1,185 @@
 // Embedded only in the meshbridge_native_smoke Go build. No remote debugging,
-// test HTTP server, or simulated Wails binding is used.
+// test HTTP server, or simulated Wails binding is used: every action below goes
+// through the real React UI, the real Wails binding and the real Go core, against
+// isolated simulator radios. Only the OS prompt windows are scripted (see smoke_enabled.go).
 (async () => {
  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+ let current = 'start';
+ const step = name => { current = name; window.runtime.EventsEmit('meshbridge:native-smoke-step', name); };
  const wait = async (name, fn) => {
-  const until = Date.now()+12000;
+  const until = Date.now()+15000;
   while (Date.now()<until) { const value=fn();if(value)return value;await sleep(100); }
   throw new Error('Timeout: '+name);
  };
  const visible = e => e.getClientRects().length>0 && !e.closest('[hidden]');
- const button = (name,root=document) => [...root.querySelectorAll('button')].find(e=>visible(e)&&e.textContent.trim()===name&&!e.disabled);
- const click = async (name,root=document) => (await wait('button '+name,()=>button(name,root))).click();
+ const button = (name,root=document) => [...root.querySelectorAll('button')].find(e=>visible(e)&&e.textContent.trim()===name&&!e.disabled&&!e.closest('fieldset:disabled'));
+ // Let React commit the busy state before the next lookup, so no click lands on a stale enabled button.
+ const click = async (name,root=document) => {(await wait('button '+name,()=>button(name,root))).click();await sleep(150);};
  const field = (name,root=document) => [...root.querySelectorAll('label')].find(e=>visible(e)&&e.firstChild?.textContent.trim()===name)?.querySelector('input,textarea,select');
+ const check = (name,root=document) => [...root.querySelectorAll('label.check')].find(e=>visible(e)&&e.textContent.trim()===name)?.querySelector('input');
  const fill = async (name,value,root=document) => {
-  const e=await wait('field '+name,()=>{const f=field(name,root);return f&&!f.disabled&&f});
+  const e=await wait('field '+name,()=>{const f=field(name,root);return f&&!f.disabled&&!f.closest('fieldset:disabled')&&f});
   const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto,'value').set.call(e,value);
+  Object.getOwnPropertyDescriptor(proto,'value').set.call(e,String(value));
   e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));
   await sleep(80);
  };
+ const setCheck = async (name,value,root=document) => {
+  const e=await wait('checkbox '+name,()=>{const f=check(name,root);return f&&!f.disabled&&!f.closest('fieldset:disabled')&&f});
+  if(e.checked!==value)e.click();
+  await wait('checkbox state '+name,()=>check(name,root)?.checked===value);
+ };
  const section = title => [...document.querySelectorAll('section')].find(e=>visible(e)&&e.querySelector('h1,h2')?.textContent.trim()===title);
- const contains = (root, str) => root()?.textContent.includes(str);
+ const contains = (title, str) => section(title)?.textContent.includes(str);
+ const waitIn = (title, str) => wait(`${title}: ${str}`, ()=>contains(title, str));
+ const alertText = () => document.querySelector('section p.error[role=alert]')?.textContent||'';
+ const scripted = name => window.go.main.SmokeControl[name]();
+ const consoleText = () => document.querySelector('[aria-label="Radio console"]')?.textContent||'';
+ const tab = name => click(name, document.querySelector('nav[aria-label="Radio views"]'));
+ const radio = async id => { await fill('Active radio',id); await wait('radio '+id,()=>field('Active radio')?.value===id); };
+ const passphrase = 'native-smoke-passphrase-0123';
  const errors=[];const record=e=>errors.push(String(e.message||e.reason||e));
  window.addEventListener('error',record);window.addEventListener('unhandledrejection',record);
  try {
-  await wait('native binding',()=>window.go?.main?.Desktop?.Request&&window.runtime?.EventsEmit);
+  await wait('native binding',()=>window.go?.main?.Desktop?.Request&&window.go.main.Desktop.Confirm&&window.go.main.Desktop.OpenBackup&&window.go.main.SmokeControl?.DeclineNext&&window.runtime?.EventsEmit);
+  step('version');
   const version=JSON.parse(await window.go.main.Desktop.Request('version','default','')).version;
   await wait('version render',()=>document.querySelector('header')?.textContent.includes('v'+version));
+
+  step('raw console');
   await click('Connect');await wait('connected',()=>document.querySelector('#status')?.textContent==='Connected');
   await fill('Input','native-raw-smoke');await click('Send');
-  await wait('raw echo',()=>document.querySelector('[aria-label="Radio console"]')?.textContent.includes('[RX] native-raw-smoke'));
+  await wait('raw echo',()=>consoleText().includes('[RX] native-raw-smoke'));
+  await setCheck('Hex view',true);await wait('hex view',()=>consoleText().includes('[RX] 6e61746976652d7261772d736d6f6b65'));
+  await setCheck('Hex view',false);await wait('text view',()=>consoleText().includes('[RX] native-raw-smoke'));
+
+  step('console export via native save dialog');
+  await click('Export log');await waitIn('Raw console','Console log exported');
+  await scripted('ReuseNext');await click('Export log');await wait('overwrite refused',()=>alertText().includes('choose a new export file'));
+  await scripted('CancelNext');await click('Export log');await waitIn('Raw console','Export cancelled');
+
+  step('second radio and profile');
   await fill('New radio ID','second');await click('Add radio');
   await wait('second radio',()=>field('Active radio')?.value==='second');
-  await wait('isolated console',()=>{const log=document.querySelector('[aria-label="Radio console"]');return log&&!log.textContent.includes('native-raw-smoke')});
+  await wait('isolated console',()=>document.querySelector('[aria-label="Radio console"]')&&!consoleText().includes('native-raw-smoke'));
   await fill('Protocol','meshtastic');await fill('Profile name','native-smoke-profile');await click('Save profile');
   await wait('profile saved',()=>field('Saved profile')?.value==='native-smoke-profile');
-  await click('Connect');await click('Live chat & nodes');
-  await wait('mesh ready',()=>contains(()=>section('Meshtastic chat'),'Synchronized'));
+
+  step('meshtastic chat');
+  await click('Connect');await tab('Live chat & nodes');
+  await waitIn('Meshtastic chat','Synchronized');
+  await waitIn('Meshtastic chat','Demo peer');
   await fill('Message','native-chat-smoke',section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
-  await wait('chat echo',()=>contains(()=>section('Meshtastic chat'),'Echo: native-chat-smoke'));
-  await click('History & outbox');await wait('archive',()=>contains(()=>section('Persistent chat & outbox'),'Echo: native-chat-smoke'));
-  await click('Disconnect');await wait('offline',()=>contains(()=>section('Persistent chat & outbox'),'offline / not synchronized'));
-  await fill('Message','native-offline-draft',section('Persistent chat & outbox'));await click('Save to outbox',section('Persistent chat & outbox'));
-  await wait('offline draft',()=>contains(()=>section('Persistent chat & outbox'),'native-offline-draft'));
-  await fill('Active radio','default');await wait('raw isolation',()=>document.querySelector('[aria-label="Radio console"]')?.textContent.includes('native-raw-smoke'));
+  await waitIn('Meshtastic chat','Echo: native-chat-smoke');
+
+  step('history, search and export');
+  await tab('History & outbox');
+  const history='Persistent chat & outbox';
+  await waitIn(history,'Echo: native-chat-smoke');
+  await fill('Search','no-such-message-text');await wait('search filters',()=>!contains(history,'Echo: native-chat-smoke'));
+  await fill('Search','');await waitIn(history,'Echo: native-chat-smoke');
+  await click('Mark page read');await waitIn(history,'0 unread in this radio session');
+  await click('Export page JSON');await waitIn(history,'History page exported');
+
+  step('offline outbox and explicit release');
+  await click('Disconnect');await waitIn(history,'offline / not synchronized');
+  await fill('Message','native-offline-draft',section(history));await click('Save to outbox',section(history));
+  await waitIn(history,'native-offline-draft');
+  await click('Connect');await waitIn(history,'connected and synchronized');
+  await scripted('DeclineNext');await click('Release to radio');await sleep(600);
+  if(contains(history,'Echo: native-offline-draft')||!button('Release to radio'))throw Error('Declined release still transmitted');
+  await click('Release to radio');await waitIn(history,'Echo: native-offline-draft');
+
+  step('meshtastic settings');
+  await tab('Settings');
+  await waitIn('Channel configuration (read only)','Primary');
+  await click('Read live display settings');await waitIn('Local display administration','Live settings read');
+  await fill('Carousel (seconds; 0 = off)',45);await click('Apply and verify');
+  await waitIn('Local display administration','Verified display settings');
+  const config='Device, position and power configuration';
+  await click('Read live configuration');await waitIn(config,'Live configuration read');
+  await fill('Node info interval (seconds; 0 = default)',7200);await setCheck('Double tap as button',true);
+  await click('Apply changes and verify');await waitIn(config,'Verified configuration');
+  for (const [name,label] of [['position','Position interval (seconds; 0 = default)'],['power','Minimum wake (seconds; 0 = default)']]) {
+   await fill('Section',name);await click('Read live configuration');await waitIn(config,'Live configuration read');
+   await wait('field '+label,()=>field(label));
+  }
+  await click('Export reported settings (redacted)');await waitIn('Configuration report','Configuration report exported');
+
+  step('meshtastic encrypted backup and restore');
+  const backup='Encrypted local settings backup';
+  await fill('Backup passphrase (16–1024 bytes)',passphrase);
+  await setCheck('Include supported Meshtastic device, position and power settings',true);
+  await click('Export encrypted backup');await waitIn(backup,'Encrypted backup exported');
+  await fill('Carousel (seconds; 0 = off)',30);await click('Apply and verify');
+  await waitIn('Local display administration','Verified display settings');
+  await click('Open encrypted backup…');await waitIn(backup,'Encrypted backup loaded');
+  await fill('Backup passphrase (16–1024 bytes)',passphrase);await click('Preview restore');
+  await waitIn(backup,'Review differences before restoring.');
+  await click('Restore display');await waitIn(backup,'Verified display');
+
+  step('meshcore radio');
+  await fill('New radio ID','third');await click('Add radio');
+  await wait('third radio',()=>field('Active radio')?.value==='third');
+  await fill('Protocol','meshcore');await click('Connect');
+  await tab('Live chat & nodes');await waitIn('MeshCore companion','Synchronized');
+  await waitIn('MeshCore companion','Demo peer');
+  await fill('Message','native-core-smoke',section('MeshCore companion'));await click('Send',section('MeshCore companion'));
+  await waitIn('MeshCore companion','Demo channel reply');
+
+  step('meshcore device administration');
+  await tab('Settings');
+  const device='Device administration';
+  await click('Read device');await wait('device read',()=>field('Advertised name')?.value==='Demo local');
+  await fill('Advertised name','Native smoke core');await click('Rename and verify');
+  await waitIn(device,'Native smoke core · radio clock');
+  await click('Sync clock');await waitIn(device,'Native smoke core · radio clock');await wait('clock done',()=>button('Sync clock'));
+  await fill('Advertised latitude','12.5');await fill('Advertised longitude','-45.25');await click('Set advertised position');
+  await wait('position verified',()=>field('Advertised latitude')?.value==='12.5'&&button('Set advertised position'));
+  await fill('TX power (dBm)',14);await click('Apply power and verify');
+  await wait('power verified',()=>field('TX power (dBm)')?.value==='14'&&button('Apply power and verify'));
+  await setCheck('Manually approve contacts',true);await click('Apply policy and verify');
+  await wait('policy verified',()=>check('Manually approve contacts')?.checked&&button('Apply policy and verify'));
+
+  step('meshcore contact approval');
+  const contacts='Contact administration';
+  await click('Refresh saved and pending contacts');await waitIn(contacts,'Demo pending');
+  await click('Approve',section(contacts));
+  await wait('approved',()=>section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo pending')&&!section(contacts).querySelector('[aria-label="Pending contacts"]')?.textContent.includes('Demo pending'));
+  await scripted('DeclineNext');await click('Remove',section(contacts));await sleep(600);
+  if(!section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo peer'))throw Error('Declined removal changed contacts');
+
+  step('meshcore channel administration');
+  const channels='MeshCore channel administration';
+  await fill('Slot',2);await click('Read slot');await waitIn(channels,'Slot 2:');
+  await fill('Name','smoke-slot',section(channels));await fill('New 16-byte key (hex)','00112233445566778899aabbccddeeff');
+  await click('Write and verify');await waitIn(channels,'Verified slot 2: smoke-slot');
+
+  step('meshcore encrypted backup and restore');
+  await fill('Backup passphrase (16–1024 bytes)',passphrase);
+  await setCheck('Include all channel slots and secrets',true);
+  await click('Export encrypted backup');await waitIn(backup,'Encrypted backup exported');
+  await click('Read device');await wait('device reread',()=>field('Advertised name')?.value==='Native smoke core');
+  await fill('Advertised name','Changed before restore');await click('Rename and verify');
+  await waitIn(device,'Changed before restore · radio clock');
+  await click('Open encrypted backup…');await waitIn(backup,'Encrypted backup loaded');
+  await fill('Backup passphrase (16–1024 bytes)',passphrase);await click('Preview restore');
+  await waitIn(backup,'Review differences before restoring.');
+  await click('Restore name');await waitIn(backup,'Verified name');
+
+  step('remove radio with native confirmation');
+  await fill('New radio ID','fourth');await click('Add radio');
+  await wait('fourth radio',()=>field('Active radio')?.value==='fourth');
+  await scripted('DeclineNext');await click('Remove radio');await sleep(600);
+  if(field('Active radio')?.value!=='fourth')throw Error('Declined removal removed the radio');
+  await click('Remove radio');await wait('radio removed',()=>field('Active radio')?.value==='default'&&![...field('Active radio').options].some(o=>o.value==='fourth'));
+
+  step('radio isolation');
+  await radio('default');await wait('raw isolation',()=>consoleText().includes('native-raw-smoke'));
+  if(alertText().trim()&&!alertText().includes('choose a new export file'))throw Error('Unexpected UI error: '+alertText());
   if(errors.length)throw Error(errors.join('; '));
   window.runtime.EventsEmit('meshbridge:native-smoke-result','PASS');
  } catch(e) {
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',String(e));
+  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}`);
  } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);}
 })();

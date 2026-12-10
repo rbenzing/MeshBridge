@@ -1,5 +1,5 @@
-# Windows x64 desktop preview. -Locked requires reviewed transitive lockfiles.
-# -NativeSmoke builds and runs a separate simulator-only WebView2 test executable.
+# Windows x64 native desktop build. -Locked requires the reviewed lockfiles and fails if any changes.
+# -NativeSmoke also builds and runs a separate simulator-only WebView2 test executable.
 [CmdletBinding()]
 param([switch]$Locked, [switch]$NativeSmoke)
 $ErrorActionPreference = 'Stop'
@@ -7,10 +7,16 @@ function Invoke-Checked([scriptblock]$Command) {
   & $Command
   if ($LASTEXITCODE -ne 0) { throw "Build command failed: $Command" }
 }
+# Strings that exist only in the tag-gated smoke harness (native_smoke.js / smoke_enabled.go).
+$SmokeMarkers = @('meshbridge:native-smoke-result', 'MeshBridge NATIVE SMOKE', 'native-raw-smoke', 'meshbridge-native-smoke-', 'main.verifyLiveEvidence', 'SmokeControl')
+function Get-SmokeMarkers([string]$Path) {
+  $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path))
+  @($SmokeMarkers | Where-Object { $text.Contains($_) })
+}
 Push-Location $PSScriptRoot
 $oldFlags = $env:GOFLAGS
 try {
-  $lockPaths = @('go.mod','go.sum','frontend/package-lock.json')
+  $lockPaths = @('go.mod','go.sum','frontend/package.json','frontend/package-lock.json')
   if ($Locked) {
     foreach ($path in $lockPaths) { if (-not (Test-Path $path -PathType Leaf)) { throw "Missing reviewed lockfile: $path" } }
     $hashes = @{}; foreach ($path in $lockPaths) { $hashes[$path] = (Get-FileHash $path -Algorithm SHA256).Hash }
@@ -25,23 +31,41 @@ try {
   if (-not $Locked) { Invoke-Checked { go mod tidy } }
   Invoke-Checked { go mod download }
   Invoke-Checked { go mod verify }
-  Invoke-Checked { go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0 }
+  Invoke-Checked { go vet ./... }
+  Invoke-Checked { go vet -tags meshbridge_native_smoke ./... }
+  Invoke-Checked { go test -count=1 ./... }
+  # The CLI version is taken from go.mod so the library and CLI cannot drift apart.
+  $WailsVersion = (go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)
+  if ($LASTEXITCODE -ne 0 -or -not $WailsVersion) { throw 'Cannot resolve the Wails version from go.mod' }
+  Invoke-Checked { go install "github.com/wailsapp/wails/v2/cmd/wails@$($WailsVersion.Trim())" }
   $GoBin = (go env GOBIN).Trim()
   if (-not $GoBin) { $GoBin = Join-Path (go env GOPATH).Trim() 'bin' }
   $Wails = Join-Path $GoBin 'wails.exe'
   # Frontend is already typechecked and bundled; do not reinstall it in Wails.
   Invoke-Checked { & $Wails build -s -platform windows/amd64 }
+  $production = Resolve-Path 'build/bin/MeshBridge-desktop.exe'
+  $found = Get-SmokeMarkers $production
+  if ($found.Count) { throw "Production executable contains smoke harness strings: $($found -join ', ')" }
+  Write-Host "Production executable smoke-string check: PASS (none of $($SmokeMarkers.Count) markers present)"
   if ($NativeSmoke) {
     Invoke-Checked { & $Wails build -s -skipbindings -platform windows/amd64 -tags meshbridge_native_smoke -o MeshBridge-native-smoke.exe }
     $smoke = Resolve-Path 'build/bin/MeshBridge-native-smoke.exe'
-    $process = Start-Process $smoke -PassThru
+    $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
     try {
-      if (-not $process.WaitForExit(110000)) { throw 'Native WebView smoke process timed out' }
-      if ($process.ExitCode -ne 0) { throw "Native WebView smoke failed: $($process.ExitCode)" }
-      Write-Host 'Native WebView2 React/Go binding and SQLite restart smoke: PASS'
+      # Positive control: the marker search must detect the harness when it is present.
+      $found = Get-SmokeMarkers $smoke
+      if ($found.Count -ne $SmokeMarkers.Count) { throw "Smoke executable is missing harness markers; the production check is not meaningful" }
+      $process = Start-Process $smoke -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+      $null = $process.Handle # keep the handle open so ExitCode is available after exit
+      $exited = $process.WaitForExit(300000)
+      Get-Content $out, $err | Write-Host
+      if (-not $exited) { throw 'Native WebView smoke process timed out' }
+      $process.WaitForExit()
+      if ($null -eq $process.ExitCode -or $process.ExitCode -ne 0) { throw "Native WebView smoke failed: exit code '$($process.ExitCode)'" }
+      Write-Host 'Native WebView2 React/Go binding, native dialog path and SQLite restart smoke: PASS'
     } finally {
-      if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
-      Remove-Item $smoke -ErrorAction SilentlyContinue
+      if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+      Remove-Item $smoke, $out, $err -ErrorAction SilentlyContinue
     }
   }
   if ($Locked) { foreach ($path in $lockPaths) { if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $hashes[$path]) { throw "Locked build changed $path" } } }

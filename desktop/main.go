@@ -13,12 +13,13 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 //go:embed all:frontend/dist
 var bundle embed.FS
 
+// Desktop is the only object bound to the renderer. Every exported method is
+// callable from the webview; keep the set minimal and validate all inputs.
 type Desktop struct {
 	bridge      *application.Bridge
 	app         *application.Application
@@ -26,6 +27,8 @@ type Desktop struct {
 	ctx         context.Context
 	startupErr  error
 	profilePath string
+	title       string
+	dialogs     nativeDialogs
 }
 
 // Open databases only during a real window startup, never when Wails generates bindings.
@@ -72,43 +75,29 @@ func (d *Desktop) Request(route, radio, body string) (string, error) {
 	return b.Request(route, radio, body)
 }
 
-// Export only writes a new file selected through a native save dialog. The
-// renderer cannot specify a destination path or overwrite a file silently.
-func (d *Desktop) Export(kind, contents string) (bool, error) {
-	filename, pattern, err := application.ExportFormat(kind, contents)
-	if err != nil {
-		return false, err
-	}
+// window returns the live Wails context needed by native dialogs and window calls.
+func (d *Desktop) window() (context.Context, error) {
 	d.mu.RLock()
-	ctx := d.ctx
-	d.mu.RUnlock()
-	if ctx == nil {
-		return false, errors.New("window not ready")
+	defer d.mu.RUnlock()
+	if d.ctx == nil {
+		return nil, errors.New("window not ready")
 	}
-	path, err := wruntime.SaveFileDialog(ctx, wruntime.SaveDialogOptions{Title: "Export MeshBridge data", DefaultFilename: filename, Filters: []wruntime.FileFilter{{DisplayName: "MeshBridge export", Pattern: pattern}}})
-	if err != nil {
-		return false, err
-	}
-	if path == "" {
-		return false, nil
-	}
-	if err = application.WriteNewExport(path, contents); err != nil {
-		return false, err
-	}
-	return true, nil
+	return d.ctx, nil
 }
+
 func run() error {
 	assets, err := fs.Sub(bundle, "frontend/dist")
 	if err != nil {
 		return err
 	}
-	d := &Desktop{}
+	d := &Desktop{dialogs: systemDialogs()}
 	defer d.shutdown(context.Background())
 	opts := &options.App{Title: "MeshBridge " + application.Version, Width: 1200, Height: 850, MinWidth: 800, MinHeight: 600, AssetServer: &assetserver.Options{Assets: assets}, OnStartup: d.startup, OnShutdown: d.shutdown, Bind: []interface{}{d}}
 	finish, err := configureNativeSmoke(d, opts)
 	if err != nil {
 		return err
 	}
+	d.title = opts.Title
 	runErr := wails.Run(opts)
 	d.shutdown(context.Background())
 	return errors.Join(runErr, finish())

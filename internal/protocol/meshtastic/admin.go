@@ -74,7 +74,7 @@ func BeginEditRequest(local, id uint32, passkey []byte) ([]byte, error) {
 }
 
 // CommitEditRequest closes the transaction. Firmware v2.7.26 then saves all
-// settings, disables Bluetooth and reboots after DEFAULT_REBOOT_SECONDS.
+// settings, disables Bluetooth and reboots after DEFAULT_REBOOT_SECONDS (7 s).
 func CommitEditRequest(local, id uint32, passkey []byte) ([]byte, error) {
 	return localAdminPacket(local, id, &pb.AdminMessage{SessionPasskey: passkey, PayloadVariant: &pb.AdminMessage_CommitEditSettings{CommitEditSettings: true}}, false)
 }

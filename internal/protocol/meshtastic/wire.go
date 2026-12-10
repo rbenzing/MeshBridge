@@ -17,7 +17,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// MaxFrame is the firmware's maximum ToRadio/FromRadio size (MAX_TO_FROM_RADIO_SIZE).
+// MaxFrame is the firmware maximum ToRadio/FromRadio size (MAX_TO_FROM_RADIO_SIZE = 512
+// in firmware v2.7.26 src/mesh/PhoneAPI.h).
 const MaxFrame = 512
 const Broadcast = uint32(0xffffffff)
 

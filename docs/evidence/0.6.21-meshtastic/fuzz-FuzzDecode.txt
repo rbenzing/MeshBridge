@@ -1,27 +1,46 @@
+commit: 50fc00de039788d24305795d2f2f05e66239abe7
 $ go test -run=^$ -fuzz=^FuzzDecode$ -fuzztime=60s ./internal/protocol/meshtastic/
-fuzz: elapsed: 0s, gathering baseline coverage: 0/93 completed
-fuzz: elapsed: 2s, gathering baseline coverage: 93/93 completed, now fuzzing with 16 workers
-fuzz: elapsed: 3s, execs: 118407 (39324/sec), new interesting: 79 (total: 172)
-fuzz: elapsed: 6s, execs: 269864 (50606/sec), new interesting: 142 (total: 235)
-fuzz: elapsed: 9s, execs: 277809 (2648/sec), new interesting: 144 (total: 237)
-fuzz: elapsed: 12s, execs: 684836 (135469/sec), new interesting: 148 (total: 241)
-fuzz: elapsed: 15s, execs: 1165614 (157143/sec), new interesting: 185 (total: 278)
-fuzz: elapsed: 18s, execs: 2319516 (392532/sec), new interesting: 229 (total: 322)
-fuzz: elapsed: 21s, execs: 3155376 (278363/sec), new interesting: 270 (total: 363)
-fuzz: elapsed: 24s, execs: 3457554 (100582/sec), new interesting: 302 (total: 395)
-fuzz: elapsed: 27s, execs: 3712125 (85201/sec), new interesting: 332 (total: 425)
-fuzz: elapsed: 30s, execs: 4133937 (140681/sec), new interesting: 356 (total: 449)
-fuzz: elapsed: 33s, execs: 4743643 (203309/sec), new interesting: 415 (total: 508)
-fuzz: elapsed: 36s, execs: 5293409 (182909/sec), new interesting: 457 (total: 550)
-fuzz: elapsed: 39s, execs: 5794017 (166808/sec), new interesting: 471 (total: 564)
-fuzz: elapsed: 42s, execs: 6253792 (153444/sec), new interesting: 497 (total: 590)
-fuzz: elapsed: 45s, execs: 6488382 (78128/sec), new interesting: 503 (total: 596)
-fuzz: elapsed: 48s, execs: 6806328 (106083/sec), new interesting: 513 (total: 606)
-fuzz: elapsed: 51s, execs: 7101662 (98387/sec), new interesting: 517 (total: 610)
-fuzz: elapsed: 54s, execs: 7406035 (101535/sec), new interesting: 525 (total: 618)
-fuzz: elapsed: 57s, execs: 7712978 (102058/sec), new interesting: 531 (total: 624)
-fuzz: elapsed: 1m0s, execs: 8012914 (100159/sec), new interesting: 536 (total: 629)
-fuzz: elapsed: 1m1s, execs: 8012914 (0/sec), new interesting: 536 (total: 629)
+fuzz: elapsed: 0s, gathering baseline coverage: 0/629 completed
+fuzz: elapsed: 3s, gathering baseline coverage: 311/629 completed
+fuzz: elapsed: 4s, gathering baseline coverage: 629/629 completed, now fuzzing with 16 workers
+fuzz: elapsed: 6s, execs: 381451 (133203/sec), new interesting: 8 (total: 637)
+fuzz: elapsed: 9s, execs: 931236 (183206/sec), new interesting: 28 (total: 657)
+fuzz: elapsed: 12s, execs: 1477593 (181776/sec), new interesting: 37 (total: 666)
+fuzz: elapsed: 15s, execs: 1861830 (128156/sec), new interesting: 49 (total: 678)
+fuzz: elapsed: 18s, execs: 2130481 (89429/sec), new interesting: 52 (total: 681)
+fuzz: elapsed: 21s, execs: 2413778 (94618/sec), new interesting: 61 (total: 690)
+fuzz: elapsed: 24s, execs: 2638491 (74493/sec), new interesting: 64 (total: 693)
+fuzz: elapsed: 27s, execs: 2815614 (59430/sec), new interesting: 72 (total: 701)
+fuzz: elapsed: 30s, execs: 2995752 (59943/sec), new interesting: 75 (total: 704)
+fuzz: elapsed: 33s, execs: 3161958 (55258/sec), new interesting: 75 (total: 704)
+fuzz: elapsed: 36s, execs: 3374459 (71059/sec), new interesting: 81 (total: 710)
+fuzz: elapsed: 39s, execs: 3587062 (70703/sec), new interesting: 82 (total: 711)
+fuzz: elapsed: 42s, execs: 3779148 (64202/sec), new interesting: 86 (total: 715)
+fuzz: elapsed: 45s, execs: 3991819 (70820/sec), new interesting: 89 (total: 718)
+fuzz: elapsed: 48s, execs: 4256797 (88147/sec), new interesting: 91 (total: 720)
+fuzz: elapsed: 51s, execs: 4516853 (87001/sec), new interesting: 94 (total: 723)
+fuzz: elapsed: 54s, execs: 4732914 (71925/sec), new interesting: 96 (total: 725)
+fuzz: elapsed: 57s, execs: 4965885 (77670/sec), new interesting: 105 (total: 734)
+fuzz: elapsed: 1m0s, execs: 5195229 (76324/sec), new interesting: 106 (total: 735)
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+waiting for fuzzing process to terminate...
+fuzz: elapsed: 1m3s, execs: 5195229 (0/sec), new interesting: 106 (total: 735)
+fuzz: elapsed: 1m4s, execs: 5195229 (0/sec), new interesting: 106 (total: 735)
 PASS
-ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	62.789s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	65.877s
 exit=0
+

@@ -1,0 +1,106 @@
+date: 2026-12-10T23:20:08Z
+commit: 50fc00de039788d24305795d2f2f05e66239abe7
+host: Windows 11 x64 (no radios attached)
+$ go version
+go version go1.27.5 windows/amd64
+exit=0
+
+$ go env GOOS GOARCH CGO_ENABLED GOTOOLCHAIN
+windows
+amd64
+0
+local
+exit=0
+
+$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --version
+libprotoc 37.0
+exit=0
+
+$ sha256sum C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc-37.0-win64.zip
+52c6d9c7e3172f1b4fdd4fe4701f6f743acd95a0cb8cbc8d780cf540ce98ec54 *C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc-37.0-win64.zip
+exit=0
+
+published digest (GitHub release asset API): sha256:52c6d9c7e3172f1b4fdd4fe4701f6f743acd95a0cb8cbc8d780cf540ce98ec54
+$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe --version
+protoc-gen-go.exe v1.36.12
+exit=0
+
+$ python --version
+Python 3.14.10
+exit=0
+
+$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -m pip freeze
+bleak==3.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.21
+meshtastic==2.7.11
+packaging==26.4
+protobuf==7.37.0
+Pypubsub==4.0.7
+pyserial==3.5
+PyYAML==6.0.4
+requests==2.34.2
+tabulate==0.9.0
+typing_extensions==4.16.0
+urllib3==2.8.0
+winrt-runtime==4.2.1
+winrt-Windows.Devices.Bluetooth==4!10.0.28000.2957
+winrt-Windows.Devices.Bluetooth.Advertisement==4!10.0.28000.2957
+winrt-Windows.Devices.Bluetooth.GenericAttributeProfile==4!10.0.28000.2957
+winrt-Windows.Devices.Enumeration==4!10.0.28000.2957
+winrt-Windows.Devices.Radios==4!10.0.28000.2957
+winrt-Windows.Foundation==4!10.0.28000.2957
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957
+winrt-Windows.Storage.Streams==4!10.0.28000.2957
+exit=0
+
+$ git ls-remote https://github.com/meshtastic/protobufs.git refs/tags/v2.7.25 refs/tags/v2.7.26
+6b1ded439633cd03d4af85b44231b91d1d106278	refs/tags/v2.7.25
+da60cee584c6dc1efbb4a3809b98666505179b85	refs/tags/v2.7.26
+exit=0
+
+$ python C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/ghrel.py meshtastic/firmware v2.7.26.54e0d8d nothing-matches
+v2.7.26.54e0d8d 2026-06-24T11:19:27Z False
+exit=0
+
+$ curl -s https://api.github.com/repos/meshtastic/firmware/contents/protobufs?ref=v2.7.26.54e0d8d
+{
+  "name": "protobufs",
+  "path": "protobufs",
+  "sha": "6b1ded439633cd03d4af85b44231b91d1d106278",
+  "size": 0,
+  "url": "https://api.github.com/repos/meshtastic/firmware/contents/protobufs?ref=v2.7.26.54e0d8d",
+  "html_url": "https://github.com/meshtastic/protobufs/tree/6b1ded439633cd03d4af85b44231b91d1d106278",
+  "git_url": "https://api.github.com/repos/meshtastic/protobufs/git/trees/6b1ded439633cd03d4af85b44231b91d1d106278",
+  "download_url": null,
+  "type": "submodule",
+  "submodule_git_url": "https://github.com/meshtastic/protobufs.git",
+  "_links": {
+    "self": "https://api.github.com/repos/meshtastic/firmware/contents/protobufs?ref=v2.7.26.54e0d8d",
+    "git": "https://api.github.com/repos/meshtastic/protobufs/git/trees/6b1ded439633cd03d4af85b44231b91d1d106278",
+    "html": "https://github.com/meshtastic/protobufs/tree/6b1ded439633cd03d4af85b44231b91d1d106278"
+  }
+}
+exit=0
+
+$ curl -s https://api.github.com/repos/meshtastic/python/contents/protobufs?ref=2.7.11
+{
+  "name": "protobufs",
+  "path": "protobufs",
+  "sha": "da60cee584c6dc1efbb4a3809b98666505179b85",
+  "size": 0,
+  "url": "https://api.github.com/repos/meshtastic/python/contents/protobufs?ref=2.7.11",
+  "html_url": "https://github.com/meshtastic/protobufs/tree/da60cee584c6dc1efbb4a3809b98666505179b85",
+  "git_url": "https://api.github.com/repos/meshtastic/protobufs/git/trees/da60cee584c6dc1efbb4a3809b98666505179b85",
+  "download_url": null,
+  "type": "submodule",
+  "submodule_git_url": "http://github.com/meshtastic/protobufs",
+  "_links": {
+    "self": "https://api.github.com/repos/meshtastic/python/contents/protobufs?ref=2.7.11",
+    "git": "https://api.github.com/repos/meshtastic/protobufs/git/trees/da60cee584c6dc1efbb4a3809b98666505179b85",
+    "html": "https://github.com/meshtastic/protobufs/tree/da60cee584c6dc1efbb4a3809b98666505179b85"
+  }
+}
+exit=0
+

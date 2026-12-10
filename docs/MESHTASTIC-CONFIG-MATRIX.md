@@ -40,7 +40,8 @@ radio yet.
    36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
 4. Read the section again and compare with the `EditSection` view.
 5. `CommitEditRequest` (passkey). Firmware v2.7.26 then saves, disables
-   Bluetooth and reboots; reconnect and verify again.
+   Bluetooth and reboots after DEFAULT_REBOOT_SECONDS (7 s); reconnect and
+   verify again.
 
 Without a transaction, the firmware reboots after a set according to the
 "Reboot" column below (and disables Bluetooth immediately when it will

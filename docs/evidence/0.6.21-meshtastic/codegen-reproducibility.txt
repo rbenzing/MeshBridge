@@ -1,0 +1,47 @@
+# Second generation over the checked-in output, then git diff, then --check (a third generation compared byte-for-byte).
+$ python scripts/gen_meshtastic_proto.py --protoc C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --protoc-gen-go C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe
+protoc: libprotoc 37.0
+protoc-gen-go: protoc-gen-go.exe v1.36.12
+protos: 11 verified against PROVENANCE
+34bc5cd864e12fda7d9559883e492e8cfddb4fc74256d263f66c8c4b584fce5c  internal/protocol/meshtastic/meshpb/admin.pb.go
+b82d1f3e5b0259f5c90ab1d335b28fd669158433a8fbd60bce8a8da980f120e0  internal/protocol/meshtastic/meshpb/atak.pb.go
+089bf793aad5c94be11419c8bc91943c52320f7d9a8907d23494e43f9e8b0c0b  internal/protocol/meshtastic/meshpb/channel.pb.go
+aa2d91bf97d3c332772289a97c5f19e328922a5690c7aade0a8b0d7408fbb9ac  internal/protocol/meshtastic/meshpb/config.pb.go
+7853678819f60d54c2cecc2d6c05ffa822cbce1bc56a0bd8d38a345eb8756fd1  internal/protocol/meshtastic/meshpb/connection_status.pb.go
+49289e978c5db4647419a4e71175893a5301fdf82473c2927e945ad1f45882c2  internal/protocol/meshtastic/meshpb/device_ui.pb.go
+032e4d107a634e262a3ed5ccde93ac90ca8eb1fb19224d8011ae12aaa389be2e  internal/protocol/meshtastic/meshpb/mesh.pb.go
+d2231a67d4e5841a9d90a1d7ac9a66e269f6b39ec74ea9adc2a58bf083050494  internal/protocol/meshtastic/meshpb/module_config.pb.go
+237edce03e693379a83572bb87b72b135612d1f73eeead132d40e958e704ee60  internal/protocol/meshtastic/meshpb/portnums.pb.go
+2920d3461660b69fb763f2a952b121e282cd31f38dee867745e0f078ccc15611  internal/protocol/meshtastic/meshpb/telemetry.pb.go
+09fe8d1017b1cbe6c2df5337438cb7533a523fc3744c55013789d9dfba27ce92  internal/protocol/meshtastic/meshpb/xmodem.pb.go
+exit=0
+
+$ git status --porcelain -- internal/protocol/meshtastic/meshpb
+exit=0
+
+$ git diff --stat -- internal/protocol/meshtastic/meshpb
+exit=0
+
+$ python scripts/gen_meshtastic_proto.py --protoc C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --protoc-gen-go C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe --check
+protoc: libprotoc 37.0
+protoc-gen-go: protoc-gen-go.exe v1.36.12
+protos: 11 verified against PROVENANCE
+up to date: 11 files in internal/protocol/meshtastic/meshpb
+34bc5cd864e12fda7d9559883e492e8cfddb4fc74256d263f66c8c4b584fce5c  internal/protocol/meshtastic/meshpb/admin.pb.go
+b82d1f3e5b0259f5c90ab1d335b28fd669158433a8fbd60bce8a8da980f120e0  internal/protocol/meshtastic/meshpb/atak.pb.go
+089bf793aad5c94be11419c8bc91943c52320f7d9a8907d23494e43f9e8b0c0b  internal/protocol/meshtastic/meshpb/channel.pb.go
+aa2d91bf97d3c332772289a97c5f19e328922a5690c7aade0a8b0d7408fbb9ac  internal/protocol/meshtastic/meshpb/config.pb.go
+7853678819f60d54c2cecc2d6c05ffa822cbce1bc56a0bd8d38a345eb8756fd1  internal/protocol/meshtastic/meshpb/connection_status.pb.go
+49289e978c5db4647419a4e71175893a5301fdf82473c2927e945ad1f45882c2  internal/protocol/meshtastic/meshpb/device_ui.pb.go
+032e4d107a634e262a3ed5ccde93ac90ca8eb1fb19224d8011ae12aaa389be2e  internal/protocol/meshtastic/meshpb/mesh.pb.go
+d2231a67d4e5841a9d90a1d7ac9a66e269f6b39ec74ea9adc2a58bf083050494  internal/protocol/meshtastic/meshpb/module_config.pb.go
+237edce03e693379a83572bb87b72b135612d1f73eeead132d40e958e704ee60  internal/protocol/meshtastic/meshpb/portnums.pb.go
+2920d3461660b69fb763f2a952b121e282cd31f38dee867745e0f078ccc15611  internal/protocol/meshtastic/meshpb/telemetry.pb.go
+09fe8d1017b1cbe6c2df5337438cb7533a523fc3744c55013789d9dfba27ce92  internal/protocol/meshtastic/meshpb/xmodem.pb.go
+exit=0
+
+$ grep -rn ^// 	protoc internal/protocol/meshtastic/meshpb/mesh.pb.go
+3:// 	protoc-gen-go v1.36.12
+4:// 	protoc        v7.37.0
+exit=0
+

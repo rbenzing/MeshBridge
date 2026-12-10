@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +97,46 @@ func TestDPAPIRejectsMissingTamperedAndPlaintextKeys(t *testing.T) {
 	}
 	if _, err := LoadKey(filepath.Join(dir, "empty.key"), false); err == nil {
 		t.Fatal("empty key file accepted")
+	}
+}
+
+// Operator-run cross-account check (see docs/evidence/0.6.21-windows-storage).
+// Step 1, as the owning account: MESHBRIDGE_DPAPI_CREATE_KEY=<path> creates and
+// reloads a key. Step 2, as a different Windows account that can read the file:
+// MESHBRIDGE_DPAPI_FOREIGN_KEY=<path> must fail inside CryptUnprotectData.
+func TestDPAPICreateKeyForAccountCheck(t *testing.T) {
+	path := os.Getenv("MESHBRIDGE_DPAPI_CREATE_KEY")
+	if path == "" {
+		t.Skip("set MESHBRIDGE_DPAPI_CREATE_KEY to create a key for the cross-account check")
+	}
+	key, err := LoadKey(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := LoadKey(path, false)
+	if err != nil || !bytes.Equal(key, again) {
+		t.Fatalf("owning account cannot reload its key: %v", err)
+	}
+	t.Log("owning account created and reloaded the DPAPI-protected key")
+}
+
+func TestDPAPIForeignAccountKeyRejected(t *testing.T) {
+	path := os.Getenv("MESHBRIDGE_DPAPI_FOREIGN_KEY")
+	if path == "" {
+		t.Skip("set MESHBRIDGE_DPAPI_FOREIGN_KEY to a key protected by a different Windows account")
+	}
+	blob, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err) // must be readable so any rejection comes from DPAPI, not file ACLs
+	}
+	if !bytes.HasPrefix(blob, dpapiBlobHeader) {
+		t.Fatal("not a DPAPI blob")
+	}
+	if _, err = LoadKey(path, false); err == nil {
+		t.Fatal("key protected by another Windows account was unwrapped")
+	} else if !strings.Contains(err.Error(), "CryptUnprotectData") {
+		t.Fatalf("rejected for an unexpected reason: %v", err)
+	} else {
+		t.Logf("foreign account rejected: %v", err)
 	}
 }

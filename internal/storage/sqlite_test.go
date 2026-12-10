@@ -133,3 +133,50 @@ func TestRelationalSchemaGuardAndBoundValues(t *testing.T) {
 		t.Fatal("downgrade not detected")
 	}
 }
+
+// A database written by a newer MeshBridge schema must not be opened (and
+// possibly corrupted) by this binary; the newer data stays untouched.
+func TestNewerSchemaVersionFailsClosed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "newer.sqlite3")
+	d, e := OpenDatabase(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	e = d.Transaction(func(tx *Tx) error {
+		if e := tx.Exec(`CREATE TABLE example (v TEXT)`); e != nil {
+			return e
+		}
+		if e := tx.FinishMigration("example"); e != nil {
+			return e
+		}
+		// A future release would carry its own meta definition and version.
+		if e := tx.Exec(`DROP TABLE meshbridge_meta`); e != nil {
+			return e
+		}
+		if e := tx.Exec(`CREATE TABLE meshbridge_meta(id INTEGER PRIMARY KEY CHECK(id=1),kind TEXT NOT NULL,version INTEGER NOT NULL)`); e != nil {
+			return e
+		}
+		return tx.Exec(`INSERT INTO meshbridge_meta VALUES(1,'example',2)`)
+	})
+	d.Close()
+	if e != nil {
+		t.Fatal(e)
+	}
+	before, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	d, e = OpenDatabase(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	e = d.Transaction(func(tx *Tx) error { _, e := tx.Initialized("example"); return e })
+	d.Close()
+	if e == nil {
+		t.Fatal("newer schema version accepted")
+	}
+	after, e := os.ReadFile(path)
+	if e != nil || !bytes.Equal(before, after) {
+		t.Fatal("rejected newer database was modified", e)
+	}
+}

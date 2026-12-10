@@ -1,0 +1,4 @@
+# command: go test -count=20 -run NativeBLE|BLEScanner ./internal/transport/
+# date: 2026-12-10T23:06:12Z
+ok  	github.com/rbenzing/meshbridge/internal/transport	67.205s
+# exit code: 0

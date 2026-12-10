@@ -1,0 +1,12 @@
+﻿# command: MESHBRIDGE_BLE_LIVE=1 go test -count=1 -v -run TestLiveAdapterScanAndCancel ./internal/transport/
+# date: 2026-12-10T23:07:35Z
+# Bluetooth radio on. Expected: 8 s scan ends cleanly; mid-scan and immediate cancellation stop promptly; adapter reusable. Counts only.
+# bluetooth radio state=On
+=== RUN   TestLiveAdapterScanAndCancel
+    ble_windows_test.go:78: raw scan: duration=8.001s reports=133 distinct_devices=13 mesh_service_devices=0
+    ble_windows_test.go:95: scanner cancel: latency=1ms mesh_results=0 truncated=false
+    ble_windows_test.go:118: post-cancel scan completed: mesh_results=0
+--- PASS: TestLiveAdapterScanAndCancel (13.08s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/transport	13.384s
+# exit code: 0

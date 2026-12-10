@@ -1,0 +1,11 @@
+﻿# command: MESHBRIDGE_BLE_LIVE=1 go test -count=1 -v -run TestLiveAdapterScanAndCancel ./internal/transport/
+# date: 2026-12-10T23:07:31Z
+# Bluetooth radio switched off in Windows (state recorded below). Expected: scan fails with an adapter-unavailable error, not an empty success.
+# bluetooth radio state=Off
+=== RUN   TestLiveAdapterScanAndCancel
+    ble_windows_test.go:73: scan: Bluetooth scan ended by the operating system (adapter off or unavailable): The device is not ready for use.
+--- FAIL: TestLiveAdapterScanAndCancel (0.02s)
+FAIL
+FAIL	github.com/rbenzing/meshbridge/internal/transport	0.331s
+FAIL
+# exit code: 1

@@ -1,0 +1,86 @@
+# command: go test -count=1 -v -run NativeBLE|BLEScanner|NormalizeBLE|ClassifyWinBLE|WinChar|LiveAdapter|BLELease|BridgeNativeBLE ./internal/transport/ ./internal/radios/ ./internal/webapp/ ./internal/application/
+# date: 2026-12-10T23:06:08Z
+=== RUN   TestNativeBLEMeshtasticDrainAndWrite
+--- PASS: TestNativeBLEMeshtasticDrainAndWrite (0.00s)
+=== RUN   TestNativeBLEMeshtasticPeriodicDrainWithoutNotification
+--- PASS: TestNativeBLEMeshtasticPeriodicDrainWithoutNotification (0.04s)
+=== RUN   TestNativeBLEMeshCoreOneNotificationPerFrame
+--- PASS: TestNativeBLEMeshCoreOneNotificationPerFrame (0.00s)
+=== RUN   TestNativeBLEProfileVerificationFailsClosed
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/FromRadio_unreadable
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/TX_cannot_notify
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/wrong_firmware_chosen
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/missing_service
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/missing_FromRadio
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/missing_FromNum
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/missing_MeshCore_TX
+=== RUN   TestNativeBLEProfileVerificationFailsClosed/ToRadio_not_writable
+--- PASS: TestNativeBLEProfileVerificationFailsClosed (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/FromRadio_unreadable (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/TX_cannot_notify (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/wrong_firmware_chosen (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/missing_service (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/missing_FromRadio (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/missing_FromNum (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/missing_MeshCore_TX (0.00s)
+    --- PASS: TestNativeBLEProfileVerificationFailsClosed/ToRadio_not_writable (0.00s)
+=== RUN   TestNativeBLESubscribeFailureAndPairing
+=== RUN   TestNativeBLESubscribeFailureAndPairing/notify
+=== RUN   TestNativeBLESubscribeFailureAndPairing/pairing
+--- PASS: TestNativeBLESubscribeFailureAndPairing (0.00s)
+    --- PASS: TestNativeBLESubscribeFailureAndPairing/notify (0.00s)
+    --- PASS: TestNativeBLESubscribeFailureAndPairing/pairing (0.00s)
+=== RUN   TestNativeBLEOversizeWriteRejectedWithoutClosing
+--- PASS: TestNativeBLEOversizeWriteRejectedWithoutClosing (0.00s)
+=== RUN   TestNativeBLEReceiveOverflowFailsLink
+--- PASS: TestNativeBLEReceiveOverflowFailsLink (0.00s)
+=== RUN   TestNativeBLEOversizeInboundFailsLink
+--- PASS: TestNativeBLEOversizeInboundFailsLink (0.00s)
+=== RUN   TestNativeBLEDisconnectMidWriteIsNotRetried
+--- PASS: TestNativeBLEDisconnectMidWriteIsNotRetried (0.00s)
+=== RUN   TestNativeBLEWriteTimeoutClosesLink
+--- PASS: TestNativeBLEWriteTimeoutClosesLink (0.20s)
+=== RUN   TestNativeBLEUnexpectedDisconnectSurfacesAsLinkError
+--- PASS: TestNativeBLEUnexpectedDisconnectSurfacesAsLinkError (0.00s)
+=== RUN   TestNativeBLECloseIsCleanAndIdempotent
+--- PASS: TestNativeBLECloseIsCleanAndIdempotent (0.00s)
+=== RUN   TestNativeBLECancelDuringConnectAndDiscovery
+--- PASS: TestNativeBLECancelDuringConnectAndDiscovery (0.05s)
+=== RUN   TestNativeBLEReconnectDoesNotReplayWrites
+--- PASS: TestNativeBLEReconnectDoesNotReplayWrites (0.05s)
+=== RUN   TestNativeBLETwoRadiosIsolated
+--- PASS: TestNativeBLETwoRadiosIsolated (0.00s)
+=== RUN   TestNativeBLESpecValidation
+--- PASS: TestNativeBLESpecValidation (0.00s)
+=== RUN   TestNormalizeBLEAddress
+--- PASS: TestNormalizeBLEAddress (0.00s)
+=== RUN   TestBLEScannerFiltersAndBoundsResults
+--- PASS: TestBLEScannerFiltersAndBoundsResults (2.00s)
+=== RUN   TestBLEScannerCancelBusyAndErrors
+--- PASS: TestBLEScannerCancelBusyAndErrors (1.00s)
+=== RUN   TestClassifyWinBLEPairingStates
+--- PASS: TestClassifyWinBLEPairingStates (0.00s)
+=== RUN   TestWinCharPropertyBits
+--- PASS: TestWinCharPropertyBits (0.00s)
+=== RUN   TestLiveAdapterScanAndCancel
+    ble_windows_test.go:53: set MESHBRIDGE_BLE_LIVE=1 to scan with the real Bluetooth adapter
+--- SKIP: TestLiveAdapterScanAndCancel (0.00s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/transport	3.676s
+=== RUN   TestNativeBLESpecValidation
+--- PASS: TestNativeBLESpecValidation (0.00s)
+=== RUN   TestNativeBLEEndpointReservationAndReconnectWithoutReplay
+--- PASS: TestNativeBLEEndpointReservationAndReconnectWithoutReplay (0.50s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/radios	0.850s
+=== RUN   TestNativeBLEScanAPI
+--- PASS: TestNativeBLEScanAPI (0.01s)
+=== RUN   TestBLELeaseAPI
+--- PASS: TestBLELeaseAPI (0.00s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/webapp	0.391s
+=== RUN   TestBridgeNativeBLERoutes
+--- PASS: TestBridgeNativeBLERoutes (0.12s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/application	0.531s
+# exit code: 0

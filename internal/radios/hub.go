@@ -55,6 +55,7 @@ type Hub struct {
 	done    chan struct{}
 	closed  bool
 	workers sync.WaitGroup
+	dial    func(context.Context, transport.Spec) (transport.Link, error)
 }
 
 func New(initial *session.Manager) *Hub { return NewWithHistory(initial, nil) }
@@ -63,7 +64,7 @@ func NewWithHistory(initial *session.Manager, history *chat.Store) *Hub {
 		initial = new(session.Manager)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{history: history, entries: map[string]*Entry{"default": {ID: "default", Manager: initial}}, owners: map[string]string{}, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	h := &Hub{history: history, entries: map[string]*Entry{"default": {ID: "default", Manager: initial}}, owners: map[string]string{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), dial: transport.Open}
 	if history != nil {
 		initial.SetHistory("default", history.Observe)
 		initial.SetNetworkKey(history.NetworkKey())
@@ -144,6 +145,9 @@ func key(s transport.Spec) string {
 		return "tcp:" + strings.ToLower(s.Address)
 	case "ble":
 		return "ble:" + s.Address
+	case transport.KindNativeBLE:
+		a, _ := transport.NormalizeBLEAddress(s.Address)
+		return transport.KindNativeBLE + ":" + a
 	}
 	return ""
 }
@@ -182,20 +186,24 @@ func validate(s transport.Spec, auto bool) error {
 	}
 	switch s.Kind {
 	case "serial", "tcp", "simulator", "ble":
+	case transport.KindNativeBLE:
+		if _, err := transport.NormalizeBLEAddress(s.Address); err != nil {
+			return err
+		}
 	default:
 		return errors.New("unknown transport")
 	}
 	if s.Kind != "simulator" && strings.TrimSpace(s.Address) == "" {
 		return errors.New("address required")
 	}
-	if s.Kind == "ble" && (s.Protocol == "raw" || s.Protocol == "") {
+	if transport.IsBLE(s.Kind) && (s.Protocol == "raw" || s.Protocol == "") {
 		return errors.New("BLE requires mesh firmware")
 	}
 	if s.Kind == "tcp" && s.Protocol == "meshcore" {
 		return errors.New("MeshCore TCP not supported")
 	}
-	if auto && s.Kind != "serial" && s.Kind != "tcp" {
-		return errors.New("automatic reconnect supports serial and TCP only")
+	if auto && s.Kind != "serial" && s.Kind != "tcp" && s.Kind != transport.KindNativeBLE {
+		return errors.New("automatic reconnect supports serial, TCP and native Bluetooth only")
 	}
 	return nil
 }
@@ -242,7 +250,7 @@ func (h *Hub) open(ctx context.Context, e *Entry) error {
 		return err
 	}
 	e.ble = nil
-	return e.Manager.Connect(ctx, e.spec)
+	return e.Manager.ConnectUsing(ctx, e.spec, h.dial)
 }
 func (h *Hub) failed(e *Entry, err error) {
 	e.lastError = err.Error()
@@ -342,7 +350,7 @@ func (h *Hub) loop() {
 				go func(e *Entry) {
 					defer h.workers.Done()
 					defer e.mu.Unlock()
-					ctx, cancel := context.WithTimeout(h.ctx, 8*time.Second)
+					ctx, cancel := context.WithTimeout(h.ctx, transport.OpenTimeout(e.spec.Kind))
 					defer cancel()
 					if err := h.open(ctx, e); err != nil {
 						h.failed(e, err)

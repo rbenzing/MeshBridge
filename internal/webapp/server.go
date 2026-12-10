@@ -260,7 +260,7 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 			respond(w, nil, e)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), transport.OpenTimeout(s.Kind))
 		defer cancel()
 		e := h.Connect(ctx, radio(r), s.Spec, s.Auto)
 		if e == nil && s.Kind == "ble" {
@@ -320,6 +320,32 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 			e = p.Delete(v.Name)
 		}
 		respond(w, nil, e)
+	})
+	// Native (OS) Bluetooth discovery. Connecting uses POST /api/connect with
+	// kind "ble-native"; these routes never open a GATT connection.
+	scanner := bleScanner()
+	api.HandleFunc("GET /api/ble/scan", func(w http.ResponseWriter, r *http.Request) { respond(w, scanner.Status(), nil) })
+	api.HandleFunc("POST /api/ble/scan/start", func(w http.ResponseWriter, r *http.Request) {
+		var v struct {
+			Seconds int `json:"seconds"`
+		}
+		e := decode(w, r, &v)
+		if e == nil {
+			e = scanner.Start(time.Duration(v.Seconds) * time.Second)
+		}
+		if e != nil {
+			respond(w, nil, e)
+			return
+		}
+		respond(w, scanner.Status(), nil)
+	})
+	api.HandleFunc("POST /api/ble/scan/cancel", func(w http.ResponseWriter, r *http.Request) {
+		var v struct{}
+		if e := decode(w, r, &v); e != nil {
+			respond(w, nil, e)
+			return
+		}
+		respond(w, scanner.Cancel(), nil)
 	})
 	api.HandleFunc("GET /api/ble/next", func(w http.ResponseWriter, r *http.Request) {
 		b, e := checkedBLE(radio(r), r)
@@ -396,6 +422,9 @@ func checkedBLE(e *radios.Entry, r *http.Request) (*transport.BLELink, error) {
 }
 
 type radioKey struct{}
+
+// bleScanner is the process-wide OS scanner; tests substitute a fake backend.
+var bleScanner = transport.DefaultBLEScanner
 
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {

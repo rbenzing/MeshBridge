@@ -1,0 +1,3 @@
+# command: env GOOS=linux go build ./...
+# date: 2026-12-10T23:05:55Z
+# exit code: 0

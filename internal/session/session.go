@@ -113,7 +113,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	if s.Protocol != "raw" && s.Protocol != "meshtastic" && s.Protocol != "meshcore" {
 		return errors.New("unsupported protocol")
 	}
-	if s.Protocol == "meshcore" && s.Kind != "serial" && s.Kind != "simulator" && s.Kind != "ble" {
+	if s.Protocol == "meshcore" && s.Kind != "serial" && s.Kind != "simulator" && !transport.IsBLE(s.Kind) {
 		return errors.New("MeshCore requires serial, BLE or simulator in this version")
 	}
 	var displayKey [32]byte
@@ -190,7 +190,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	go m.read(l, gen, s.Protocol)
 	if s.Protocol == "meshtastic" {
 		f, _ := mt.Frame(mt.ConfigRequest(nonce))
-		if s.Kind != "ble" {
+		if !transport.IsBLE(s.Kind) {
 			f = append([]byte{0x94, 0x94, 0x94, 0x94}, f...)
 		}
 		if e = m.write(gen, f, true); e != nil {

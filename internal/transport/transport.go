@@ -24,10 +24,21 @@ type Device struct {
 }
 type Link interface{ io.ReadWriteCloser }
 
+// OpenTimeout bounds one connection attempt. A native BLE open includes the
+// OS link, uncached GATT discovery and the notification subscription.
+func OpenTimeout(kind string) time.Duration {
+	if kind == KindNativeBLE {
+		return 20 * time.Second
+	}
+	return 8 * time.Second
+}
+
 func Open(ctx context.Context, s Spec) (Link, error) {
 	switch s.Kind {
 	case "serial":
 		return OpenSerial(ctx, s)
+	case KindNativeBLE:
+		return OpenNativeBLE(ctx, DefaultBLEBackend(), s)
 	case "tcp":
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", s.Address)
 	case "simulator":

@@ -29,6 +29,7 @@ var routes = map[string]string{
 	"settings/report": "GET", "settings/backup": "POST", "settings/restore": "POST", "meshtastic/config": "GET", "meshtastic/config/set": "POST", "meshtastic/display": "GET", "meshtastic/display/set": "POST", "meshcore/contacts": "GET", "meshcore/contacts/set": "POST", "meshcore/device": "GET", "meshcore/device/set": "POST", "meshcore/channel": "GET", "meshcore/channel/set": "POST", "version": "GET", "devices": "GET", "state": "GET", "radios": "GET", "profiles": "GET", "history": "GET", "history/unread": "GET",
 	"connect": "POST", "disconnect": "POST", "send": "POST", "chat": "POST", "meshcore/chat": "POST",
 	"radios/add": "POST", "radios/remove": "POST", "profiles/save": "POST", "profiles/delete": "POST",
+	"ble/scan": "GET", "ble/scan/start": "POST", "ble/scan/cancel": "POST",
 	"notifications": "GET", "notifications/set": "POST", "history/queue": "POST", "history/dispatch": "POST", "history/read": "POST", "history/delete": "POST",
 }
 
@@ -80,7 +81,7 @@ func (b *Bridge) Request(route, radio, body string) (string, error) {
 			return "", err
 		}
 		if strings.EqualFold(v.Kind, "ble") {
-			return "", errors.New("native Bluetooth not implemented; use USB or the browser build")
+			return "", errors.New("browser Bluetooth leases need a browser; use native Bluetooth (ble-native) or USB")
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

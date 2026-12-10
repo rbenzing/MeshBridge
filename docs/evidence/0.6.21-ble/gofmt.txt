@@ -1,0 +1,3 @@
+# command: gofmt -l ./cmd ./internal
+# date: 2026-12-10T23:05:51Z
+# exit code: 0

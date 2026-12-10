@@ -1,0 +1,93 @@
+﻿
+added 12 packages in 967ms
+
+> meshbridge-desktop@0.6.20 build
+> tsc --noEmit && node build.mjs
+
+all modules verified
+ok  	github.com/rbenzing/meshbridge/desktop	0.826s
+[0;92mWails CLI[0m [0;31mv2.14.0[0m
+
+
+# Build Options
+
+Platform(s)        | windows/amd64                                                                
+Compiler           | C:\Users\<user>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
+Skip Bindings      | false                                                                        
+Build Mode         | production                                                                   
+Devtools           | false                                                                        
+Frontend Directory | C:\GIT\MeshBridge\desktop\frontend                                           
+Obfuscated         | false                                                                        
+Install Scope      | machine                                                                      
+Skip Frontend      | true                                                                         
+Compress           | false                                                                        
+Package            | true                                                                         
+Clean Bin Dir      | false                                                                        
+LDFlags            |                                                                              
+Tags               | []                                                                           
+Race Detector      | false                                                                        
+
+
+# Building target: windows/amd64
+
+  • Generating bindings: Done.
+  • Generating application assets: Done.
+  • Compiling application: Done.
+ INFO  Wails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags native_webview2loader`, but keep in mind this will be deprecated in the near future.
+Built 'C:\GIT\MeshBridge\desktop\build\bin\MeshBridge-desktop.exe' in 3.54s.
+
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project:
+https://github.com/sponsors/leaanthony
+Production executable smoke-string check: PASS (none of 6 markers present)
+[0;92mWails CLI[0m [0;31mv2.14.0[0m
+
+
+# Build Options
+
+Platform(s)        | windows/amd64                                                                
+Compiler           | C:\Users\<user>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
+Skip Bindings      | true                                                                         
+Build Mode         | production                                                                   
+Devtools           | false                                                                        
+Frontend Directory | C:\GIT\MeshBridge\desktop\frontend                                           
+Obfuscated         | false                                                                        
+Install Scope      | machine                                                                      
+Skip Frontend      | true                                                                         
+Compress           | false                                                                        
+Package            | true                                                                         
+Clean Bin Dir      | false                                                                        
+LDFlags            |                                                                              
+Tags               | [meshbridge_native_smoke]                                                    
+Race Detector      | false                                                                        
+Output File        | MeshBridge-native-smoke.exe                                                  
+
+
+# Building target: windows/amd64
+
+  • Generating application assets: Done.
+  • Compiling application: Done.
+ INFO  Wails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags meshbridge_native_smoke,native_webview2loader`, but keep in mind this will be deprecated in the near future.
+Built 'C:\GIT\MeshBridge\desktop\build\bin\MeshBridge-native-smoke.exe' in 1.713s.
+
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project:
+https://github.com/sponsors/leaanthony
+2026/12/10 18:58:46 [WebView2] Environment created successfully
+native smoke step: [version]
+native smoke step: [raw console]
+native smoke step: [console export via native save dialog]
+native smoke step: [second radio and profile]
+native smoke step: [meshtastic chat]
+native smoke step: [history, search and export]
+native smoke step: [offline outbox and explicit release]
+native smoke step: [meshtastic settings]
+native smoke step: [meshtastic encrypted backup and restore]
+native smoke step: [meshcore radio]
+native smoke step: [meshcore device administration]
+native smoke step: [meshcore contact approval]
+native smoke step: [meshcore channel administration]
+native smoke step: [meshcore encrypted backup and restore]
+native smoke step: [remove radio with native confirmation]
+native smoke step: [native Bluetooth scan controls (no device required)]
+native smoke step: [radio isolation]
+Native WebView2 React/Go binding, native dialog path and SQLite restart smoke: PASS
+locked native smoke exit 0

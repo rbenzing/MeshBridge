@@ -72,7 +72,7 @@ func renderConfigMatrix() string {
 	type count struct{ editable, readOnly, unsupported, secret int }
 	var rows []string
 	var total count
-	summary := []string{"| Section | Section status | Editable | Read-only | Unsupported | Secret | Reboot after set (no transaction) |", "|---|---|---|---|---|---|---|"}
+	summary := []string{"| Section | Section status | Editable | Read-only | Unsupported | Secret | Firmware v2.7.26 reboot after set outside a transaction (AdminModule.cpp) |", "|---|---|---|---|---|---|---|"}
 	for _, s := range sectionsOrder {
 		if s.kind == kindChannel && s.index != 0 {
 			continue // eight identical slots, rendered once
@@ -115,9 +115,16 @@ func renderConfigMatrix() string {
 		total.readOnly += c.readOnly
 		total.unsupported += c.unsupported
 		total.secret += c.secret
-		reboot := s.reboot
-		if reboot == "" {
-			reboot = "n/a"
+		reboot := "n/a"
+		if fe, err := FirmwareEffectOf(s.id); err == nil {
+			reboot = fe.RebootWithoutTransaction
+			if fe.RebootFields != nil {
+				reboot += " (" + strings.Join(fe.RebootFields, ", ") + ")"
+			}
+			if fe.BluetoothDropOnSet {
+				reboot += "; Bluetooth off on set"
+			}
+			reboot += "; " + fe.Citation
 		}
 		summary = append(summary, fmt.Sprintf("| [%s](#%s) | %s | %d | %d | %d | %d | %s |", id, anchor(id), s.access, c.editable, c.readOnly, c.unsupported, c.secret, reboot))
 		rows = append(rows, fmt.Sprintf("\n## %s\n", id))

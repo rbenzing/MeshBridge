@@ -100,11 +100,13 @@ type LocalConfig struct {
 	Fields   []ConfigField `json:"fields"`
 }
 type LocalConfigEdit struct {
-	Local    uint32            `json:"local"`
-	Section  string            `json:"section"`
-	Revision string            `json:"revision"`
-	Confirm  bool              `json:"confirm"`
-	Changes  map[string]uint32 `json:"changes"`
+	Local    uint32 `json:"local"`
+	Section  string `json:"section"`
+	Revision string `json:"revision"`
+	Confirm  bool   `json:"confirm"`
+	// ConfirmReboot acknowledges that the committed write restarts the radio.
+	ConfirmReboot bool              `json:"confirmReboot"`
+	Changes       map[string]uint32 `json:"changes"`
 }
 
 func LocalConfigVariant(section string) (uint64, error) {
@@ -150,29 +152,11 @@ func EditLocalConfig(section string, config []byte, edit LocalConfigEdit) ([]byt
 	if _, e := DecodeLocalConfig(section, config); e != nil {
 		return nil, nil, e
 	}
-	if !edit.Confirm || edit.Section != section || len(edit.Changes) == 0 {
-		return nil, nil, errors.New("explicit confirmation and changes required")
+	sectionID, changes, e := LocalConfigChanges(section, edit)
+	if e != nil {
+		return nil, nil, e
 	}
-	s := localSchemas[section]
-	changes := map[string]any{}
-	for _, d := range s.fields {
-		value, ok := edit.Changes[d.Name]
-		if !ok {
-			continue
-		}
-		if !d.Editable || (d.Boolean && value > 1) {
-			return nil, nil, fmt.Errorf("invalid or read-only field %s", d.Name)
-		}
-		if d.Boolean {
-			changes[d.proto] = value == 1
-		} else {
-			changes[d.proto] = value
-		}
-	}
-	if len(changes) != len(edit.Changes) {
-		return nil, nil, errors.New("unknown configuration field")
-	}
-	cfg, _, e := EditSection(s.section, config, changes, EditOptions{})
+	cfg, _, e := EditSection(sectionID, config, changes, EditOptions{})
 	if e != nil {
 		return nil, nil, e
 	}
@@ -181,6 +165,37 @@ func EditLocalConfig(section string, config []byte, edit LocalConfigEdit) ([]byt
 		return nil, nil, e
 	}
 	return cfg, after, nil
+}
+
+// LocalConfigChanges maps a legacy local-config edit onto the generic section
+// id and field paths, enforcing the legacy editable subset.
+func LocalConfigChanges(section string, edit LocalConfigEdit) (string, map[string]any, error) {
+	s, ok := localSchemas[section]
+	if !ok {
+		return "", nil, errors.New("unsupported local configuration section")
+	}
+	if !edit.Confirm || edit.Section != section || len(edit.Changes) == 0 {
+		return "", nil, errors.New("explicit confirmation and changes required")
+	}
+	changes := map[string]any{}
+	for _, d := range s.fields {
+		value, ok := edit.Changes[d.Name]
+		if !ok {
+			continue
+		}
+		if !d.Editable || (d.Boolean && value > 1) {
+			return "", nil, fmt.Errorf("invalid or read-only field %s", d.Name)
+		}
+		if d.Boolean {
+			changes[d.proto] = value == 1
+		} else {
+			changes[d.proto] = value
+		}
+	}
+	if len(changes) != len(edit.Changes) {
+		return "", nil, errors.New("unknown configuration field")
+	}
+	return s.section, changes, nil
 }
 
 var legacyReadVariants = map[uint64]string{1: "config.device", 2: "config.position", 3: "config.power", 5: "config.display"}

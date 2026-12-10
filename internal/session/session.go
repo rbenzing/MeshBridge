@@ -50,6 +50,7 @@ type Manager struct {
 	displayKey     [32]byte
 	displayMu      sync.Mutex
 	displayPending *displayPending
+	mta            meshtasticAdmin // Meshtastic settings state (meshtastic_settings.go)
 	networkKey     [32]byte
 	networkSlots   map[uint8]string
 	networkLoRa    string

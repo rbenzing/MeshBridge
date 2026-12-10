@@ -44,6 +44,7 @@ require (
 	golang.org/x/net v0.56.0 // indirect
 	golang.org/x/sys v0.46.0 // indirect
 	golang.org/x/text v0.39.0 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 	tinygo.org/x/bluetooth v0.17.0 // indirect
 	tinygo.org/x/espradio v0.5.0 // indirect
 )

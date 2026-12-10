@@ -1,0 +1,27 @@
+$ go test -run=^$ -fuzz=^FuzzDecode$ -fuzztime=60s ./internal/protocol/meshcore/
+fuzz: elapsed: 0s, gathering baseline coverage: 0/134 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 134/134 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 745888 (248539/sec), new interesting: 1 (total: 135)
+fuzz: elapsed: 6s, execs: 1514653 (255815/sec), new interesting: 1 (total: 135)
+fuzz: elapsed: 9s, execs: 2327449 (271460/sec), new interesting: 1 (total: 135)
+fuzz: elapsed: 12s, execs: 3265756 (312601/sec), new interesting: 2 (total: 136)
+fuzz: elapsed: 15s, execs: 4039690 (258125/sec), new interesting: 2 (total: 136)
+fuzz: elapsed: 18s, execs: 5015216 (324809/sec), new interesting: 3 (total: 137)
+fuzz: elapsed: 21s, execs: 5862744 (282826/sec), new interesting: 3 (total: 137)
+fuzz: elapsed: 24s, execs: 6748444 (294312/sec), new interesting: 4 (total: 138)
+fuzz: elapsed: 27s, execs: 7704983 (319278/sec), new interesting: 5 (total: 139)
+fuzz: elapsed: 30s, execs: 8563721 (286221/sec), new interesting: 6 (total: 140)
+fuzz: elapsed: 33s, execs: 9282084 (239412/sec), new interesting: 6 (total: 140)
+fuzz: elapsed: 36s, execs: 10208570 (308823/sec), new interesting: 6 (total: 140)
+fuzz: elapsed: 39s, execs: 11138551 (310374/sec), new interesting: 7 (total: 141)
+fuzz: elapsed: 42s, execs: 12060697 (307603/sec), new interesting: 7 (total: 141)
+fuzz: elapsed: 45s, execs: 12986504 (307397/sec), new interesting: 7 (total: 141)
+fuzz: elapsed: 48s, execs: 13806869 (274475/sec), new interesting: 8 (total: 142)
+fuzz: elapsed: 51s, execs: 14684162 (291228/sec), new interesting: 9 (total: 143)
+fuzz: elapsed: 54s, execs: 15561859 (293883/sec), new interesting: 9 (total: 143)
+fuzz: elapsed: 57s, execs: 16471785 (303031/sec), new interesting: 9 (total: 143)
+fuzz: elapsed: 1m0s, execs: 17667688 (397748/sec), new interesting: 10 (total: 144)
+fuzz: elapsed: 1m0s, execs: 17667688 (0/sec), new interesting: 10 (total: 144)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	61.068s
+exit: 0

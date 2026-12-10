@@ -1,0 +1,26 @@
+MeshCore protocol reference pin (no upstream source is vendored into this repository)
+
+Recorded: 2026-12-10 for MeshBridge 0.6.21 (meshcore-admin protocol layer)
+
+Repository:  https://github.com/meshcore-dev/MeshCore
+Commit:      a2921870ce519bc05db29e1a8aa6d717ba19624c (committed 2026-12-03T20:32:10+11:00)
+Tags:        companion-v1.19.0, repeater-v1.19.0, room-server-v1.19.0 (latest releases at audit time)
+main HEAD:   0ec908371c9e3e6c9244edff323990cfcf794a88 (2026-12-10); `git diff --stat companion-v1.19.0 main`
+             is empty for examples/companion_radio, examples/simple_repeater,
+             examples/simple_room_server, src/helpers and docs/companion_protocol.md.
+Protocol:    FIRMWARE_VER_CODE 14 (examples/companion_radio/MyMesh.h:7), FIRMWARE_VERSION "v1.19.0"
+Remote:      FIRMWARE_VER_LEVEL repeater 2 (examples/simple_repeater/MyMesh.cpp:54),
+             room server 1 (examples/simple_room_server/MyMesh.cpp:15),
+             sensor 1 (examples/simple_sensor/SensorMesh.cpp:52)
+
+Telemetry encoder dependency (platformio.ini:26 at the pin):
+Repository:  https://github.com/ElectronicCats/CayenneLPP
+Tag/commit:  1.6.1 / 8ac5a60863c396fd412e68a64f7f935b7422ddd7
+
+Version archaeology: for every companion-v* tag, FIRMWARE_VER_CODE and the CMD_/RESP_/PUSH_CODE_
+defines were extracted from examples/companion_radio/*.{cpp,h} with `git show <tag>:<path>`;
+the per-code first release and version are tabulated in docs/MESHCORE-COMMANDS.md and the raw
+output is docs/evidence/0.6.21-meshcore/version-archaeology.txt.
+
+Licensing: MeshCore is MIT licensed; nothing is copied, only layouts and constants are
+reimplemented in internal/protocol/meshcore with file:line citations.

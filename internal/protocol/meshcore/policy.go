@@ -2,14 +2,19 @@ package meshcore
 
 import "errors"
 
-// DevicePolicy mirrors SELF_INFO bytes 44–47. The telemetry byte contains
-// two independent two-bit modes (0 deny, 1 contact flags, 2 allow all).
-// Unknown future modes are not rewritten by this driver.
+// DevicePolicy mirrors SELF_INFO bytes 44–47. The telemetry byte packs three
+// two-bit modes (0 deny, 1 contact flags, 2 allow all): base in bits 0-1,
+// location in bits 2-3 and environment in bits 4-5 (MyMesh.cpp:1088-1092,
+// 1479-1494). Unknown modes and bits 6-7 are not rewritten by this driver.
 type DevicePolicy struct {
 	MultiACK       byte `json:"multiAck"`
 	Location       byte `json:"location"`
 	Telemetry      byte `json:"telemetry"`
 	ManualContacts byte `json:"manualContacts"`
+}
+
+func validTelemetry(t byte) bool {
+	return t&0xc0 == 0 && t&3 <= 2 && (t>>2)&3 <= 2 && (t>>4)&3 <= 2
 }
 
 func policyCommand(version byte, before, desired DevicePolicy) ([]byte, error) {
@@ -19,12 +24,17 @@ func policyCommand(version byte, before, desired DevicePolicy) ([]byte, error) {
 	if version < 5 && (desired.Location != before.Location || desired.Telemetry != before.Telemetry) {
 		return nil, errors.New("location and telemetry policies require protocol v5+")
 	}
+	// Environment telemetry first shipped in companion-v1.6.2, which shares
+	// FIRMWARE_VER_CODE 5 with releases without it; require v6 to change it.
+	if version < 6 && desired.Telemetry&0x30 != before.Telemetry&0x30 {
+		return nil, errors.New("environment telemetry policy requires protocol v6+")
+	}
 	if version < 7 && desired.MultiACK != before.MultiACK {
 		return nil, errors.New("extra ACK policy requires protocol v7+")
 	}
 	p := []byte{38, desired.ManualContacts}
 	if version >= 5 {
-		if before.Location > 1 || before.Telemetry&0xf0 != 0 || before.Telemetry&3 > 2 || (before.Telemetry>>2)&3 > 2 || desired.Location > 1 || desired.Telemetry&0xf0 != 0 || desired.Telemetry&3 > 2 || (desired.Telemetry>>2)&3 > 2 {
+		if before.Location > 1 || !validTelemetry(before.Telemetry) || desired.Location > 1 || !validTelemetry(desired.Telemetry) {
 			return nil, errors.New("unsupported location or telemetry mode")
 		}
 		p = append(p, desired.Telemetry, desired.Location)

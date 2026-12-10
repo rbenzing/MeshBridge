@@ -25,10 +25,18 @@ func TestPolicyWireVersions(t *testing.T) {
 	for _, x := range []struct {
 		version byte
 		wanted  DevicePolicy
-	}{{3, v}, {5, v}, {7, DevicePolicy{Telemetry: 3}}, {7, DevicePolicy{Telemetry: 16}}, {7, DevicePolicy{Location: 2}}, {7, DevicePolicy{MultiACK: 2}}, {7, DevicePolicy{ManualContacts: 2}}} {
+	}{{3, v}, {5, v}, {5, DevicePolicy{Telemetry: 0x10}}, {7, DevicePolicy{Telemetry: 3}}, {7, DevicePolicy{Telemetry: 0x30}}, {7, DevicePolicy{Telemetry: 0x40}}, {7, DevicePolicy{Location: 2}}, {7, DevicePolicy{MultiACK: 2}}, {7, DevicePolicy{ManualContacts: 2}}} {
 		if _, e := policyCommand(x.version, base, x.wanted); e == nil {
 			t.Fatalf("accepted invalid %+v", x)
 		}
+	}
+	// Environment mode occupies bits 4-5 from v6 (MyMesh.cpp:1090,1484).
+	if got, e := policyCommand(14, base, DevicePolicy{Telemetry: 0x26}); e != nil || !bytes.Equal(got, []byte{38, 0, 0x26, 0, 0}) {
+		t.Fatalf("env telemetry: %x %v", got, e)
+	}
+	// An unchanged env mode reported by v5 firmware (companion-v1.6.2) is preserved.
+	if got, e := policyCommand(5, DevicePolicy{Telemetry: 0x10}, DevicePolicy{Telemetry: 0x11}); e != nil || !bytes.Equal(got, []byte{38, 0, 0x11, 0}) {
+		t.Fatalf("v5 env preserve: %x %v", got, e)
 	}
 }
 func TestPolicyReadback(t *testing.T) {

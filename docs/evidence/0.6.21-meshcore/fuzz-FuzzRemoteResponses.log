@@ -1,0 +1,27 @@
+$ go test -run=^$ -fuzz=^FuzzRemoteResponses$ -fuzztime=60s ./internal/protocol/meshcore/
+fuzz: elapsed: 0s, gathering baseline coverage: 0/36 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 36/36 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 653260 (217703/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 6s, execs: 1448242 (264981/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 9s, execs: 2250120 (267124/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 12s, execs: 3002361 (250904/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 15s, execs: 3690063 (228981/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 18s, execs: 4292033 (200842/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 21s, execs: 4985270 (230864/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 24s, execs: 5681893 (231350/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 27s, execs: 6269339 (196611/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 30s, execs: 6955140 (228750/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 33s, execs: 7536888 (193956/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 36s, execs: 8195904 (219614/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 39s, execs: 8812476 (205612/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 42s, execs: 9322655 (169838/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 45s, execs: 9860926 (179466/sec), new interesting: 0 (total: 36)
+fuzz: elapsed: 48s, execs: 11346510 (494841/sec), new interesting: 1 (total: 37)
+fuzz: elapsed: 51s, execs: 11897767 (183936/sec), new interesting: 1 (total: 37)
+fuzz: elapsed: 54s, execs: 12359568 (154019/sec), new interesting: 1 (total: 37)
+fuzz: elapsed: 57s, execs: 12834408 (158105/sec), new interesting: 1 (total: 37)
+fuzz: elapsed: 1m0s, execs: 14367373 (505940/sec), new interesting: 1 (total: 37)
+fuzz: elapsed: 1m1s, execs: 14367373 (0/sec), new interesting: 1 (total: 37)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	61.460s
+exit: 0

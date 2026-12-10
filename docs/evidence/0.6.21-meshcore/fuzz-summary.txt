@@ -1,0 +1,10 @@
+# MeshCore fuzz runs
+date_utc: 2026-12-10T23:17:06Z
+go: go version go1.27.5 windows/amd64
+host: MINGW64_NT-10.0-26300 x86_64
+FuzzDecode exit=0 fuzz: elapsed: 1m0s, execs: 17667688 (0/sec), new interesting: 10 (total: 144)
+FuzzAdminResponses exit=0 fuzz: elapsed: 1m1s, execs: 13203628 (0/sec), new interesting: 144 (total: 154)
+FuzzRemoteResponses exit=0 fuzz: elapsed: 1m1s, execs: 14367373 (0/sec), new interesting: 1 (total: 37)
+FuzzRemoteCLIValues exit=0 fuzz: elapsed: 1m0s, execs: 18013986 (0/sec), new interesting: 7 (total: 124)
+FuzzAckTracker exit=0 fuzz: elapsed: 1m1s, execs: 5171805 (0/sec), new interesting: 9 (total: 115)
+FuzzPushFrames exit=0 fuzz: elapsed: 1m1s, execs: 10369805 (0/sec), new interesting: 2 (total: 88)

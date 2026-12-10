@@ -1,0 +1,13 @@
+# source commit: f7b87ce72b0b70f9b28a4c6e31802a38be60ef80 (test script); executable built at 4c6956a, SHA256 D7D76A0CC0B7E03F8F329CBD5A70665A70B2CF72F1124E54591B121252A87EF8 (no desktop application source change since)
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-native-dialogs.ps1
+Window: MeshBridge 0.6.20
+Invoke of 'Export log' was not processed; invoking again
+PASS save dialog: new file written
+PASS save dialog: existing file refused and unchanged
+PASS save dialog: cancel writes nothing
+PASS confirmation dialog: No keeps, Yes removes
+Select 'Protocol' shows 'Raw console' after keyboard selection attempt 1
+PASS open dialog: backup bundle loaded
+PASS open dialog: malformed backup rejected
+Production native dialog E2E (UI Automation): PASS
+EXIT=0

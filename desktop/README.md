@@ -1,31 +1,86 @@
-# Wails / React desktop integration preview (0.6.5)
+# MeshBridge native desktop (Wails v2 / React / WebView2)
 
-This separate Go module shares the production Go application, radio drivers and relational SQLite stores with the existing command-line/browser host. It does not start a localhost HTTP listener: Wails binds `Desktop.Request` directly to an allowlisted in-process handler. UI-provided strings are rendered as React text, not HTML. No arbitrary shell commands, HTTP destinations or filesystem paths are exposed by the binding. Native save dialogs require an explicit destination and refuse to overwrite existing files.
+This separate Go module shares the production Go application, radio drivers and relational SQLite stores with
+the command-line/browser host. It does not start a localhost HTTP listener: Wails binds one object, `Desktop`,
+whose methods are the whole renderer-to-native surface:
 
-The React TypeScript UI implements radio/profile management, raw terminal, Meshtastic and MeshCore live chat and nodes/contacts, telemetry summaries, and searchable persistent history with manual outbox release. USB/TCP/simulator are supported by the shared core. **Native Bluetooth and notifications remain outstanding**; the desktop explicitly disables browser BLE leases. The older browser host continues to provide its existing Web Bluetooth behavior while native BLE is unfinished. Do not run both hosts against the same databases at once.
+| Binding | Purpose |
+|---|---|
+| `Request(route, radio, body)` | Allowlisted in-process API (`internal/application/bridge.go`); no arbitrary routes, URLs or paths |
+| `Export(kind, contents)` | Native save dialog; writes only a **new** file (`O_EXCL`), never overwrites; cancel returns `false` |
+| `OpenBackup()` | Native open dialog for encrypted settings backups; Go reads at most 64 KiB and accepts only `{"bundle": "<string>"}`; the renderer never sees a path |
+| `Confirm(message)` | Native Win32 Yes/No prompt (default No) used for every destructive, transmit or radio-write action |
+| `SetUnreadTitle(total)` | Shows the unread total in the native window title |
+
+UI-provided and device-supplied strings are rendered as React text, never HTML. Do not run the desktop and the
+browser host against the same databases at the same time.
+
+Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
+
+**Bluetooth**: the desktop uses the Go-native OS Bluetooth central (`ble-native`, `internal/transport`). The
+Connection panel offers "Bluetooth (native)" with a firmware picker, a scan (1–30 s) with progress and cancel
+showing name, RSSI and firmware (the address is shown only as an identifier), select → connect with optional
+auto-reconnect, and saving the endpoint as a profile. Failures are explained distinctly: pairing required (pair
+the radio and enter its PIN in Windows Settings › Bluetooth & devices), firmware profile mismatch, link lost,
+payload too large, adapter off/unavailable, timeout. The browser-only Web Bluetooth lease (`kind: ble`) is not
+available in the desktop; the bridge refuses it. The browser **Web Notification API** is replaced by the native
+notifications toggle, whose OS display is owned by the notifications work package.
+
+## Dependencies (pinned and locked)
+
+- Go module: `github.com/wailsapp/wails/v2 v2.14.0`, locked in `go.sum`; `go` directive `1.25.0` (required by
+  Wails v2.14.0). The Wails CLI version is read from `go.mod` by the build script.
+- Frontend: React 18.3.1, TypeScript 5.7.3, esbuild 0.25.12, locked in `frontend/package-lock.json`. esbuild's
+  install script is explicitly denied (`allowScripts` in `package.json`); the platform binary package is used.
+- Why not Wails v2.11.0: with Go 1.27.5 the v2.11.0, v2.12.0 and v2.13.0 CLIs abort during `wails build` with
+  `internal error: package "context" without types was imported` (their `golang.org/x/tools` go/packages loader,
+  v0.30.0/v0.44.0, cannot type-load this toolchain's standard library). v2.14.0 (x/tools v0.47.0) is the nearest
+  release that builds. Evidence: `evidence/0.6.21-windows/wails-cli-compat-probe.log`.
 
 ## Build on Windows 11 x64
 
-Prerequisites: Go 1.23.2 or compatible, Node 22, Microsoft Edge WebView2 runtime, and network access to Go/npm registries. From a PowerShell prompt in the repository:
+Prerequisites: Go 1.25 or newer (verified with 1.27.5), Node 22+ (verified with 24.22.1), Microsoft Edge
+WebView2 runtime, and network access to the Go/npm registries. From PowerShell in the repository root:
 
 ```powershell
-.\desktop\build-windows.ps1
+.\desktop\build-windows.ps1            # resolves deps, typechecks/bundles, go vet/test, builds the exe
+.\desktop\build-windows.ps1 -Locked    # npm ci + GOFLAGS=-mod=readonly; fails if go.mod/go.sum/package.json/package-lock.json change
 ```
 
-Expected output: `desktop/build/bin/MeshBridge-desktop.exe`. The script installs the declared React dependencies, typechecks/bundles the UI, resolves the Wails module, and invokes the pinned Wails v2.11.0 CLI. Direct dependencies are pinned, but transitive lockfiles cannot be generated here. Review and commit `desktop/go.sum` and `desktop/frontend/package-lock.json` after a successful connected build; future builds should use `npm ci` once reviewed. The current dependency versions are provisional pending security audit and runtime validation. Once lockfiles are reviewed, use `-Locked` to fail if any reviewed dependency manifest changes and to require `npm ci`. The build checks Go module integrity and builds frontend assets once. Wails documentation: https://v2.wails.io/docs/reference/options/ and https://v2.wails.io/docs/howdoesitwork/.
+Output: `desktop/build/bin/MeshBridge-desktop.exe`. Every build also scans the production executable for strings
+that exist only in the smoke harness and fails if any is present.
 
-## Native WebView2 validation (Windows x64)
+## Tests
 
 ```powershell
-.\desktop\build-windows.ps1 -NativeSmoke
-# Once reviewed lockfiles exist:
-.\desktop\build-windows.ps1 -Locked -NativeSmoke
+.\desktop\build-windows.ps1 -Locked -NativeSmoke   # + native WebView2 smoke (below)
+.\desktop\test-production-restart.ps1 -Cycles 3     # production exe: isolated APPDATA, close via window, reopen
+.\desktop\test-native-dialogs.ps1                   # production exe driven by UI Automation through real Win32 dialogs
+python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\dist   # Playwright, test binding shim
 ```
 
-`-NativeSmoke` additionally builds a separate executable using the `meshbridge_native_smoke` Go tag. It opens a real Wails window with the React bundle and runs an embedded DOM interaction test through the actual Wails Go bindings. It uses only isolated temporary simulator databases. It checks connection, raw echo, radio isolation, profile save, Meshtastic chat and archive, offline draft and normal shutdown; the Go harness independently checks records and reopens both databases. A failed or timed-out smoke process fails the build. The smoke script is absent from the production build and is not distributed as the normal executable. The separate browser smoke still exercises the real Go core with a test-only binding shim. Neither suite replaces hardware tests or interactive native dialog testing.
+- **Native smoke** (`-NativeSmoke`) builds a separate executable with the `meshbridge_native_smoke` tag. It opens
+  a real WebView2 window with the production React bundle and runs `native_smoke.js` through the real Wails
+  binding and Go core against isolated simulator radios: raw terminal (send, hex view), console/history/report/
+  backup exports (including refused overwrite and cancelled dialog), profiles, Meshtastic chat, display and
+  device/position/power configuration, Meshtastic extended backup and restore, history search/read/export,
+  offline outbox with declined and accepted release, MeshCore chat, rename/clock/position/power/policy, contact
+  approval, channel slot write, all-channel backup and restore, native Bluetooth scan controls (start, status,
+  settled outcome; no device required) and a `ble-native` profile, and radio removal with declined and accepted
+  confirmation. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
+  the exported files and the prompts shown, and reopens both databases after a normal window shutdown. The smoke
+  script and harness are absent from the production build (tag-gated; marker scan with positive control).
+- **Native dialogs E2E** drives the production executable through Windows UI Automation: real save dialog
+  (new file, refused overwrite after the OS replace prompt, cancel), real Yes/No prompt (No keeps, Yes removes),
+  real open dialog (valid backup loaded, malformed backup rejected). Needs an interactive desktop session.
+- `go test ./...` in `desktop/` covers the native bindings (`native_test.go`) with injected dialogs.
 
 ## Verification status
 
-The Go core, in-process bridge and exclusive export file writer are tested in the root module. Standalone API types pass strict TypeScript checking; TSX syntax is validated without React dependencies. Full React typechecking, bundling, Wails compilation and both UI runtime tests have **not been verified** here because the dependency registries cannot be resolved and Windows is unavailable. `.github/workflows/desktop-preview.yml` includes the native test, browser smoke and a production-window launch/close check; the workflow has not been executed remotely. Native BLE/notifications, full UI parity, audited lockfiles, physical devices and native dialog tests remain outstanding. The v0.1.0 gate stays blocked. The Windows ZIP accompanying 0.6.5 is the existing browser-host executable, not the unbuilt native desktop preview.
-
-Wails runtime reference for native testing: https://v2.wails.io/docs/reference/runtime/window/ and https://v2.wails.io/docs/reference/cli/.
+Verified on Windows 11 x64 with Go 1.27.5, Node 24.22.1, npm 11.19.1 and WebView2 158 — see
+`evidence/0.6.21-windows/SUMMARY.txt` for commands, exit codes and hashes. Not verified: physical radios
+(USB/TCP/native Bluetooth against real firmware), the native Bluetooth scan running → cancel path on a powered
+adapter (the host's Bluetooth radio was off, so the smoke tests exercised the classified adapter-off path),
+native OS notification display, other operating systems, code signing/installer packaging, and a manual
+screen-reader/keyboard audit. The milestone gate status is decided by the coordinator from the evidence; this
+README does not claim a gate has passed.

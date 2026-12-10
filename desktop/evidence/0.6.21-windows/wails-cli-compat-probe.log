@@ -1,0 +1,21 @@
+# Wails v2 CLI compatibility probe with go version go1.27.5 windows/amd64
+# Each CLI was installed with: GOBIN=<scratch> go install github.com/wailsapp/wails/v2/cmd/wails@<version>
+## CLI v2.11.0: x/tools requirement: golang.org/x/tools v0.30.0
+$ wails build -s -platform windows/amd64 -o probe.exe
+2026/12/10 17:44:09 internal error: package "context" without types was imported from "github.com/rbenzing/meshbridge/desktop"
+EXIT=1
+## CLI v2.12.0: x/tools requirement: golang.org/x/tools v0.30.0
+$ wails build -s -platform windows/amd64 -o probe.exe
+Warning: go.mod is using Wails '2.11.0' but the CLI is 'v2.12.0'. Consider updating your project's `go.mod` file.
+2026/12/10 17:44:10 internal error: package "context" without types was imported from "github.com/rbenzing/meshbridge/desktop"
+EXIT=1
+## CLI v2.13.0: x/tools requirement: golang.org/x/tools v0.44.0
+$ wails build -s -platform windows/amd64 -o probe.exe
+Warning: go.mod is using Wails '2.11.0' but the CLI is 'v2.13.0'. Consider updating your project's `go.mod` file.
+2026/12/10 17:44:11 internal error: package "context" without types was imported from "github.com/rbenzing/meshbridge/desktop"
+EXIT=1
+## CLI v2.14.0: x/tools requirement: golang.org/x/tools v0.47.0
+$ wails build -s -platform windows/amd64 -o probe.exe
+Warning: go.mod is using Wails '2.11.0' but the CLI is 'v2.14.0'. Consider updating your project's `go.mod` file.
+Built 'C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\build\bin\probe.exe' in 2.588s.
+EXIT=0

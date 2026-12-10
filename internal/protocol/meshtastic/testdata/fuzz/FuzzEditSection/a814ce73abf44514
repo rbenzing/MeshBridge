@@ -1,0 +1,6 @@
+go test fuzz v1
+byte('n')
+[]byte("2\x1480X0\xb800 0u00\xff\xff\xb500000")
+byte(' ')
+int64(223)
+string("0")

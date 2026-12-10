@@ -53,15 +53,20 @@ func TestText(t *testing.T) {
 }
 func FuzzDecode(f *testing.F) {
 	f.Add([]byte{0x94, 0xc3, 0, 2, 0x38, 1})
+	for _, p := range fuzzSeeds(f) {
+		fr, _ := Frame(p)
+		f.Add(fr)
+		f.Add(p)
+	}
 	f.Fuzz(func(t *testing.T, p []byte) {
 		d := new(Decoder)
 		d.Feed(p, func(b []byte) {
 			if len(b) > MaxFrame {
 				t.Fatal("oversize")
 			}
-			_, _ = Decode(b)
+			checkDecode(t, b)
 		})
-		_, _ = Decode(p)
+		checkDecode(t, p)
 	})
 }
 func TestTelemetryGolden(t *testing.T) { // PhoneAPI packet from 0x12345678; port 67; battery 75%, voltage 3.75V.

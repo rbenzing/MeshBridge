@@ -196,16 +196,15 @@ func WriteLocalConfigRequest(local, id uint32, variant uint64, config, key []byt
 	if variant == 5 {
 		return WriteDisplayRequest(local, id, config, key)
 	}
-	section := ""
 	for name, s := range localSchemas {
 		if s.variant == variant {
-			section = name
+			if _, e := DecodeLocalConfig(name, config); e != nil {
+				return nil, e
+			}
+			return WriteSectionRequest(local, id, s.section, config, key)
 		}
 	}
-	if _, e := DecodeLocalConfig(section, config); e != nil {
-		return nil, e
-	}
-	return setConfigRequest(local, id, config, key)
+	return nil, errors.New("unsupported local configuration section")
 }
 
 // Backup values are limited to the editable allowlist. Reject a firmware value

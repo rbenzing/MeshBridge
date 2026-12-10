@@ -1,0 +1,27 @@
+$ go test -run=^$ -fuzz=^FuzzDecode$ -fuzztime=60s ./internal/protocol/meshtastic/
+fuzz: elapsed: 0s, gathering baseline coverage: 0/93 completed
+fuzz: elapsed: 2s, gathering baseline coverage: 93/93 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 118407 (39324/sec), new interesting: 79 (total: 172)
+fuzz: elapsed: 6s, execs: 269864 (50606/sec), new interesting: 142 (total: 235)
+fuzz: elapsed: 9s, execs: 277809 (2648/sec), new interesting: 144 (total: 237)
+fuzz: elapsed: 12s, execs: 684836 (135469/sec), new interesting: 148 (total: 241)
+fuzz: elapsed: 15s, execs: 1165614 (157143/sec), new interesting: 185 (total: 278)
+fuzz: elapsed: 18s, execs: 2319516 (392532/sec), new interesting: 229 (total: 322)
+fuzz: elapsed: 21s, execs: 3155376 (278363/sec), new interesting: 270 (total: 363)
+fuzz: elapsed: 24s, execs: 3457554 (100582/sec), new interesting: 302 (total: 395)
+fuzz: elapsed: 27s, execs: 3712125 (85201/sec), new interesting: 332 (total: 425)
+fuzz: elapsed: 30s, execs: 4133937 (140681/sec), new interesting: 356 (total: 449)
+fuzz: elapsed: 33s, execs: 4743643 (203309/sec), new interesting: 415 (total: 508)
+fuzz: elapsed: 36s, execs: 5293409 (182909/sec), new interesting: 457 (total: 550)
+fuzz: elapsed: 39s, execs: 5794017 (166808/sec), new interesting: 471 (total: 564)
+fuzz: elapsed: 42s, execs: 6253792 (153444/sec), new interesting: 497 (total: 590)
+fuzz: elapsed: 45s, execs: 6488382 (78128/sec), new interesting: 503 (total: 596)
+fuzz: elapsed: 48s, execs: 6806328 (106083/sec), new interesting: 513 (total: 606)
+fuzz: elapsed: 51s, execs: 7101662 (98387/sec), new interesting: 517 (total: 610)
+fuzz: elapsed: 54s, execs: 7406035 (101535/sec), new interesting: 525 (total: 618)
+fuzz: elapsed: 57s, execs: 7712978 (102058/sec), new interesting: 531 (total: 624)
+fuzz: elapsed: 1m0s, execs: 8012914 (100159/sec), new interesting: 536 (total: 629)
+fuzz: elapsed: 1m1s, execs: 8012914 (0/sec), new interesting: 536 (total: 629)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	62.789s
+exit=0

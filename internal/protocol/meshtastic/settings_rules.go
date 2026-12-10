@@ -233,7 +233,7 @@ func configRules() map[string]map[string]rule {
 			"ignore_mqtt":            edit(""),
 			"config_ok_to_mqtt":      edit("sets the ok_to_mqtt bit on outgoing packets"),
 			"fem_lna_mode":           unsupported("front-end-module hardware setting; firmware normalises unsupported values"),
-			"serial_hal_only":        unsupported("replaces the on-board radio driver with a serial HAL; disables LoRa on normal boards"),
+			"serial_hal_only":        unsupported("schema: do not initialise the radio with RadioLib; wait for an external serial HAL connection"),
 		},
 		"bluetooth": {
 			"enabled": unsupported("disabling Bluetooth " + lockoutNote),

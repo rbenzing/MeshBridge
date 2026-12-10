@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
-	"google.golang.org/protobuf/proto"
 )
 
 // DisplayEdit exposes only local, non-RF display settings. A fresh read is required.
@@ -69,36 +68,31 @@ func WriteDisplayRequest(local, id uint32, config, key []byte) ([]byte, error) {
 	if _, e := ValidateDisplayConfig(config); e != nil {
 		return nil, e
 	}
-	return setConfigRequest(local, id, config, key)
+	return WriteSectionRequest(local, id, "config.display", config, key)
 }
 
-// setConfigRequest builds AdminMessage.set_config from already validated
-// Config bytes; unknown fields are carried through unchanged.
-func setConfigRequest(local, id uint32, config, key []byte) ([]byte, error) {
-	var c pb.Config
-	if e := proto.Unmarshal(config, &c); e != nil {
-		return nil, e
+// configSectionOf returns the section of a Config oneof field number.
+func configSectionOf(variant uint64) (*sectionDef, error) {
+	for _, s := range sectionsOrder {
+		if s.kind == kindConfig && uint64(s.member.Number()) == variant {
+			return s, nil
+		}
 	}
-	return localAdminPacket(local, id, &pb.AdminMessage{SessionPasskey: key, PayloadVariant: &pb.AdminMessage_SetConfig{SetConfig: &c}}, false)
+	return nil, errors.New("unsupported configuration variant")
 }
 
 // decodeVariantConfig strictly decodes Config bytes that must contain exactly
 // the given variant and nothing else at the top level.
 func decodeVariantConfig(config []byte, variant uint64) (*pb.Config, error) {
-	if len(config) > MaxFrame {
-		return nil, errors.New("configuration too large")
-	}
-	if e := validateStrict(config, configDesc); e != nil {
+	s, e := configSectionOf(variant)
+	if e != nil {
 		return nil, e
 	}
-	var c pb.Config
-	if e := proto.Unmarshal(config, &c); e != nil {
+	m, _, e := s.parse(config)
+	if e != nil {
 		return nil, e
 	}
-	if fd := c.ProtoReflect().WhichOneof(configOneof); fd == nil || uint64(fd.Number()) != variant || len(c.ProtoReflect().GetUnknown()) != 0 {
-		return nil, errors.New("unexpected configuration variant")
-	}
-	return &c, nil
+	return m.(*pb.Config), nil
 }
 
 // ValidateDisplayConfig rejects ambiguous or multiple Config variants and

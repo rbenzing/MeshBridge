@@ -128,15 +128,16 @@ func decodeAdmin(payload []byte, from, to, request uint32) (*AdminDisplayReply, 
 // AdminConfigVariant returns the Config oneof field number of unambiguous
 // Config bytes holding exactly one known variant, or 0.
 func AdminConfigVariant(config []byte) uint64 {
-	if len(config) > MaxFrame || validateStrict(config, configDesc) != nil {
-		return 0
-	}
 	var c pb.Config
-	if proto.Unmarshal(config, &c) != nil || len(c.ProtoReflect().GetUnknown()) != 0 {
+	if len(config) > MaxFrame || proto.Unmarshal(config, &c) != nil {
 		return 0
 	}
-	if fd := c.ProtoReflect().WhichOneof(configOneof); fd != nil {
-		return uint64(fd.Number())
+	fd := c.ProtoReflect().WhichOneof(configOneof)
+	if fd == nil {
+		return 0
 	}
-	return 0
+	if _, e := decodeVariantConfig(config, uint64(fd.Number())); e != nil {
+		return 0
+	}
+	return uint64(fd.Number())
 }

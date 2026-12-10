@@ -1,0 +1,859 @@
+{
+ "fixtures": [
+  {
+   "hex": "08011a1908f8acd19101400358f8eb016a0968656c7465632d76337802",
+   "json": {
+    "id": 1,
+    "my_info": {
+     "min_app_version": 30200,
+     "my_node_num": 305419896,
+     "nodedb_count": 2,
+     "pio_env": "heltec-v3",
+     "reboot_count": 3
+    }
+   },
+   "name": "from_radio_my_info",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "227108a18695bb08123f0a09213837363534333231120954657374204e6f64651a03545354282b422044444444444444444444444444444444444444444444444444444444444444441a110d8096980015002d310118642500f15365250000c8402d00f1536532070850150000884048015001",
+   "json": {
+    "node_info": {
+     "device_metrics": {
+      "battery_level": 80,
+      "voltage": 4.25
+     },
+     "hops_away": 1,
+     "is_favorite": true,
+     "last_heard": 1700000000,
+     "num": 2271560481,
+     "position": {
+      "altitude": 100,
+      "latitude_i": 10000000,
+      "longitude_i": 20000000,
+      "time": 1700000000
+     },
+     "snr": 6.25,
+     "user": {
+      "hw_model": "HELTEC_V3",
+      "id": "!87654321",
+      "long_name": "Test Node",
+      "public_key": "REREREREREREREREREREREREREREREREREREREREREQ=",
+      "short_name": "TST"
+     }
+    }
+   },
+   "name": "from_radio_node_info",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a170a150801300238b054400150015a045554433060016802",
+   "json": {
+    "config": {
+     "device": {
+      "buzzer_mode": "NOTIFICATIONS_ONLY",
+      "disable_triple_click": true,
+      "double_tap_as_button_press": true,
+      "led_heartbeat_disabled": true,
+      "node_info_broadcast_secs": 10800,
+      "rebroadcast_mode": "LOCAL_ONLY",
+      "role": "CLIENT_MUTE",
+      "tzdef": "UTC0"
+     }
+    }
+   },
+   "name": "from_radio_config_device",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a11120f0884071001287838035064581e6801",
+   "json": {
+    "config": {
+     "position": {
+      "broadcast_smart_minimum_distance": 100,
+      "broadcast_smart_minimum_interval_secs": 30,
+      "gps_mode": "ENABLED",
+      "gps_update_interval": 120,
+      "position_broadcast_secs": 900,
+      "position_broadcast_smart_enabled": true,
+      "position_flags": 3
+     }
+    }
+   },
+   "name": "from_radio_config_position",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a161a1410901c1d00002040203c400a8002808080808020",
+   "json": {
+    "config": {
+     "power": {
+      "adc_multiplier_override": 2.5,
+      "min_wake_secs": 10,
+      "on_battery_shutdown_after_secs": 3600,
+      "powermon_enables": "1099511627776",
+      "wait_bluetooth_secs": 60
+     }
+    }
+   },
+   "name": "from_radio_config_power",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a60225e08011a09746573742d73736964220d746573742d70617373776f72642a106e74702e6578616d706c652e74657374380142140d0a000001150a0001011dffffff00250a0001014a146c6f672e6578616d706c652e746573743a3531345001",
+   "json": {
+    "config": {
+     "network": {
+      "address_mode": "STATIC",
+      "enabled_protocols": 1,
+      "ipv4_config": {
+       "dns": 16842762,
+       "gateway": 16842762,
+       "ip": 16777226,
+       "subnet": 16777215
+      },
+      "ntp_server": "ntp.example.test",
+      "rsyslog_server": "log.example.test:514",
+      "wifi_enabled": true,
+      "wifi_psk": "test-password",
+      "wifi_ssid": "test-ssid"
+     }
+    }
+   },
+   "name": "from_radio_config_network",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a1a2a18083c181e2801300138024001480150015801600168017001",
+   "json": {
+    "config": {
+     "display": {
+      "auto_screen_carousel_secs": 30,
+      "compass_orientation": "DEGREES_90",
+      "displaymode": "TWOCOLOR",
+      "enable_message_bubbles": true,
+      "flip_screen": true,
+      "heading_bold": true,
+      "oled": "OLED_SH1106",
+      "screen_on_secs": 60,
+      "units": "IMPERIAL",
+      "use_12h_clock": true,
+      "use_long_node_name": true,
+      "wake_on_tap_or_motion": true
+     }
+    }
+   },
+   "name": "from_radio_config_display",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a22322008011004380140034801501458146801ba060484868808c00601c80601d00602",
+   "json": {
+    "config": {
+     "lora": {
+      "channel_num": 20,
+      "config_ok_to_mqtt": true,
+      "fem_lna_mode": "NOT_PRESENT",
+      "hop_limit": 3,
+      "ignore_incoming": [
+       16909060
+      ],
+      "ignore_mqtt": true,
+      "modem_preset": "MEDIUM_FAST",
+      "region": "US",
+      "sx126x_rx_boosted_gain": true,
+      "tx_enabled": true,
+      "tx_power": 20,
+      "use_preset": true
+     }
+    }
+   },
+   "name": "from_radio_config_lora",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a0a3a080801100118c0c407",
+   "json": {
+    "config": {
+     "bluetooth": {
+      "enabled": true,
+      "fixed_pin": 123456,
+      "mode": "FIXED_PIN"
+     }
+    }
+   },
+   "name": "from_radio_config_bluetooth",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a6c426a0a201111111111111111111111111111111111111111111111111111111111111111122022222222222222222222222222222222222222222222222222222222222222221a20333333333333333333333333333333333333333333333333333333333333333328013001",
+   "json": {
+    "config": {
+     "security": {
+      "admin_key": [
+       "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM="
+      ],
+      "debug_log_api_enabled": true,
+      "private_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
+      "public_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+      "serial_enabled": true
+     }
+    }
+   },
+   "name": "from_radio_config_security",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a024a00",
+   "json": {
+    "config": {
+     "sessionkey": {}
+    }
+   },
+   "name": "from_radio_config_sessionkey",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "2a0d520b080110c801181e38015802",
+   "json": {
+    "config": {
+     "device_ui": {
+      "language": "GERMAN",
+      "screen_brightness": 200,
+      "screen_timeout": 30,
+      "theme": "LIGHT",
+      "version": 1
+     }
+    }
+   },
+   "name": "from_radio_config_device_ui",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a4a0a48080112116d7174742e6578616d706c652e746573741a09746573742d75736572220d746573742d70617373776f72642801380142086d73682f5445535450015a0708901c100e1801",
+   "json": {
+    "moduleConfig": {
+     "mqtt": {
+      "address": "mqtt.example.test",
+      "enabled": true,
+      "encryption_enabled": true,
+      "map_report_settings": {
+       "position_precision": 14,
+       "publish_interval_secs": 3600,
+       "should_report_location": true
+      },
+      "map_reporting_enabled": true,
+      "password": "test-password",
+      "root": "msh/TEST",
+      "tls_enabled": true,
+      "username": "test-user"
+     }
+    }
+   },
+   "name": "from_radio_module_config_mqtt",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0a120808011001280b3803",
+   "json": {
+    "moduleConfig": {
+     "serial": {
+      "baud": "BAUD_115200",
+      "echo": true,
+      "enabled": true,
+      "mode": "TEXTMSG"
+     }
+    }
+   },
+   "name": "from_radio_module_config_serial",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0d1a0b080110e80728016801703c",
+   "json": {
+    "moduleConfig": {
+     "external_notification": {
+      "alert_bell_buzzer": true,
+      "alert_message": true,
+      "enabled": true,
+      "nag_timeout": 60,
+      "output_ms": 1000
+     }
+    }
+   },
+   "name": "from_radio_module_config_external_notification",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0d220b080110011864201928a038",
+   "json": {
+    "moduleConfig": {
+     "store_forward": {
+      "enabled": true,
+      "heartbeat": true,
+      "history_return_max": 25,
+      "history_return_window": 7200,
+      "records": 100
+     }
+    }
+   },
+   "name": "from_radio_module_config_store_forward",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0a2a080801103c18012001",
+   "json": {
+    "moduleConfig": {
+     "range_test": {
+      "clear_on_reboot": true,
+      "enabled": true,
+      "save": true,
+      "sender": 60
+     }
+    }
+   },
+   "name": "from_radio_module_config_range_test",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0c320a08880e10880e18017001",
+   "json": {
+    "moduleConfig": {
+     "telemetry": {
+      "device_telemetry_enabled": true,
+      "device_update_interval": 1800,
+      "environment_measurement_enabled": true,
+      "environment_update_interval": 1800
+     }
+    }
+   },
+   "name": "from_radio_module_config_telemetry",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a063a0428115801",
+   "json": {
+    "moduleConfig": {
+     "canned_message": {
+      "inputbroker_event_cw": "UP",
+      "send_bell": true
+     }
+    }
+   },
+   "name": "from_radio_module_config_canned_message",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a06420408011803",
+   "json": {
+    "moduleConfig": {
+     "audio": {
+      "bitrate": "CODEC2_1600",
+      "codec2_enabled": true
+     }
+    }
+   },
+   "name": "from_radio_module_config_audio",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a124a101a0e080c1208746573742d70696e1801",
+   "json": {
+    "moduleConfig": {
+     "remote_hardware": {
+      "available_pins": [
+       {
+        "gpio_pin": 12,
+        "name": "test-pin",
+        "type": "DIGITAL_READ"
+       }
+      ]
+     }
+    }
+   },
+   "name": "from_radio_module_config_remote_hardware",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0a5208080110e0a8011801",
+   "json": {
+    "moduleConfig": {
+     "neighbor_info": {
+      "enabled": true,
+      "transmit_over_lora": true,
+      "update_interval": 21600
+     }
+    }
+   },
+   "name": "from_radio_module_config_neighbor_info",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0e5a0c0801100a18ff012080012801",
+   "json": {
+    "moduleConfig": {
+     "ambient_lighting": {
+      "blue": 1,
+      "current": 10,
+      "green": 128,
+      "led_state": true,
+      "red": 255
+     }
+    }
+   },
+   "name": "from_radio_module_config_ambient_lighting",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a1362110801103c2a09746573742d646f6f723803",
+   "json": {
+    "moduleConfig": {
+     "detection_sensor": {
+      "detection_trigger_type": "RISING_EDGE",
+      "enabled": true,
+      "minimum_broadcast_secs": 60,
+      "name": "test-door"
+     }
+    }
+   },
+   "name": "from_radio_module_config_detection_sensor",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a1d6a1b080110840718b0ffffffffffffffff0120baffffffffffffffff01",
+   "json": {
+    "moduleConfig": {
+     "paxcounter": {
+      "ble_threshold": -70,
+      "enabled": true,
+      "paxcounter_update_interval": 900,
+      "wifi_threshold": -80
+     }
+    }
+   },
+   "name": "from_radio_module_config_paxcounter",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0f720d0a0b7465737420737461747573",
+   "json": {
+    "moduleConfig": {
+     "statusmessage": {
+      "node_status": "test status"
+     }
+    }
+   },
+   "name": "from_radio_module_config_statusmessage",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a067a040801403c",
+   "json": {
+    "moduleConfig": {
+     "traffic_management": {
+      "enabled": true,
+      "rate_limit_window_secs": 60
+     }
+    }
+   },
+   "name": "from_radio_module_config_traffic_management",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4a0782010408011001",
+   "json": {
+    "moduleConfig": {
+     "tak": {
+      "role": "TeamMember",
+      "team": "White"
+     }
+    }
+   },
+   "name": "from_radio_module_config_tak",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "520b12071201013a02080d1801",
+   "json": {
+    "channel": {
+     "role": "PRIMARY",
+     "settings": {
+      "module_settings": {
+       "position_precision": 13
+      },
+      "psk": "AQ=="
+     }
+    }
+   },
+   "name": "from_radio_channel_primary",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "52240801121e1210000102030405060708090a0b0c0d0e0f1a045465737428013a02080d1802",
+   "json": {
+    "channel": {
+     "index": 1,
+     "role": "SECONDARY",
+     "settings": {
+      "module_settings": {
+       "position_precision": 13
+      },
+      "name": "Test",
+      "psk": "AAECAwQFBgcICQoLDA0ODw==",
+      "uplink_enabled": true
+     }
+    }
+   },
+   "name": "from_radio_channel_secondary",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "12390d2143658715ffffffff180122120801120e48656c6c6f206d65736820e29c93350d0c0b0a450000b040480260a6ffffffffffffffff017803",
+   "json": {
+    "packet": {
+     "channel": 1,
+     "decoded": {
+      "payload": "SGVsbG8gbWVzaCDinJM=",
+      "portnum": "TEXT_MESSAGE_APP"
+     },
+     "from": 2271560481,
+     "hop_limit": 2,
+     "hop_start": 3,
+     "id": 168496141,
+     "rx_rssi": -90,
+     "rx_snr": 5.5,
+     "to": 4294967295
+    }
+   },
+   "name": "from_radio_packet_text",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "12240d2143658715ffffffff22130803120f0d806967ff1580c3c9011805b801203507000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "DYBpZ/8VgMPJARgFuAEg",
+      "portnum": "POSITION_APP"
+     },
+     "from": 2271560481,
+     "id": 7,
+     "to": 4294967295
+    }
+   },
+   "name": "from_radio_packet_position",
+   "payload_json": {
+    "altitude": 5,
+    "latitude_i": -10000000,
+    "longitude_i": 30000000,
+    "precision_bits": 32
+   },
+   "payload_type": "meshtastic.protobuf.Position",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "12300d2143658715ffffffff221f0843121b0d64f153651214084b15000070401d00004841250000c03f28901c3508000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "DWTxU2USFAhLFQAAcEAdAABIQSUAAMA/KJAc",
+      "portnum": "TELEMETRY_APP"
+     },
+     "from": 2271560481,
+     "id": 8,
+     "to": 4294967295
+    }
+   },
+   "name": "from_radio_packet_telemetry",
+   "payload_json": {
+    "device_metrics": {
+     "air_util_tx": 1.5,
+     "battery_level": 75,
+     "channel_utilization": 12.5,
+     "uptime_seconds": 3600,
+     "voltage": 3.75
+    },
+    "time": 1700000100
+   },
+   "payload_type": "meshtastic.protobuf.Telemetry",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "121c0d214365871578563412220b08051202180035443322113509000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "GAA=",
+      "portnum": "ROUTING_APP",
+      "request_id": 287454020
+     },
+     "from": 2271560481,
+     "id": 9,
+     "to": 305419896
+    }
+   },
+   "name": "from_radio_packet_routing_ack",
+   "payload_json": {
+    "error_reason": "NONE"
+   },
+   "payload_type": "meshtastic.protobuf.Routing",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "121c0d214365871578563412220b0805120218243545332211350a000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "GCQ=",
+      "portnum": "ROUTING_APP",
+      "request_id": 287454021
+     },
+     "from": 2271560481,
+     "id": 10,
+     "to": 305419896
+    }
+   },
+   "name": "from_radio_packet_routing_nak",
+   "payload_json": {
+    "error_reason": "ADMIN_BAD_SESSION_KEY"
+   },
+   "payload_type": "meshtastic.protobuf.Routing",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "12440d78563412157856341222380806122f3222322008011004380140034801501458146801ba060484868808c00601c80601d00602aa060801020304050607083521000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "MiIyIAgBEAQ4AUADSAFQFFgUaAG6BgSEhogIwAYByAYB0AYCqgYIAQIDBAUGBwg=",
+      "portnum": "ADMIN_APP",
+      "request_id": 33
+     },
+     "from": 305419896,
+     "to": 305419896
+    }
+   },
+   "name": "from_radio_admin_get_config_response",
+   "payload_json": {
+    "get_config_response": {
+     "lora": {
+      "channel_num": 20,
+      "config_ok_to_mqtt": true,
+      "fem_lna_mode": "NOT_PRESENT",
+      "hop_limit": 3,
+      "ignore_incoming": [
+       16909060
+      ],
+      "ignore_mqtt": true,
+      "modem_preset": "MEDIUM_FAST",
+      "region": "US",
+      "sx126x_rx_boosted_gain": true,
+      "tx_enabled": true,
+      "tx_power": 20,
+      "use_preset": true
+     }
+    },
+    "session_passkey": "AQIDBAUGBwg="
+   },
+   "payload_type": "meshtastic.protobuf.AdminMessage",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "126c0d785634121578563412226008061257424a0a48080112116d7174742e6578616d706c652e746573741a09746573742d75736572220d746573742d70617373776f72642801380142086d73682f5445535450015a0708901c100e1801aa060801020304050607083522000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "QkoKSAgBEhFtcXR0LmV4YW1wbGUudGVzdBoJdGVzdC11c2VyIg10ZXN0LXBhc3N3b3JkKAE4AUIIbXNoL1RFU1RQAVoHCJAcEA4YAaoGCAECAwQFBgcI",
+      "portnum": "ADMIN_APP",
+      "request_id": 34
+     },
+     "from": 305419896,
+     "to": 305419896
+    }
+   },
+   "name": "from_radio_admin_get_module_config_response",
+   "payload_json": {
+    "get_module_config_response": {
+     "mqtt": {
+      "address": "mqtt.example.test",
+      "enabled": true,
+      "encryption_enabled": true,
+      "map_report_settings": {
+       "position_precision": 14,
+       "publish_interval_secs": 3600,
+       "should_report_location": true
+      },
+      "map_reporting_enabled": true,
+      "password": "test-password",
+      "root": "msh/TEST",
+      "tls_enabled": true,
+      "username": "test-user"
+     }
+    },
+    "session_passkey": "AQIDBAUGBwg="
+   },
+   "payload_type": "meshtastic.protobuf.AdminMessage",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "12460d785634121578563412223a0806123112240801121e1210000102030405060708090a0b0c0d0e0f1a045465737428013a02080d1802aa060801020304050607083523000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "EiQIARIeEhAAAQIDBAUGBwgJCgsMDQ4PGgRUZXN0KAE6AggNGAKqBggBAgMEBQYHCA==",
+      "portnum": "ADMIN_APP",
+      "request_id": 35
+     },
+     "from": 305419896,
+     "to": 305419896
+    }
+   },
+   "name": "from_radio_admin_get_channel_response",
+   "payload_json": {
+    "get_channel_response": {
+     "index": 1,
+     "role": "SECONDARY",
+     "settings": {
+      "module_settings": {
+       "position_precision": 13
+      },
+      "name": "Test",
+      "psk": "AAECAwQFBgcICQoLDA0ODw==",
+      "uplink_enabled": true
+     }
+    },
+    "session_passkey": "AQIDBAUGBwg="
+   },
+   "payload_type": "meshtastic.protobuf.AdminMessage",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "12430d78563412157856341222370806122e22210a09213132333435363738120a54657374204f776e65721a04544f574e282b4800aa060801020304050607083524000000",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "IiEKCSExMjM0NTY3OBIKVGVzdCBPd25lchoEVE9XTigrSACqBggBAgMEBQYHCA==",
+      "portnum": "ADMIN_APP",
+      "request_id": 36
+     },
+     "from": 305419896,
+     "to": 305419896
+    }
+   },
+   "name": "from_radio_admin_get_owner_response",
+   "payload_json": {
+    "get_owner_response": {
+     "hw_model": "HELTEC_V3",
+     "id": "!12345678",
+     "is_unmessagable": false,
+     "long_name": "Test Owner",
+     "short_name": "TOWN"
+    },
+    "session_passkey": "AQIDBAUGBwg="
+   },
+   "payload_type": "meshtastic.protobuf.AdminMessage",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "382a",
+   "json": {
+    "config_complete_id": 42
+   },
+   "name": "from_radio_config_complete",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "4001",
+   "json": {
+    "rebooted": true
+   },
+   "name": "from_radio_rebooted",
+   "type": "meshtastic.protobuf.FromRadio"
+  },
+  {
+   "hex": "182a",
+   "json": {
+    "want_config_id": 42
+   },
+   "name": "to_radio_want_config",
+   "type": "meshtastic.protobuf.ToRadio"
+  },
+  {
+   "hex": "3a00",
+   "json": {
+    "heartbeat": {}
+   },
+   "name": "to_radio_heartbeat",
+   "type": "meshtastic.protobuf.ToRadio"
+  },
+  {
+   "hex": "0a1215ffffffff22060801120248693578563412",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "SGk=",
+      "portnum": "TEXT_MESSAGE_APP"
+     },
+     "id": 305419896,
+     "to": 4294967295
+    }
+   },
+   "name": "to_radio_text",
+   "type": "meshtastic.protobuf.ToRadio"
+  },
+  {
+   "hex": "0a2615785634122218080612149202062a0408782801aa0608010203040506070835443322115001",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "kgIGKgQIeCgBqgYIAQIDBAUGBwg=",
+      "portnum": "ADMIN_APP"
+     },
+     "id": 287454020,
+     "to": 305419896,
+     "want_ack": true
+    }
+   },
+   "name": "to_radio_admin_set_config_passkey",
+   "payload_json": {
+    "session_passkey": "AQIDBAUGBwg=",
+    "set_config": {
+     "display": {
+      "flip_screen": true,
+      "screen_on_secs": 120
+     }
+    }
+   },
+   "payload_type": "meshtastic.protobuf.AdminMessage",
+   "type": "meshtastic.protobuf.ToRadio"
+  },
+  {
+   "hex": "0a1615785634122208080612022805180135463322115001",
+   "json": {
+    "packet": {
+     "decoded": {
+      "payload": "KAU=",
+      "portnum": "ADMIN_APP",
+      "want_response": true
+     },
+     "id": 287454022,
+     "to": 305419896,
+     "want_ack": true
+    }
+   },
+   "name": "to_radio_admin_get_config",
+   "payload_json": {
+    "get_config_request": "LORA_CONFIG"
+   },
+   "payload_type": "meshtastic.protobuf.AdminMessage",
+   "type": "meshtastic.protobuf.ToRadio"
+  }
+ ],
+ "generator": "scripts/meshtastic_reference_fixtures.py",
+ "protobufs_commit": "da60cee584c6dc1efbb4a3809b98666505179b85",
+ "versions": {
+  "meshtastic": "2.7.11",
+  "protobuf": "7.37.0",
+  "python": "3.14.10"
+ }
+}

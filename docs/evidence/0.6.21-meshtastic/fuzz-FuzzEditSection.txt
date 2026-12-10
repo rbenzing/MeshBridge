@@ -1,0 +1,27 @@
+$ go test -run=^$ -fuzz=^FuzzEditSection$ -fuzztime=60s ./internal/protocol/meshtastic/   (after NaN-safe comparison fix; seed a814ce73abf44514 kept as regression input)
+fuzz: elapsed: 0s, gathering baseline coverage: 0/442 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 442/442 completed, now fuzzing with 16 workers
+fuzz: elapsed: 3s, execs: 414305 (137962/sec), new interesting: 10 (total: 452)
+fuzz: elapsed: 6s, execs: 919508 (168091/sec), new interesting: 19 (total: 461)
+fuzz: elapsed: 9s, execs: 1371641 (151106/sec), new interesting: 23 (total: 465)
+fuzz: elapsed: 12s, execs: 1821622 (149697/sec), new interesting: 25 (total: 467)
+fuzz: elapsed: 15s, execs: 2240555 (139758/sec), new interesting: 25 (total: 467)
+fuzz: elapsed: 18s, execs: 2661897 (140617/sec), new interesting: 27 (total: 469)
+fuzz: elapsed: 21s, execs: 3221133 (186110/sec), new interesting: 30 (total: 472)
+fuzz: elapsed: 24s, execs: 3559093 (112788/sec), new interesting: 32 (total: 474)
+fuzz: elapsed: 27s, execs: 4091674 (176476/sec), new interesting: 35 (total: 477)
+fuzz: elapsed: 30s, execs: 4499759 (136723/sec), new interesting: 37 (total: 479)
+fuzz: elapsed: 33s, execs: 4878401 (126396/sec), new interesting: 37 (total: 479)
+fuzz: elapsed: 36s, execs: 5218550 (113231/sec), new interesting: 38 (total: 480)
+fuzz: elapsed: 39s, execs: 5516719 (99140/sec), new interesting: 39 (total: 481)
+fuzz: elapsed: 42s, execs: 5731975 (71938/sec), new interesting: 43 (total: 485)
+fuzz: elapsed: 45s, execs: 5924381 (64155/sec), new interesting: 44 (total: 486)
+fuzz: elapsed: 48s, execs: 6114320 (63171/sec), new interesting: 46 (total: 488)
+fuzz: elapsed: 51s, execs: 6369846 (85277/sec), new interesting: 46 (total: 488)
+fuzz: elapsed: 54s, execs: 6580713 (70298/sec), new interesting: 47 (total: 489)
+fuzz: elapsed: 57s, execs: 6720465 (46501/sec), new interesting: 47 (total: 489)
+fuzz: elapsed: 1m0s, execs: 6904818 (61392/sec), new interesting: 47 (total: 489)
+fuzz: elapsed: 1m1s, execs: 6904818 (0/sec), new interesting: 47 (total: 489)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	61.832s
+exit=0

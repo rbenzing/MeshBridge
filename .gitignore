@@ -8,3 +8,5 @@
 *.zip
 *.db
 *.key
+__pycache__/
+/.claude/

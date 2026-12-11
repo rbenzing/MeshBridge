@@ -93,7 +93,7 @@ Delivery labels for outgoing direct messages (session and persisted history use 
 
 | Routing packet for the message | Label |
 |---|---|
-| none yet | `submitted to transport` (session) / `submitted; delivery unconfirmed` (history after dispatch) |
+| none yet (including every broadcast) | `submitted to transport`, in the session and in history. Both live sends and outbox releases go through `dispatchLocked`, where the driver reports this status before `chat.Store.Finish` runs. `submitted; delivery unconfirmed` is written by `Finish` only as a fallback when a send returns without any driver status; it is never a delivery claim either. |
 | error_reason NONE from the destination node | `acknowledged by destination` — delivery confirmed |
 | error_reason NONE from the local node or another relay | `relayed (implicit acknowledgment; delivery unconfirmed)` |
 | error_reason ≠ NONE | `routing failed: <name>` from the pinned schema, e.g. `routing failed: MAX_RETRANSMIT`; undefined codes `routing failed: unknown error code <n>` |

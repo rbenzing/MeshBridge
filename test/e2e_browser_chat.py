@@ -43,7 +43,7 @@ MC_UNKNOWN = 'ab' * 32        # well-formed key that is not a saved contact
 MC_REPLY = 'Demo channel reply'
 MC_ACKED, MC_TIMEOUT, MC_LATE_ACK = 'mesh acknowledged', 'ACK timeout; delivery unconfirmed', 'mesh acknowledged after ACK timeout'
 TEST_CHANNEL_KEY = '00112233445566778899aabbccddeeff'  # synthetic test key for a simulator slot
-MT_BCAST_HISTORY = 'submitted; delivery unconfirmed'  # documented history label for a dispatched broadcast
+MT_BCAST_HISTORY = MT_SUBMITTED  # docs/DEVICE-SETTINGS.md: history mirrors the driver status for a broadcast
 # The two documented never-delivered labels of a broadcast (session / history). Which one history shows is
 # checked exactly, once, by test_12; elsewhere a broadcast must show one of these two and nothing else.
 MT_BCAST_LABELS = (MT_SUBMITTED, MT_BCAST_HISTORY)
@@ -765,8 +765,9 @@ class ChatE2E(unittest.TestCase):
 
     # 12 -----------------------------------------------------------------
     def test_12_broadcast_history_label_matches_docs(self):
-        """docs/DEVICE-SETTINGS.md: a broadcast is `submitted to transport` in the session and
-        `submitted; delivery unconfirmed` in history after dispatch."""
+        """docs/DEVICE-SETTINGS.md: a broadcast is `submitted to transport` in both the session and
+        history (the driver status reaches history before Store.Finish; the Finish label is only a
+        fallback when no driver status exists). Exact match: never a delivery claim."""
         h = self.host()
         page = self.page(h)
         connect(page, 'meshtastic')

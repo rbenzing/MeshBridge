@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rbenzing/meshbridge/internal/session"
 )
 
 func TestBoundedLongRoute(t *testing.T) {
@@ -21,14 +23,23 @@ func TestBoundedLongRoute(t *testing.T) {
 	}
 }
 
-// Only routes that wait on a remote mesh node may exceed the default timeouts.
+// Only routes that wait on a remote mesh node, or on a Meshtastic radio's
+// reboot after a committed settings write, may exceed the default timeouts.
 func TestLongRoutesAreRemoteOnly(t *testing.T) {
+	meshtastic := map[string]bool{"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
+		"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true}
 	for path := range LongRoutes {
+		if meshtastic[path] {
+			continue
+		}
 		if !strings.HasPrefix(path, "meshcore/remote/") || path == "meshcore/remote/logout" {
 			t.Fatal("unexpected long route", path)
 		}
 	}
-	if len(LongRoutes) != 5 || LongRouteTimeout <= 150*time.Second {
+	if len(LongRoutes) != 5+len(meshtastic) || LongRouteTimeout <= 150*time.Second {
 		t.Fatal("long route bound must exceed the protocol's 150 s operation bound")
+	}
+	if LongRouteTimeout <= session.DefaultRebootWait+2*time.Minute/10 {
+		t.Fatal("long route bound must exceed the Meshtastic reboot wait plus reads")
 	}
 }

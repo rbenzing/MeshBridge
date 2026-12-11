@@ -14,7 +14,7 @@ Wails CLI v2.14.0
 # Build Options
 
 Platform(s)        | windows/amd64                                                                
-Compiler           | C:\Users\Russell.Benzing\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
+Compiler           | C:\Users\<user>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
 Skip Bindings      | false                                                                        
 Build Mode         | production                                                                   
 Devtools           | false                                                                        
@@ -47,7 +47,7 @@ Wails CLI v2.14.0
 # Build Options
 
 Platform(s)        | windows/amd64                                                                
-Compiler           | C:\Users\Russell.Benzing\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
+Compiler           | C:\Users\<user>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
 Skip Bindings      | true                                                                         
 Build Mode         | production                                                                   
 Devtools           | false                                                                        

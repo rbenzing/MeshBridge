@@ -2,9 +2,14 @@ package meshtastic
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
 	"google.golang.org/protobuf/proto"
@@ -13,25 +18,226 @@ import (
 const (
 	simLocal = 0x12345678
 	simPeer  = 0x87654321
+	// SimulatorFirmware is the firmware version the simulator reports.
+	SimulatorFirmware = "2.7.26.54e0d8d-sim"
 )
 
 // simPasskey is an obvious test value, not a firmware secret.
 var simPasskey = []byte{1, 2, 3, 4, 5, 6, 7, 8}
 
-// simRadio models the firmware v2.7.26 AdminModule closely enough for tests:
-// get/set config, module config, channel and owner, begin/commit edit
-// transactions, routing ACK/NAK correlation and the firmware's value clamps.
-// Deviations: it requires the session passkey on every set (firmware checks it
-// only for remote admin, from != 0), and it never reboots or drops the link,
-// although firmware reboots after many sets outside a transaction and after
-// commit_edit_settings. It is not independent firmware validation.
+// SimOptions controls the simulated reboot. Firmware waits
+// FirmwareRebootDelaySeconds; the simulator defaults are short for tests.
+type SimOptions struct {
+	RebootDelay time.Duration // from the triggering write to the link drop
+	BootTime    time.Duration // the radio is unreachable for this long
+	NodeNum     uint32        // local node number (default 0x12345678)
+}
+
+// SimDevice is a simulated radio whose settings persist across connections,
+// like a physical radio on one port. It models firmware v2.7.26 AdminModule
+// closely enough for tests: get/set of every settings section, begin/commit
+// edit transactions (unsaved changes are lost on reboot), reboots after
+// commit and after reboot-causing sets outside a transaction (FirmwareEffect),
+// routing ACK/NAK correlation, the session passkey (checked only for remote
+// requests, from != 0, as firmware does) and firmware value clamps. It drops
+// the link on reboot and refuses connections while booting or down. It is not
+// independent firmware validation and does not model Bluetooth.
+type SimDevice struct {
+	mu          sync.Mutex
+	opts        SimOptions
+	radio       *simRadio
+	saved       *simRadio // settings at begin_edit_settings, restored if rebooted before commit
+	editOpen    bool
+	conn        net.Conn
+	bootUntil   time.Time
+	down        bool
+	rebootCount uint32
+	commits     int
+	failNext    *pb.Routing_Error // see FailNextSet
+}
+
+// FailNextSet makes the next set_config/module_config/channel/owner request
+// fail without being applied: with a routing NAK carrying code, or, for code
+// 0, with no reply at all (a lost or timed-out request).
+func (d *SimDevice) FailNextSet(code uint32) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c := pb.Routing_Error(code)
+	d.failNext = &c
+}
+
+// NewSimDevice returns a simulated radio in its default configuration.
+func NewSimDevice(o SimOptions) *SimDevice {
+	if o.RebootDelay == 0 {
+		o.RebootDelay = 20 * time.Millisecond
+	}
+	if o.BootTime == 0 {
+		o.BootTime = 100 * time.Millisecond
+	}
+	if o.NodeNum == 0 {
+		o.NodeNum = simLocal
+	}
+	r := newSimRadio()
+	r.owner.Id = fmt.Sprintf("!%08x", o.NodeNum)
+	return &SimDevice{opts: o, radio: r}
+}
+
+var (
+	simRegistryMu sync.Mutex
+	simRegistry   = map[string]*SimDevice{}
+)
+
+// SimulateAt connects to the simulated radio registered under address,
+// creating it on first use, so settings survive reconnects. An empty address
+// connects to a fresh, unregistered radio.
+func SimulateAt(address string) (io.ReadWriteCloser, error) {
+	if address == "" {
+		return Simulate(), nil
+	}
+	simRegistryMu.Lock()
+	d := simRegistry[address]
+	if d == nil {
+		d = NewSimDevice(SimOptions{})
+		simRegistry[address] = d
+	}
+	simRegistryMu.Unlock()
+	return d.Open()
+}
+
+// Simulate returns a link to a fresh simulated radio.
+func Simulate() io.ReadWriteCloser {
+	l, _ := NewSimDevice(SimOptions{}).Open()
+	return l
+}
+
+// SetDown makes the radio unreachable (or reachable again); a down radio
+// refuses new connections, as after a failed reboot.
+func (d *SimDevice) SetDown(down bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.down = down
+}
+
+// Stats returns the reboot and commit counters.
+func (d *SimDevice) Stats() (reboots uint32, commits int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.rebootCount, d.commits
+}
+
+// Reboot power-cycles the radio now (unsaved transaction changes are lost).
+func (d *SimDevice) Reboot() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	saved := d.opts.RebootDelay
+	d.opts.RebootDelay = time.Nanosecond
+	d.rebootLocked()
+	d.opts.RebootDelay = saved
+}
+
+// Open connects a client. Only one connection exists at a time, like a
+// serial port; a radio that is booting or down refuses the connection.
+func (d *SimDevice) Open() (io.ReadWriteCloser, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.down || time.Now().Before(d.bootUntil) {
+		return nil, errors.New("simulated radio unreachable (rebooting or down)")
+	}
+	if d.conn != nil {
+		return nil, errors.New("simulated radio already connected")
+	}
+	a, b := net.Pipe()
+	d.conn = b
+	go d.serve(b)
+	return a, nil
+}
+
+func (d *SimDevice) serve(b net.Conn) {
+	defer func() {
+		b.Close()
+		d.mu.Lock()
+		if d.conn == b {
+			d.conn = nil
+		}
+		d.mu.Unlock()
+	}()
+	dec := new(Decoder)
+	buf := make([]byte, 4096)
+	// Like the firmware PhoneAPI, nothing is sent to a client before it asks
+	// for the configuration (want_config_id); requests are still processed.
+	synced := false
+	send := func(m *pb.FromRadio) {
+		if f, e := Frame(mustMarshal(m)); e == nil && synced {
+			_, _ = b.Write(f)
+		}
+	}
+	for {
+		n, e := b.Read(buf)
+		if e != nil {
+			return
+		}
+		dec.Feed(buf[:n], func(p []byte) {
+			var tr pb.ToRadio
+			if proto.Unmarshal(p, &tr) != nil {
+				return
+			}
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.conn != b {
+				return // rebooted
+			}
+			switch v := tr.PayloadVariant.(type) {
+			case *pb.ToRadio_WantConfigId:
+				synced = true
+				d.sync(v.WantConfigId, send)
+			case *pb.ToRadio_Packet:
+				d.packet(v.Packet, send)
+			}
+		})
+	}
+}
+
+// rebootLocked schedules the reboot after RebootDelay: the link drops, the
+// radio is unreachable for BootTime and an open transaction is discarded.
+func (d *SimDevice) rebootLocked() {
+	conn := d.conn
+	time.AfterFunc(d.opts.RebootDelay, func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.conn != conn {
+			return
+		}
+		d.rebootCount++
+		d.bootUntil = time.Now().Add(d.opts.BootTime)
+		if d.editOpen {
+			d.radio, d.saved, d.editOpen = d.saved, nil, false
+		}
+		d.conn = nil
+		if conn != nil {
+			conn.Close()
+		}
+	})
+}
+
 type simRadio struct {
 	owner    *pb.User
 	configs  map[string]*pb.Config       // by section id
 	modules  map[string]*pb.ModuleConfig // by section id
 	channels [maxChannels]*pb.Channel
-	editOpen bool
-	commits  int
+}
+
+func (r *simRadio) clone() *simRadio {
+	c := &simRadio{owner: proto.Clone(r.owner).(*pb.User), configs: map[string]*pb.Config{}, modules: map[string]*pb.ModuleConfig{}}
+	for k, v := range r.configs {
+		c.configs[k] = proto.Clone(v).(*pb.Config)
+	}
+	for k, v := range r.modules {
+		c.modules[k] = proto.Clone(v).(*pb.ModuleConfig)
+	}
+	for i, ch := range r.channels {
+		c.channels[i] = proto.Clone(ch).(*pb.Channel)
+	}
+	return c
 }
 
 func newSimRadio() *simRadio {
@@ -64,85 +270,56 @@ func newSimRadio() *simRadio {
 	return r
 }
 
-// Simulate returns a simulated radio that speaks the same stream framing.
-func Simulate() io.ReadWriteCloser {
-	a, b := net.Pipe()
-	go func() {
-		defer b.Close()
-		r := newSimRadio()
-		d := new(Decoder)
-		buf := make([]byte, 4096)
-		send := func(m *pb.FromRadio) {
-			f, e := Frame(mustMarshal(m))
-			if e == nil {
-				_, _ = b.Write(f)
-			}
-		}
-		for {
-			n, e := b.Read(buf)
-			if e != nil {
-				return
-			}
-			d.Feed(buf[:n], func(p []byte) {
-				var tr pb.ToRadio
-				if proto.Unmarshal(p, &tr) != nil {
-					return
-				}
-				switch v := tr.PayloadVariant.(type) {
-				case *pb.ToRadio_WantConfigId:
-					r.sync(v.WantConfigId, send)
-				case *pb.ToRadio_Packet:
-					r.packet(v.Packet, send)
-				}
-			})
-		}
-	}()
-	return a
-}
-
-func (r *simRadio) sync(nonce uint32, send func(*pb.FromRadio)) {
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_MyInfo{MyInfo: &pb.MyNodeInfo{MyNodeNum: simLocal}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simLocal, User: proto.Clone(r.owner).(*pb.User)}}})
+func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
+	r := d.radio
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_MyInfo{MyInfo: &pb.MyNodeInfo{MyNodeNum: d.opts.NodeNum, RebootCount: d.rebootCount}}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: d.opts.NodeNum, User: proto.Clone(r.owner).(*pb.User)}}})
 	lat, lon := int32(265620000), int32(-818620000)
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simPeer,
 		User:     &pb.User{LongName: "Demo peer", ShortName: "PEER"},
 		Position: &pb.Position{LatitudeI: &lat, LongitudeI: &lon}}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Channel{Channel: r.channels[0]}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Metadata{Metadata: &pb.DeviceMetadata{FirmwareVersion: SimulatorFirmware, HwModel: r.owner.HwModel}}})
+	for _, ch := range r.channels {
+		if ch.GetRole() != pb.Channel_DISABLED {
+			send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Channel{Channel: ch}})
+		}
+	}
 	for _, id := range []string{"config.device", "config.lora", "config.display"} {
 		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Config{Config: r.configs[id]}})
 	}
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_ConfigCompleteId{ConfigCompleteId: nonce}})
 }
 
-func (r *simRadio) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio)) {
-	d := pkt.GetDecoded()
+func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio)) {
+	local := d.opts.NodeNum
+	dd := pkt.GetDecoded()
 	reply := func(port pb.PortNum, payload []byte) {
-		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simLocal, To: simLocal,
+		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: local, To: local,
 			PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: port, Payload: payload, RequestId: pkt.GetId()}}}}})
 	}
-	switch d.GetPortnum() {
+	switch dd.GetPortnum() {
 	case pb.PortNum_TEXT_MESSAGE_APP:
-		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simPeer, To: simLocal, Id: pkt.GetId() + 1,
-			PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: pb.PortNum_TEXT_MESSAGE_APP, Payload: append([]byte("Echo: "), d.GetPayload()...)}}}}})
+		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simPeer, To: local, Id: pkt.GetId() + 1,
+			PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: pb.PortNum_TEXT_MESSAGE_APP, Payload: append([]byte("Echo: "), dd.GetPayload()...)}}}}})
 	case pb.PortNum_ADMIN_APP:
-		if pkt.GetTo() != simLocal {
+		if pkt.GetTo() != local {
 			return
 		}
 		var a pb.AdminMessage
-		if proto.Unmarshal(d.GetPayload(), &a) != nil {
+		if proto.Unmarshal(dd.GetPayload(), &a) != nil {
 			return
 		}
-		if resp := r.admin(&a, d.GetWantResponse()); resp != nil {
+		if resp := d.radio.get(&a, dd.GetWantResponse()); resp != nil {
 			resp.SessionPasskey = simPasskey
 			reply(pb.PortNum_ADMIN_APP, mustMarshal(resp))
-		} else if code, ok := r.adminSet(&a); ok {
+		} else if code, ok := d.set(&a, pkt.GetFrom()); ok {
 			reply(pb.PortNum_ROUTING_APP, mustMarshal(&pb.Routing{Variant: &pb.Routing_ErrorReason{ErrorReason: code}}))
 		}
 	}
 }
 
-// admin answers get requests (only when want_response is set, as firmware does).
-func (r *simRadio) admin(a *pb.AdminMessage, wantResponse bool) *pb.AdminMessage {
+// get answers get requests (only when want_response is set, as firmware does).
+func (r *simRadio) get(a *pb.AdminMessage, wantResponse bool) *pb.AdminMessage {
 	if !wantResponse {
 		return nil
 	}
@@ -171,9 +348,10 @@ func (r *simRadio) admin(a *pb.AdminMessage, wantResponse bool) *pb.AdminMessage
 	return nil
 }
 
-// adminSet applies set/transaction requests and returns the routing code to
-// acknowledge with; ok is false for messages the simulator ignores.
-func (r *simRadio) adminSet(a *pb.AdminMessage) (code pb.Routing_Error, ok bool) {
+// set applies set/transaction requests and returns the routing code to
+// acknowledge with; ok is false for messages the simulator ignores. Like
+// firmware, the passkey is only checked for remote requests (from != 0).
+func (d *SimDevice) set(a *pb.AdminMessage, from uint32) (code pb.Routing_Error, ok bool) {
 	switch v := a.PayloadVariant.(type) {
 	case *pb.AdminMessage_GetChannelRequest:
 		if v.GetChannelRequest < 1 || v.GetChannelRequest > maxChannels {
@@ -185,35 +363,101 @@ func (r *simRadio) adminSet(a *pb.AdminMessage) (code pb.Routing_Error, ok bool)
 	default:
 		return 0, false
 	}
-	if !bytes.Equal(a.SessionPasskey, simPasskey) {
+	if from != 0 && !bytes.Equal(a.SessionPasskey, simPasskey) {
 		return pb.Routing_ADMIN_BAD_SESSION_KEY, true
 	}
-	switch v := a.PayloadVariant.(type) {
+	switch a.PayloadVariant.(type) {
 	case *pb.AdminMessage_BeginEditSettings:
-		r.editOpen = true
+		if !d.editOpen {
+			d.saved = d.radio.clone()
+		}
+		d.editOpen = true
+		return pb.Routing_NONE, true
 	case *pb.AdminMessage_CommitEditSettings:
-		r.editOpen = false
-		r.commits++
+		d.editOpen, d.saved = false, nil
+		d.commits++
+		d.rebootLocked()
+		return pb.Routing_NONE, true
+	}
+	if f := d.failNext; f != nil {
+		d.failNext = nil
+		return *f, *f != pb.Routing_NONE
+	}
+	section, before, code := d.radio.apply(a)
+	if code == pb.Routing_NONE && section != "" && !d.editOpen {
+		if plan, err := PlanWrite(section, before, d.radio.payload(section)); err == nil && plan.Reboot {
+			d.rebootLocked()
+		}
+	}
+	return code, true
+}
+
+// payload returns the current section payload.
+func (r *simRadio) payload(section string) []byte {
+	switch {
+	case strings.HasPrefix(section, "config."):
+		return mustMarshal(r.configs[section])
+	case strings.HasPrefix(section, "module."):
+		return mustMarshal(r.modules[section])
+	case section == "owner":
+		return mustMarshal(r.owner)
+	}
+	if n, ok := strings.CutPrefix(section, "channel."); ok {
+		if i, err := strconv.Atoi(n); err == nil && i >= 0 && i < maxChannels {
+			return mustMarshal(r.channels[i])
+		}
+	}
+	return nil
+}
+
+// apply stores a set request and returns the section, its previous payload
+// and the routing code.
+func (r *simRadio) apply(a *pb.AdminMessage) (string, []byte, pb.Routing_Error) {
+	switch v := a.PayloadVariant.(type) {
 	case *pb.AdminMessage_SetConfig:
-		return r.setConfig(v.SetConfig), true
+		fd := v.SetConfig.ProtoReflect().WhichOneof(configOneof)
+		if fd == nil {
+			return "", nil, pb.Routing_BAD_REQUEST
+		}
+		id := "config." + string(fd.Name())
+		if id == "config.device_ui" || id == "config.sessionkey" {
+			return "", nil, pb.Routing_NONE // firmware treats these as no-ops
+		}
+		before := r.payload(id)
+		c := proto.Clone(v.SetConfig).(*pb.Config)
+		if dev := c.GetDevice(); dev != nil {
+			if dev.NodeInfoBroadcastSecs < 3600 {
+				dev.NodeInfoBroadcastSecs = 3600 // min_node_info_broadcast_secs
+			}
+			if dev.RebroadcastMode == pb.Config_DeviceConfig_NONE && (dev.Role == pb.Config_DeviceConfig_ROUTER || dev.Role == pb.Config_DeviceConfig_ROUTER_LATE) {
+				dev.RebroadcastMode = pb.Config_DeviceConfig_ALL
+			}
+		}
+		if p := c.GetPower(); p != nil && p.OnBatteryShutdownAfterSecs > 0 && p.OnBatteryShutdownAfterSecs < 30 {
+			p.OnBatteryShutdownAfterSecs = 30
+		}
+		r.configs[id] = c
+		return id, before, pb.Routing_NONE
 	case *pb.AdminMessage_SetModuleConfig:
 		fd := v.SetModuleConfig.ProtoReflect().WhichOneof(moduleOneof)
 		if fd == nil {
-			return pb.Routing_BAD_REQUEST, true
+			return "", nil, pb.Routing_BAD_REQUEST
 		}
 		id := "module." + string(fd.Name())
 		if r.modules[id] == nil {
-			return pb.Routing_NONE, true // firmware ignores types it does not handle
+			return "", nil, pb.Routing_NONE // firmware ignores types it does not handle
 		}
+		before := r.payload(id)
 		m := proto.Clone(v.SetModuleConfig).(*pb.ModuleConfig)
 		if ni := m.GetNeighborInfo(); ni != nil && ni.UpdateInterval < 14400 {
 			ni.UpdateInterval = 21600 // default_neighbor_info_broadcast_secs
 		}
 		r.modules[id] = m
+		return id, before, pb.Routing_NONE
 	case *pb.AdminMessage_SetChannel:
 		c := v.SetChannel
 		if c.GetIndex() < 0 || c.GetIndex() >= maxChannels {
-			return pb.Routing_BAD_REQUEST, true
+			return "", nil, pb.Routing_BAD_REQUEST
 		}
 		if c.GetRole() == pb.Channel_PRIMARY {
 			for _, other := range r.channels {
@@ -223,13 +467,15 @@ func (r *simRadio) adminSet(a *pb.AdminMessage) (code pb.Routing_Error, ok bool)
 			}
 		}
 		r.channels[c.GetIndex()] = proto.Clone(c).(*pb.Channel)
+		return "", nil, pb.Routing_NONE // channel sets never reboot
 	case *pb.AdminMessage_SetOwner:
 		o := v.SetOwner
 		for _, name := range []string{o.GetLongName(), o.GetShortName()} {
 			if name != "" && strings.TrimSpace(name) == "" {
-				return pb.Routing_BAD_REQUEST, true
+				return "", nil, pb.Routing_BAD_REQUEST
 			}
 		}
+		before := r.payload("owner")
 		if o.GetLongName() != "" {
 			r.owner.LongName = o.GetLongName()
 		}
@@ -240,31 +486,7 @@ func (r *simRadio) adminSet(a *pb.AdminMessage) (code pb.Routing_Error, ok bool)
 		if o.IsUnmessagable != nil {
 			r.owner.IsUnmessagable = proto.Bool(o.GetIsUnmessagable())
 		}
+		return "owner", before, pb.Routing_NONE
 	}
-	return pb.Routing_NONE, true
-}
-
-func (r *simRadio) setConfig(c *pb.Config) pb.Routing_Error {
-	fd := c.ProtoReflect().WhichOneof(configOneof)
-	if fd == nil {
-		return pb.Routing_BAD_REQUEST
-	}
-	id := "config." + string(fd.Name())
-	if id == "config.device_ui" || id == "config.sessionkey" {
-		return pb.Routing_NONE // firmware treats these as no-ops
-	}
-	c = proto.Clone(c).(*pb.Config)
-	if dev := c.GetDevice(); dev != nil {
-		if dev.NodeInfoBroadcastSecs < 3600 {
-			dev.NodeInfoBroadcastSecs = 3600 // min_node_info_broadcast_secs
-		}
-		if dev.RebroadcastMode == pb.Config_DeviceConfig_NONE && (dev.Role == pb.Config_DeviceConfig_ROUTER || dev.Role == pb.Config_DeviceConfig_ROUTER_LATE) {
-			dev.RebroadcastMode = pb.Config_DeviceConfig_ALL
-		}
-	}
-	if p := c.GetPower(); p != nil && p.OnBatteryShutdownAfterSecs > 0 && p.OnBatteryShutdownAfterSecs < 30 {
-		p.OnBatteryShutdownAfterSecs = 30
-	}
-	r.configs[id] = c
-	return pb.Routing_NONE
+	return "", nil, pb.Routing_BAD_REQUEST
 }

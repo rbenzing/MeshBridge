@@ -11,7 +11,6 @@ import (
 	"github.com/rbenzing/meshbridge/internal/chat"
 	"github.com/rbenzing/meshbridge/internal/notify"
 	mc "github.com/rbenzing/meshbridge/internal/protocol/meshcore"
-	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
 	"github.com/rbenzing/meshbridge/internal/radios"
 	"github.com/rbenzing/meshbridge/internal/session"
 	"github.com/rbenzing/meshbridge/internal/transport"
@@ -117,32 +116,6 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 			respond(w, nil, err)
 		})
 	}
-	api.HandleFunc("GET /api/meshtastic/config", func(w http.ResponseWriter, r *http.Request) {
-		v, e := h.LocalConfig(radio(r), r.URL.Query().Get("section"), nil)
-		respond(w, v, e)
-	})
-	api.HandleFunc("POST /api/meshtastic/config/set", func(w http.ResponseWriter, r *http.Request) {
-		var edit mt.LocalConfigEdit
-		if e := decode(w, r, &edit); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		v, e := h.LocalConfig(radio(r), edit.Section, &edit)
-		respond(w, v, e)
-	})
-	api.HandleFunc("GET /api/meshtastic/display", func(w http.ResponseWriter, r *http.Request) {
-		v, e := h.DisplaySettings(radio(r), nil)
-		respond(w, v, e)
-	})
-	api.HandleFunc("POST /api/meshtastic/display/set", func(w http.ResponseWriter, r *http.Request) {
-		var edit mt.DisplayEdit
-		if e := decode(w, r, &edit); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		v, e := h.DisplaySettings(radio(r), &edit)
-		respond(w, v, e)
-	})
 	api.HandleFunc("POST /api/settings/backup", func(w http.ResponseWriter, r *http.Request) {
 		var v radios.SettingsBackupRequest
 		if e := decode(w, r, &v); e != nil {
@@ -152,14 +125,8 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 		b, e := h.BackupSettings(radio(r), v)
 		respond(w, b, e)
 	})
-	api.HandleFunc("POST /api/settings/restore", func(w http.ResponseWriter, r *http.Request) {
-		var v radios.SettingsRestoreRequest
-		if e := decode(w, r, &v); e != nil {
-			respond(w, nil, e)
-			return
-		}
-		b, e := h.RestoreSettings(radio(r), v)
-		respond(w, b, e)
+	postRoute(api, "settings/restore", func(r *http.Request, v radios.SettingsRestoreRequest) (radios.SettingsPreview, error) {
+		return h.RestoreSettings(radio(r), v)
 	})
 	api.HandleFunc("GET /api/settings/report", func(w http.ResponseWriter, r *http.Request) {
 		v, e := h.ConfigurationReport(radio(r))
@@ -211,6 +178,7 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 		respond(w, info, e)
 	})
 	registerMeshCoreAdmin(api, h, radio)
+	registerMeshtasticAdmin(api, h, radio)
 	api.HandleFunc("POST /api/meshcore/chat", func(w http.ResponseWriter, r *http.Request) {
 		var s struct {
 			Peer    string `json:"peer"`
@@ -420,6 +388,10 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 var LongRoutes = map[string]bool{
 	"meshcore/remote/login": true, "meshcore/remote/status": true, "meshcore/remote/telemetry": true,
 	"meshcore/remote/get": true, "meshcore/remote/set": true,
+	// Meshtastic settings writes wait for the radio to reboot and reconnect
+	// (session.DefaultRebootWait); backup and restore read every section.
+	"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
+	"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true,
 }
 
 // LongRouteTimeout bounds a long route's handler; callers (HTTP write deadline,
@@ -552,7 +524,7 @@ func decode(w http.ResponseWriter, r *http.Request, out any) error {
 		return errors.New("expected JSON")
 	}
 	limit := int64(16384)
-	if r.URL.Path == "/api/settings/restore" {
+	if r.URL.Path == "/api/settings/restore" || r.URL.Path == "/api/meshtastic/restore" {
 		limit = 65536
 	}
 	// Read into a buffer this handler owns so it can be cleared: bodies may carry

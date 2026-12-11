@@ -46,7 +46,7 @@ func Open(ctx context.Context, s Spec) (Link, error) {
 			return meshcore.Simulate(), nil
 		}
 		if s.Protocol == "meshtastic" {
-			return meshtastic.Simulate(), nil
+			return meshtastic.SimulateAt(s.Address)
 		}
 		a, b := net.Pipe()
 		go func() { defer b.Close(); _, _ = io.Copy(b, b) }()

@@ -1,5 +1,5 @@
 # Reference client (Python meshtastic 2.7.11) decoding the bytes MeshBridge's Go builders produce.
-$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py verify internal/protocol/meshtastic/testdata/go_encoded.json
+$ C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py verify internal/protocol/meshtastic/testdata/go_encoded.json
 versions: {'meshtastic': '2.7.11', 'protobuf': '7.37.0', 'python': '3.14.10'}
 PASS go_want_config (2 bytes)
   want_config_id: 42
@@ -43,7 +43,7 @@ PASS go_commit_edit (34 bytes)
 exit=0
 
 # Negative control: one byte changed (want_config_id 42 -> 43) must FAIL.
-$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py verify C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/go_encoded.tampered.json
+$ C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py verify C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/go_encoded.tampered.json
 versions: {'meshtastic': '2.7.11', 'protobuf': '7.37.0', 'python': '3.14.10'}
 FAIL go_want_config (2 bytes)
   want_config_id: 43

@@ -391,7 +391,7 @@ func moduleRules() map[string]map[string]rule {
 			"ble_threshold":              rangeRule(-127, 0, "RSSI dBm; schema default -80"),
 		},
 		"statusmessage": {
-			"node_status": text(79, "nanopb max_size 80; firmware applies it without reboot"),
+			"node_status": text(79, "nanopb max_size 80"),
 		},
 		"traffic_management": {},
 		"tak":                {},
@@ -511,20 +511,6 @@ func sectionTable() []*sectionDef {
 		"module.traffic_management": {AccessUnsupported, firmwareNote},
 		"module.tak":                {AccessUnsupported, firmwareNote},
 	}
-	// Firmware v2.7.26 AdminModule behaviour after a set outside a begin/commit
-	// transaction (commit_edit_settings itself always saves and reboots).
-	reboots := map[string]string{
-		"config.device":        "when role, rebroadcast_mode, button_gpio or buzzer_gpio change",
-		"config.position":      "always",
-		"config.power":         "unless only adc_multiplier_override or powermon_enables change",
-		"config.network":       "always",
-		"config.display":       "when screen_on_secs, flip_screen, oled or displaymode change",
-		"config.lora":          "when preset, region, modem, power, frequency, channel_num or boosted-gain fields change",
-		"config.bluetooth":     "always",
-		"config.security":      "no (v2.7.26 compares the already-applied values)",
-		"module.statusmessage": "no",
-		"owner":                "no",
-	}
 	checks := map[string]func(protoreflect.Message, map[string]bool) error{
 		"config.lora": checkLoRa, "config.bluetooth": checkBluetooth, "config.network": checkNetwork,
 	}
@@ -540,15 +526,8 @@ func sectionTable() []*sectionDef {
 				panic("meshtastic: no request type or rules for " + prefix + name)
 			}
 			s := &sectionDef{id: prefix + name, kind: kind, member: fd, request: req, access: AccessEditable, rules: r, check: checks[prefix+name]}
-			s.reboot = reboots[s.id]
-			if s.reboot == "" && kind == kindModule {
-				s.reboot = "always"
-			}
 			if a, ok := sectionAccess[s.id]; ok {
 				s.access, s.note = a.access, a.note
-			}
-			if s.access != AccessEditable {
-				s.reboot = ""
 			}
 			out = append(out, s)
 		}
@@ -556,8 +535,8 @@ func sectionTable() []*sectionDef {
 	add("config.", configOneof, configRules(), func(n string) (int32, bool) { t, ok := configTypes[n]; return int32(t), ok }, kindConfig)
 	add("module.", moduleOneof, moduleRules(), func(n string) (int32, bool) { t, ok := moduleTypes[n]; return int32(t), ok }, kindModule)
 	for i := int32(0); i < maxChannels; i++ {
-		out = append(out, &sectionDef{id: fmt.Sprintf("channel.%d", i), kind: kindChannel, index: i, access: AccessEditable, rules: channelRules(), check: checkChannel, reboot: "no"})
+		out = append(out, &sectionDef{id: fmt.Sprintf("channel.%d", i), kind: kindChannel, index: i, access: AccessEditable, rules: channelRules(), check: checkChannel})
 	}
-	out = append(out, &sectionDef{id: "owner", kind: kindOwner, access: AccessEditable, rules: ownerRules(), reboot: reboots["owner"]})
+	out = append(out, &sectionDef{id: "owner", kind: kindOwner, access: AccessEditable, rules: ownerRules()})
 	return out
 }

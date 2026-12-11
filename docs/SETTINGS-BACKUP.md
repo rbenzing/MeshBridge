@@ -70,3 +70,14 @@ These settings are not restorable:
 | BLE PIN, private key and flood-scope keys | Secrets that MeshBridge never reads or stores |
 | Remote repeater or room-server settings | They belong to another node and require its password, which is never stored |
 | Settings below their minimum protocol version | They cannot be verified by readback, so they are not backed up |
+
+
+## 0.6.21 — Full Meshtastic backup and restore
+
+`POST /api/meshtastic/backup` `{passphrase (16–1024 bytes), includeSecrets}` reads every readable section — all `config.*` and `module.*` variants except the three unsupported ones (`config.device_ui`, `module.traffic_management`, `module.tak`), the eight channels and the owner — and returns `{bundle}`, sealed with the existing passphrase-based settings vault (format `meshbridge-meshtastic-settings-v2`). It stores the node number, hardware model and firmware version for identity checks. Secret fields are stored only with `includeSecrets: true`.
+
+`POST /api/meshtastic/restore` `{bundle, passphrase}` returns a preview: `{local, model, firmware, secrets, revision, sections:[{section, changes:[{path, current, desired}], secretChanges:[path], skipped:[{path, reason}]}], unsupported:[...]}`. `skipped` lists every difference that will not be restored: read-only or unsupported fields and secrets absent from the bundle. Secret values never appear in a preview. The bundle must come from the same node number, model and firmware.
+
+Each preview section carries the server's `plan` (direct or transaction, with citation). Apply one section at a time with `{bundle, passphrase, section, revision, confirm: true, allowSecrets}`, adding `confirmReboot: true` when the plan restarts the radio. The preview revision is valid for about two minutes and for one write; secret changes are applied only with `allowSecrets`. Each section is written with the same planned strategy as an edit (direct with immediate readback, or transaction with reboot, reconnect and readback); the response carries `applied` and the verified `result`. Preview again before the next section.
+
+Compatibility: bundles of the earlier `meshbridge-local-settings-v1` format (display and extended device/position/power) still restore through `POST /api/settings/restore`, which also requires `confirmReboot: true` when a Meshtastic section's restore would restart the radio. The new restore route refuses them with a pointer to that route.

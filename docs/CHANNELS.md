@@ -5,3 +5,10 @@ MeshCore local Companion only, protocol v3 wire subset. Select the intended radi
 Meshtastic displays read-only channel index, role, name, key format, uplink/downlink flags and configuration-section field numbers. No key bytes, passwords, unknown values or configuration writes are exposed. The inventory is not a complete backup or cryptographic network identity. It reflects only records received in the current session. The app does not claim complete settings compatibility.
 
 Simulator and independent fixed-byte tests are included. Actual firmware interoperability and the desktop runtime are not verified. Specifications consulted: https://github.com/meshcore-dev/MeshCore/blob/main/docs/companion_protocol.md and https://github.com/meshtastic/protobufs/blob/master/meshtastic/channel.proto.
+
+
+## 0.6.21 — Meshtastic channel administration
+
+`GET /api/meshtastic/channels` reads all eight slots (`channel.0`–`channel.7`) through correlated `get_channel_request` (slot + 1). The PSK is redacted (`redacted: true`, `set` tells whether a key exists) unless `secrets=1` is given explicitly. Edit a slot with `POST /api/meshtastic/section/set` and `section: "channel.N"`: `settings.name` (≤ 11 bytes), `role` (slot 0 stays PRIMARY; slots 1–7 DISABLED or SECONDARY), `settings.uplink_enabled`, `settings.downlink_enabled`, `settings.module_settings.position_precision` (0–32), `settings.module_settings.is_muted`, and `settings.psk` (base64; 0, 1 (well-known index 0–10), 16 or 32 bytes) only with `allowSecrets: true`.
+
+Firmware saves channel sets without rebooting (`saveChanges(SEGMENT_CHANNELS, false)`, `AdminModule.cpp:1022-1030`), so channel edits are **direct** writes: set, ACK and an immediate readback in the same session; no reboot confirmation and no automatic reconnect are needed (see DEVICE-SETTINGS.md). The verified readback is applied as the radio's own channel report, so the channel inventory and the Meshtastic network proof change at once and messages queued against the old network are refused. Choose random keys and distribute them securely; one-byte keys are public.

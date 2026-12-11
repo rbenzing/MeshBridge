@@ -241,6 +241,8 @@ type SettingsRestoreRequest struct {
 	Section    string `json:"section"`
 	Revision   string `json:"revision"`
 	Confirm    bool   `json:"confirm"`
+	// ConfirmReboot acknowledges that a Meshtastic settings restore restarts the radio.
+	ConfirmReboot bool `json:"confirmReboot,omitempty"`
 }
 type SettingsPreview struct {
 	Current           localSettings `json:"current"`
@@ -561,7 +563,7 @@ func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPrevi
 	clear(e.backupKey[:])
 	if r.Section == "display" {
 		d := desired.Display
-		_, err = e.Manager.DisplaySettings(&mt.DisplayEdit{Local: current.Local, Revision: displayRevision, Confirm: true, ScreenOnSeconds: &d.ScreenOnSeconds, Flip: &d.Flip, CarouselSeconds: &d.CarouselSeconds, Bold: &d.Bold, WakeOnMotion: &d.WakeOnMotion})
+		_, err = h.displayWrite(e, &mt.DisplayEdit{Local: current.Local, Revision: displayRevision, Confirm: true, ConfirmReboot: r.ConfirmReboot, ScreenOnSeconds: &d.ScreenOnSeconds, Flip: &d.Flip, CarouselSeconds: &d.CarouselSeconds, Bold: &d.Bold, WakeOnMotion: &d.WakeOnMotion})
 	} else if strings.HasPrefix(r.Section, "mt-") {
 		section := strings.TrimPrefix(r.Section, "mt-")
 		changes := map[string]uint32{}
@@ -570,7 +572,7 @@ func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPrevi
 				changes[name] = value
 			}
 		}
-		_, err = e.Manager.LocalConfig(section, &mt.LocalConfigEdit{Local: current.Local, Section: section, Revision: extendedRevisions[section], Confirm: true, Changes: changes})
+		_, err = h.localConfigWrite(e, section, &mt.LocalConfigEdit{Local: current.Local, Section: section, Revision: extendedRevisions[section], Confirm: true, ConfirmReboot: r.ConfirmReboot, Changes: changes})
 	} else if strings.HasPrefix(r.Section, "channel:") {
 		// Only exact section names generated above are allowed. Restore just one
 		// slot, then force a fresh full inventory preview before the next write.

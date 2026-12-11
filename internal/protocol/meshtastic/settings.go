@@ -53,7 +53,6 @@ type sectionDef struct {
 	request int32                        // AdminMessage ConfigType or ModuleConfigType
 	access  Access
 	note    string
-	reboot  string // firmware reboot behaviour after set outside a transaction
 	rules   map[string]rule
 	check   func(m protoreflect.Message, changed map[string]bool) error
 }
@@ -87,9 +86,9 @@ type SectionInfo struct {
 	ID     string `json:"id"`
 	Access Access `json:"access"`
 	Note   string `json:"note,omitempty"`
-	// Reboot describes when firmware v2.7.26 reboots after a set outside a
-	// begin/commit transaction ("" for sections MeshBridge cannot write).
-	Reboot string `json:"reboot,omitempty"`
+	// Firmware is the v2.7.26 reboot/Bluetooth behaviour on set (nil for
+	// sections MeshBridge cannot write).
+	Firmware *FirmwareEffect `json:"firmware,omitempty"`
 }
 
 // Sections lists every settings section in schema order: config.*, module.*,
@@ -97,7 +96,11 @@ type SectionInfo struct {
 func Sections() []SectionInfo {
 	out := make([]SectionInfo, 0, len(sectionsOrder))
 	for _, s := range sectionsOrder {
-		out = append(out, SectionInfo{s.id, s.access, s.note, s.reboot})
+		info := SectionInfo{ID: s.id, Access: s.access, Note: s.note}
+		if e, err := FirmwareEffectOf(s.id); err == nil {
+			info.Firmware = &e
+		}
+		out = append(out, info)
 	}
 	return out
 }
@@ -290,7 +293,7 @@ func scalarValue(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
 	case protoreflect.StringKind:
 		return v.String()
 	case protoreflect.BytesKind:
-		return append([]byte(nil), v.Bytes()...)
+		return append([]byte{}, v.Bytes()...) // never nil: JSON encodes it as "", not null
 	case protoreflect.MessageKind:
 		out := map[string]any{}
 		v.Message().Range(func(f protoreflect.FieldDescriptor, x protoreflect.Value) bool {

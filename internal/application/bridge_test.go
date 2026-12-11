@@ -36,7 +36,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	}
 	call("radios/add", "", `{"id":"second"}`)
 	call("profiles/save", "", `{"name":"demo","spec":{"kind":"simulator","protocol":"meshtastic"},"auto":false}`)
-	call("connect", "second", `{"kind":"simulator","protocol":"meshtastic","auto":false}`)
+	call("connect", "second", `{"kind":"simulator","protocol":"meshtastic","address":"bridge-lifecycle","auto":true}`)
 	until := time.Now().Add(5 * time.Second)
 	for {
 		var s struct {
@@ -64,7 +64,7 @@ func TestBridgeLifecycle(t *testing.T) {
 	if err = json.Unmarshal([]byte(call("meshtastic/display", "second", "")), &live); err != nil || live.Revision == "" {
 		t.Fatal(live, err)
 	}
-	edit := fmt.Sprintf(`{"local":%d,"revision":%q,"confirm":true,"screenOnSeconds":120,"flip":true,"carouselSeconds":90,"bold":true,"wakeOnMotion":true}`, live.Local, live.Revision)
+	edit := fmt.Sprintf(`{"local":%d,"revision":%q,"confirm":true,"confirmReboot":true,"screenOnSeconds":120,"flip":true,"carouselSeconds":90,"bold":true,"wakeOnMotion":true}`, live.Local, live.Revision)
 	if _, e := b.Request("meshtastic/display/set", "default", edit); e == nil {
 		t.Fatal("wrong radio accepted")
 	}
@@ -80,7 +80,7 @@ func TestBridgeLifecycle(t *testing.T) {
 			t.Fatal(cfg, err)
 		}
 		name := map[string]string{"device": "disableLED", "position": "smartBroadcast", "power": "minimumWake"}[section]
-		payload := fmt.Sprintf(`{"local":%d,"section":%q,"revision":%q,"confirm":true,"changes":{%q:1}}`, cfg.Local, section, cfg.Revision, name)
+		payload := fmt.Sprintf(`{"local":%d,"section":%q,"revision":%q,"confirm":true,"confirmReboot":true,"changes":{%q:1}}`, cfg.Local, section, cfg.Revision, name)
 		if _, e := b.Request("meshtastic/config/set", "default", payload); e == nil {
 			t.Fatal("wrong session accepted")
 		}

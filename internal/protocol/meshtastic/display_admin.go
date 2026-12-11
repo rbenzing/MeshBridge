@@ -8,9 +8,11 @@ import (
 
 // DisplayEdit exposes only local, non-RF display settings. A fresh read is required.
 type DisplayEdit struct {
-	Local           uint32  `json:"local"`
-	Revision        string  `json:"revision"`
-	Confirm         bool    `json:"confirm"`
+	Local    uint32 `json:"local"`
+	Revision string `json:"revision"`
+	Confirm  bool   `json:"confirm"`
+	// ConfirmReboot acknowledges that the committed write restarts the radio.
+	ConfirmReboot   bool    `json:"confirmReboot"`
 	ScreenOnSeconds *uint32 `json:"screenOnSeconds"`
 	Flip            *bool   `json:"flip"`
 	CarouselSeconds *uint32 `json:"carouselSeconds"`
@@ -110,8 +112,22 @@ func EditDisplayConfig(config []byte, edit DisplayEdit) ([]byte, DisplayInfo, er
 	if e != nil {
 		return nil, d, e
 	}
+	changes, e := DisplayChanges(edit)
+	if e != nil {
+		return nil, d, e
+	}
+	out, _, e := EditSection("config.display", config, changes, EditOptions{})
+	if e != nil {
+		return nil, d, e
+	}
+	d, e = ValidateDisplayConfig(out)
+	return out, d, e
+}
+
+// DisplayChanges maps a legacy display edit onto config.display field paths.
+func DisplayChanges(edit DisplayEdit) (map[string]any, error) {
 	if !edit.Confirm || (edit.ScreenOnSeconds == nil && edit.Flip == nil && edit.CarouselSeconds == nil && edit.Bold == nil && edit.WakeOnMotion == nil) {
-		return nil, d, errors.New("explicit confirmation and display change required")
+		return nil, errors.New("explicit confirmation and display change required")
 	}
 	changes := map[string]any{}
 	for name, v := range map[string]*uint32{"screen_on_secs": edit.ScreenOnSeconds, "auto_screen_carousel_secs": edit.CarouselSeconds} {
@@ -124,10 +140,5 @@ func EditDisplayConfig(config []byte, edit DisplayEdit) ([]byte, DisplayInfo, er
 			changes[name] = *v
 		}
 	}
-	out, _, e := EditSection("config.display", config, changes, EditOptions{})
-	if e != nil {
-		return nil, d, e
-	}
-	d, e = ValidateDisplayConfig(out)
-	return out, d, e
+	return changes, nil
 }

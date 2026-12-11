@@ -162,26 +162,9 @@ func FuzzEditSection(f *testing.F) {
 			t.Fatal("unknown fields changed")
 		}
 		for i := range before.Fields {
-			if before.Fields[i].Path != field.Path && !equalValue(normalise(before.Fields[i].Value), normalise(after.Fields[i].Value)) {
+			if before.Fields[i].Path != field.Path && !sameAny(before.Fields[i].Value, after.Fields[i].Value) {
 				t.Fatalf("unedited field %s changed", before.Fields[i].Path)
 			}
 		}
 	})
-}
-
-// normalise makes nested message values comparable.
-func normalise(v any) any {
-	if l, ok := v.([]any); ok {
-		out := make([]any, len(l))
-		for i, x := range l {
-			if m, ok := x.(map[string]any); ok {
-				b, _ := json.Marshal(m)
-				out[i] = string(b)
-			} else {
-				out[i] = x
-			}
-		}
-		return out
-	}
-	return v
 }

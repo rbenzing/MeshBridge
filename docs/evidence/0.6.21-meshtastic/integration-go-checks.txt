@@ -1,0 +1,21 @@
+commit: e356da69a22648cd2df413e33bd7539d8803ab30 (the following commit only adds this log)
+$ gofmt -l .
+exit=0
+$ go vet ./...
+exit=0
+$ go test -count=1 ./...
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/application	24.790s
+ok  	github.com/rbenzing/meshbridge/internal/chat	3.115s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	0.359s
+ok  	github.com/rbenzing/meshbridge/internal/notify	0.448s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	3.108s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	4.211s
+?   	github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/radios	9.392s
+ok  	github.com/rbenzing/meshbridge/internal/session	6.641s
+ok  	github.com/rbenzing/meshbridge/internal/storage	0.634s
+ok  	github.com/rbenzing/meshbridge/internal/transport	3.849s
+ok  	github.com/rbenzing/meshbridge/internal/vault	1.374s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	0.816s
+exit=0

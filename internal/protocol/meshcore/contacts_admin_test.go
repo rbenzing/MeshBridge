@@ -6,8 +6,10 @@ import (
 	"time"
 )
 
+// Manual contact mode (CMD_SET_OTHER_PARAMS 38) and PUSH_CODE_NEW_ADVERT both
+// first ship in companion-v1.5.0 (FIRMWARE_VER_CODE 4), so v3 is not exercised.
 func TestManualContactLifecycle(t *testing.T) {
-	for _, version := range []byte{3, 5, 7} {
+	for _, version := range []byte{4, 5, 7} {
 		c := Start(simulateVersion(version))
 		defer c.Close()
 		until := time.Now().Add(3 * time.Second)

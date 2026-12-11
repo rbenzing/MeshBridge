@@ -205,6 +205,22 @@ func (c *Client) executeDevice(r deviceRequest) (DeviceSettings, error, bool) {
 				if d.ClientRepeat == nil {
 					return DeviceSettings{}, errors.New("client repeat state not reported"), false
 				}
+				// With client repeat on, the firmware rejects any frequency outside
+				// its allowed repeat ranges (MyMesh.cpp:1430, 1017-1037); refuse
+				// before the network proof is discarded.
+				if *d.ClientRepeat {
+					rp, e := c.exchange([]byte{cmdGetAllowedRepeatFq}, respAllowedRepeatFreq)
+					if e != nil {
+						return DeviceSettings{}, e, true
+					}
+					ranges, e := decodeRepeatFrequencies(rp)
+					if e != nil {
+						return DeviceSettings{}, e, true
+					}
+					if !inRanges(v.RF.FrequencyKHz, ranges) {
+						return DeviceSettings{}, errors.New("client repeat is on and the new frequency is not an allowed repeat frequency; turn client repeat off first"), false
+					}
+				}
 				p = modemCommand(*v.RF, *d.ClientRepeat)
 			}
 			// A modem edit may change the logical network. Discard the old

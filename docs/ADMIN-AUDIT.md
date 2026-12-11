@@ -188,6 +188,8 @@ A verified flash also updates the inventory's firmware, so the next connection i
 
 Defaults: receipts for 365 days and at most 100,000 receipts; devices (with their firmware history) not seen for 730 days. Bounds: `receiptDays` and `deviceDays` 1–3650, `maxReceipts` 1000–1,000,000. Fixed caps: 4096 devices, 1000 firmware events per device. Retention applies at open, at most hourly while receipts are written, and immediately when changed; it removes receipts from the start of the chain (prefix only), as `internal/observe` removes history older than its window. Changing retention is itself recorded (`audit.retention`, changed field names).
 
+Schema rules: the store records its kind (`audit-aead`) and schema version (1). A database with a newer version is refused (MeshBridge does not start; do not downgrade). A later version that changes the schema must migrate older versions in place inside one transaction, keeping the chain verifiable (or recording an explicit new anchor), and must keep the key and purpose. An installation without the store gets a new, empty store and key on first open; the other stores are not touched.
+
 Operator deletion: one device (its receipts become authenticated tombstones; its inventory record and firmware history are removed) or everything (receipts, inventory, firmware history; the chain restarts from a new anchor). Each deletion is recorded as an `audit.delete` receipt that names only `device` or `all`. Deletion is not secure erasure (see `secure_delete` and the limits in ENCRYPTION.md).
 
 ## 6. HTTP API

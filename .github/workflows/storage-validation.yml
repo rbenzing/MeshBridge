@@ -18,7 +18,14 @@ jobs:
           python-version: '3.12'
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
-      - run: go test ./...
+      - name: go test ./... (failures are also published as annotations)
+        shell: bash
+        run: |
+          set -o pipefail
+          go test ./... 2>&1 | tee go-test.log || {
+            grep -E -- '--- FAIL|^FAIL|panic:|_test\.go:[0-9]+:' go-test.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
       - run: go vet ./...
       - if: runner.os == 'Linux'
         run: go test -race ./...

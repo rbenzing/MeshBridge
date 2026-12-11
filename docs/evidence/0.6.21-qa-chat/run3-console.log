@@ -1,0 +1,54 @@
+test_01_multi_radio_isolation (__main__.ChatE2E.test_01_multi_radio_isolation)
+Meshtastic x2 and MeshCore at once; traffic never crosses radios. ... ok
+test_02_meshtastic_direct_channel_labels (__main__.ChatE2E.test_02_meshtastic_direct_channel_labels)
+Channel and direct, outgoing and incoming; no ACK claimed; one frame per send. ... ok
+test_03_meshcore_direct_channel_labels (__main__.ChatE2E.test_03_meshcore_direct_channel_labels)
+Channel (unconfirmed) and direct (ACK) labels, unknown and ambiguous contacts refused. ... ok
+test_04_history_search_unread_delete_export (__main__.ChatE2E.test_04_history_search_unread_delete_export) ... ok
+test_05_offline_outbox_restart_manual_release (__main__.ChatE2E.test_05_offline_outbox_restart_manual_release)
+Queue offline, restart the host, reconnect without auto-send, then release explicitly. ... ok
+test_06_wrong_radio_and_stale_identity_refused (__main__.ChatE2E.test_06_wrong_radio_and_stale_identity_refused) ... ok
+test_07_network_change_blocks_release_reconnect (__main__.ChatE2E.test_07_network_change_blocks_release_reconnect)
+A MeshCore channel slot write changes the network proof; old drafts stay queued. ... ok
+test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe) ... FAIL
+test_09_keyboard_only (__main__.ChatE2E.test_09_keyboard_only) ... ok
+
+======================================================================
+FAIL: test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "c:\GIT\MeshBridge\.claude\worktrees\agent-af6c0165853deb6fe\test\e2e_browser_chat.py", line 518, in test_08_accessibility_axe
+    self.assertEqual(blocking, [], 'serious/critical axe violations')
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [('initial-disconnected', 'aria-prohibited[46 chars]s'])] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+('initial-disconnected', 'aria-prohibited-attr', 'serious', 2, ['#log', '#historyRecords'])
+
++ []
+- [('initial-disconnected',
+-   'aria-prohibited-attr',
+-   'serious',
+-   2,
+-   ['#log', '#historyRecords'])] : serious/critical axe violations
+
+----------------------------------------------------------------------
+Ran 9 tests in 126.766s
+
+FAILED (failures=1)
+
+Scenario results:
+  PASS    14.2s  test_01_multi_radio_isolation
+  PASS    14.0s  test_02_meshtastic_direct_channel_labels
+  PASS     9.3s  test_03_meshcore_direct_channel_labels
+  PASS    16.7s  test_04_history_search_unread_delete_export
+  PASS    29.0s  test_05_offline_outbox_restart_manual_release
+  PASS    15.3s  test_06_wrong_radio_and_stale_identity_refused
+  PASS    17.9s  test_07_network_change_blocks_release_reconnect
+  FAIL     6.6s  test_08_accessibility_axe
+  PASS     3.7s  test_09_keyboard_only
+  axe initial-disconnected: violations aria-prohibited-attr(serious)x2; needs review none
+  axe meshtastic-chat-history-outbox: violations none; needs review aria-prohibited-attr(serious)x3
+  axe meshcore-chat-history: violations none; needs review aria-prohibited-attr(serious)x3
+E2E browser chat suite: FAIL

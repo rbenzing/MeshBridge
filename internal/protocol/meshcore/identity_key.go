@@ -327,8 +327,9 @@ type IdentityImportResult struct {
 }
 
 // ImportIdentityKey writes a private key and verifies by re-reading SELF_INFO
-// that the radio reports the key's public identity. The network proof and the
-// remote logins are discarded before the write; on success the session ends
+// that the radio reports the key's public identity. The network proof is
+// discarded before the write and the remote logins once the radio accepts the
+// key; on success the session ends
 // (the identity it was bound to no longer exists) and the caller reconnects.
 func (c *Client) ImportIdentityKey(r IdentityImportRequest) (IdentityImportResult, error) {
 	return runOp(c, localOpWait, func() (IdentityImportResult, error, bool) {
@@ -358,10 +359,10 @@ func (c *Client) ImportIdentityKey(r IdentityImportRequest) (IdentityImportResul
 		if s.Key == want {
 			return IdentityImportResult{}, errors.New("radio already uses this identity; nothing imported"), false
 		}
+		// Fail safe: the proof is discarded before sending, as for RF edits.
 		c.mu.Lock()
 		clear(c.networkSlots)
 		c.s.Self.Network = ""
-		clear(c.remote)
 		c.mu.Unlock()
 		reply, e := c.exchange(cmd, respOK, respErr, respDisabled)
 		if e != nil {
@@ -373,6 +374,10 @@ func (c *Client) ImportIdentityKey(r IdentityImportRequest) (IdentityImportResul
 		case respErr:
 			return IdentityImportResult{}, rejected("identity import", reply), false
 		}
+		// Logins were made under the previous identity.
+		c.mu.Lock()
+		clear(c.remote)
+		c.mu.Unlock()
 		// freshSelf refuses a changed key by design; read SELF_INFO directly.
 		p, e := c.exchange(append([]byte{1, 3, 0, 0, 0, 0, 0, 0}, []byte("MeshBridge")...), 5)
 		if e != nil {

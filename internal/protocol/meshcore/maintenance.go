@@ -218,7 +218,6 @@ func (c *Client) FactoryReset(r FactoryResetRequest) (MaintenanceResult, error) 
 		c.mu.Lock()
 		clear(c.networkSlots)
 		c.s.Self.Network = ""
-		clear(c.remote)
 		c.mu.Unlock()
 		reply, dropped, e := c.fire(append([]byte{cmdFactoryReset}, "reset"...), resetSettle)
 		if e != nil {
@@ -226,6 +225,11 @@ func (c *Client) FactoryReset(r FactoryResetRequest) (MaintenanceResult, error) 
 			return out, fmt.Errorf("factory reset command may not have been delivered: %w", e), true
 		}
 		out.Sent, out.LinkDropped, out.SessionEnded = true, dropped, true
+		if reply == nil || reply[0] != respErr || len(reply) < 2 || reply[1] != 1 {
+			c.mu.Lock()
+			clear(c.remote) // the radio may have lost its identity and contacts
+			c.mu.Unlock()
+		}
 		switch {
 		case reply == nil:
 			out.Outcome = "factory reset sent; current firmware disables its host interfaces before erasing, so no confirmation is possible. Reconnect: the radio is expected to report a new identity."

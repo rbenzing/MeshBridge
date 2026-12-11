@@ -268,8 +268,12 @@ func TestIdentityKeyExportImport(t *testing.T) {
 func TestIdentityKeyRefusedByFirmware(t *testing.T) {
 	// The default simulator models a build without ENABLE_PRIVATE_KEY_EXPORT/
 	// IMPORT: RESP_CODE_DISABLED is a non-fatal refusal.
-	c, _ := startSim(t, pinnedVersion, false)
+	fastRemoteTimeouts(t)
+	c, _ := startSim(t, pinnedVersion, true)
 	id := c.Snapshot().Self.Key
+	if _, e := c.RemoteLogin(RemoteLoginRequest{Identity: id, Key: repeaterKey, Password: "sim-admin", Confirm: true}); e != nil {
+		t.Fatal(e)
+	}
 	if _, e := c.ExportIdentityKey(IdentityExportRequest{Identity: id, Confirm: true}); e == nil || !strings.Contains(e.Error(), "disables") || !c.Snapshot().Ready {
 		t.Fatal(e)
 	}
@@ -277,6 +281,10 @@ func TestIdentityKeyRefusedByFirmware(t *testing.T) {
 	k := newIdentityKey(pub, prv)
 	if _, e := c.ImportIdentityKey(IdentityImportRequest{Identity: id, Key: k, Confirm: true, AcceptIdentityReplace: true}); e == nil || !strings.Contains(e.Error(), "disables") || !c.Snapshot().Ready {
 		t.Fatal(e)
+	}
+	// A refused import keeps the logins: the identity did not change.
+	if len(c.RemoteSessions()) != 1 {
+		t.Fatal("refused import changed the session state")
 	}
 	// Import is gated to v8+ (contacts reloaded from companion-v1.8.0); export from v3.
 	c7, s7 := startSim(t, 7, false)

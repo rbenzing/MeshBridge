@@ -145,6 +145,8 @@ type sim struct {
 	// failFormat makes a v7-v8 factory reset fail with ERR_CODE_FILE_IO_ERROR
 	// and no reboot, as companion-v1.7.3 to v1.11.0 do when formatting fails.
 	failFormat atomic.Bool
+	// failSave makes a key import fail with ERR_CODE_FILE_IO_ERROR (MyMesh.cpp:1542).
+	failSave atomic.Bool
 }
 
 // simLink is one host connection to the simulated companion.
@@ -944,6 +946,10 @@ func (s *sim) maintenance(p []byte) {
 		pub := derivePublicKey(p[1:65])
 		if s.need(9) && (pub[0] == 0 || pub[0] == 0xff) { // validatePrivateKey, companion-v1.12.0+
 			s.fail(6)
+			return
+		}
+		if s.failSave.Load() {
+			s.fail(5)
 			return
 		}
 		s.pub, s.prv = pub, append([]byte(nil), p[1:65]...)

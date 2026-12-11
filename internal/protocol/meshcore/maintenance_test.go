@@ -273,7 +273,7 @@ func TestDevicePIN(t *testing.T) {
 	// Redaction of the request in every output form.
 	r := DevicePINRequest{Identity: id, PIN: "987654", Confirm: true}
 	j, _ = json.Marshal(r)
-	for _, out := range []string{r.String(), r.GoString(), fmt.Sprintf("%v %+v %#v", r, r, r), string(j)} {
+	for _, out := range []string{r.String(), r.GoString(), fmt.Sprintf("%v %+v %#v %d %x %q %s", r, r, r, r, r, r, r), fmt.Sprintf("%+v", []any{r, &r}), string(j)} {
 		if strings.Contains(out, "987654") {
 			t.Fatal("PIN not redacted:", out)
 		}

@@ -45,16 +45,29 @@ func TestDerivePublicKey(t *testing.T) {
 	if checkKeyPair(other, prv) == nil || checkKeyPair(pub[:31], prv) == nil {
 		t.Fatal("mismatched pair accepted")
 	}
-	// The firmware refuses public keys with a 0x00/0xFF prefix (src/Identity.cpp:82-83).
+	// Firmware from companion-v1.12.0 refuses public keys with a 0x00/0xFF
+	// prefix on import (src/Identity.cpp:82-83); older firmware accepted them,
+	// so such a key can still be exported and sealed, but not imported.
 	for i := 0; ; i++ {
 		seed := sha512.Sum512([]byte{byte(i), byte(i >> 8), 'r'})
 		p, k := orlpKey(seed[:32])
 		if p[0] == 0 || p[0] == 0xff {
-			if e := checkKeyPair(p, k); e == nil || !strings.Contains(e.Error(), "reserved") {
+			if e := checkKeyPair(p, k); e != nil {
+				t.Fatal("reserved-prefix key not exportable:", e)
+			}
+			if e := checkImportable(p, k); e == nil || !strings.Contains(e.Error(), "reserved") {
 				t.Fatal(e)
 			}
 			break
 		}
+	}
+	// A scalar with the top bit set derives another key in the firmware's ref10
+	// code, so it is refused before the destructive write.
+	big := append([]byte(nil), prv...)
+	big[31] |= 0x80
+	bp := derivePublicKey(big)
+	if checkKeyPair(bp[:], big) != nil || checkImportable(bp[:], big) == nil {
+		t.Fatal("out-of-range scalar accepted for import")
 	}
 }
 
@@ -245,6 +258,10 @@ func TestIdentityKeyExportImport(t *testing.T) {
 	if hasCommand(dev, cmdImportPrivateKey) || !c.Snapshot().Ready {
 		t.Fatal("refused import reached the radio")
 	}
+	// A factory-reset expectation fails when the identity did not change.
+	if chk, e := c.CheckReconnect(ReconnectExpectation{Operation: OpFactoryReset, Identity: fresh, IdentityMayChange: true}); e == nil || chk.Fresh {
+		t.Fatal("unchanged identity accepted as a completed factory reset", chk)
+	}
 	// Restore the original identity: verified by SELF_INFO, session ended.
 	imp, e := c.ImportIdentityKey(IdentityImportRequest{Identity: fresh, Key: key, Confirm: true, AcceptIdentityReplace: true})
 	if e != nil || !imp.Verified || !imp.SessionEnded || imp.Identity != original || imp.PreviousIdentity != fresh || imp.Risk != RiskDestructive ||
@@ -299,5 +316,27 @@ func TestIdentityKeyRefusedByFirmware(t *testing.T) {
 	s7.mu.Unlock()
 	if sent {
 		t.Fatal("v7 import sent")
+	}
+}
+
+// A save failure after the radio started writing the identity ends the
+// session: storage may hold part of the new identity.
+func TestIdentityImportSaveFailure(t *testing.T) {
+	s, l := newSimWith(pinnedVersion, false, false)
+	s.mu.Lock()
+	s.keyBuild = true
+	s.mu.Unlock()
+	s.failSave.Store(true)
+	c := Start(l)
+	t.Cleanup(func() { c.Close() })
+	wait(t, c, func(v Snapshot) bool { return v.Ready })
+	pub, prv := orlpKey(simDeviceSeed)
+	res, e := c.ImportIdentityKey(IdentityImportRequest{Identity: c.Snapshot().Self.Key, Key: newIdentityKey(pub, prv), Confirm: true, AcceptIdentityReplace: true})
+	if e == nil || !res.SessionEnded || res.Verified || res.Reconnect.Identity != "" {
+		t.Fatalf("%+v %v", res, e)
+	}
+	waitEnded(t, c)
+	if !strings.Contains(c.Snapshot().Error, "failed while saving") {
+		t.Fatal(c.Snapshot().Error)
 	}
 }

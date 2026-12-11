@@ -170,19 +170,34 @@ func parseIdentityPayload(p []byte) (pub, prv []byte, err error) {
 	return pub, prv, nil
 }
 
-// checkKeyPair applies the firmware's import rules ahead of a destructive write:
-// the scalar must derive the recorded public key, which must not start with
-// 0x00 or 0xFF (src/Identity.cpp:78-83).
+// checkKeyPair requires that the scalar derives the recorded public key. It is
+// applied to exported and unsealed keys; checkImportable adds the import rules.
 func checkKeyPair(pub, prv []byte) error {
 	if len(pub) != 32 || len(prv) != 64 {
 		return errors.New("malformed identity key")
 	}
-	if pub[0] == 0x00 || pub[0] == 0xff {
-		return errors.New("identity public key uses a reserved 0x00/0xFF prefix")
-	}
 	d := derivePublicKey(prv)
 	if !bytes.Equal(d[:], pub) {
 		return errors.New("identity private key does not match its public key")
+	}
+	return nil
+}
+
+// checkImportable applies the firmware's import rules ahead of a destructive
+// write: a matching pair, a scalar below 2^255 (ref10 ge_scalarmult_base, used
+// by ed25519_derive_pub, requires prv[31] <= 127; a larger scalar would derive
+// another public key on the radio than here), and no 0x00/0xFF public key
+// prefix (validatePrivateKey from companion-v1.12.0, src/Identity.cpp:78-83).
+// Older firmware accepted those prefixes, so export does not apply this rule.
+func checkImportable(pub, prv []byte) error {
+	if e := checkKeyPair(pub, prv); e != nil {
+		return e
+	}
+	if prv[31]&0x80 != 0 {
+		return errors.New("identity private key scalar is out of range")
+	}
+	if pub[0] == 0x00 || pub[0] == 0xff {
+		return errors.New("identity public key uses a reserved 0x00/0xFF prefix")
 	}
 	return nil
 }
@@ -342,7 +357,7 @@ func (c *Client) ImportIdentityKey(r IdentityImportRequest) (IdentityImportResul
 		var cmd []byte
 		var want string
 		if e := r.Key.with(func(pub, prv []byte) error {
-			if e := checkKeyPair(pub, prv); e != nil {
+			if e := checkImportable(pub, prv); e != nil {
 				return e
 			}
 			want = hex.EncodeToString(pub)
@@ -364,31 +379,42 @@ func (c *Client) ImportIdentityKey(r IdentityImportRequest) (IdentityImportResul
 		clear(c.networkSlots)
 		c.s.Self.Network = ""
 		c.mu.Unlock()
+		out := IdentityImportResult{Risk: RiskDestructive, PreviousIdentity: s.Key, SessionEnded: true, At: time.Now().UTC()}
 		reply, e := c.exchange(cmd, respOK, respErr, respDisabled)
 		if e != nil {
-			return IdentityImportResult{}, e, true
+			out.Outcome = "no reply to the import: the radio's identity is unknown; reconnect and check which public key it reports"
+			return out, e, true
 		}
-		switch reply[0] {
-		case respDisabled:
+		switch {
+		case reply[0] == respDisabled:
 			return IdentityImportResult{}, errors.New("this firmware build disables private key import (ENABLE_PRIVATE_KEY_IMPORT)"), false
-		case respErr:
+		case reply[0] == respErr && len(reply) >= 2 && (reply[1] == 1 || reply[1] == 6):
+			// Unsupported command or key refused by validatePrivateKey: nothing saved.
 			return IdentityImportResult{}, rejected("identity import", reply), false
+		case reply[0] == respErr:
+			// ERR_CODE_FILE_IO_ERROR (1542) or unknown: storage may hold part of
+			// the new identity, which a reboot would load.
+			out.Outcome = "the radio failed while saving the identity; storage state is unknown; reconnect and verify before any write"
+			c.endSession("identity import failed while saving; reconnect and verify")
+			return out, rejected("identity import", reply), true
 		}
-		// Logins were made under the previous identity.
+		// Accepted from here on: the reconnect must find the key's identity.
+		out.Reconnect = ReconnectExpectation{Operation: OpIdentityImport, Identity: want}
 		c.mu.Lock()
-		clear(c.remote)
+		clear(c.remote) // logins were made under the previous identity
 		c.mu.Unlock()
 		// freshSelf refuses a changed key by design; read SELF_INFO directly.
 		p, e := c.exchange(append([]byte{1, 3, 0, 0, 0, 0, 0, 0}, []byte("MeshBridge")...), 5)
-		if e != nil {
-			return IdentityImportResult{}, e, true
+		var now Self
+		if e == nil {
+			now, e = self(p)
 		}
-		now, e := self(p)
 		if e != nil {
-			return IdentityImportResult{}, e, true
+			out.Outcome = "the radio accepted the key but its identity could not be re-read; reconnect and call CheckReconnect"
+			c.endSession("identity key accepted but unverified; reconnect and verify")
+			return out, fmt.Errorf("identity key accepted but not verified: %w", e), true
 		}
-		out := IdentityImportResult{Risk: RiskDestructive, PreviousIdentity: s.Key, Identity: now.Key, SessionEnded: true, At: time.Now().UTC(),
-			Reconnect: ReconnectExpectation{Operation: OpIdentityImport, Identity: want}}
+		out.Identity = now.Key
 		if now.Key != want {
 			out.Outcome = "radio accepted the key but reports another public key; reconnect and verify before any write"
 			c.endSession("identity import readback mismatch; reconnect and verify")

@@ -284,6 +284,12 @@ func (c *Client) CheckReconnect(x ReconnectExpectation) (ReconnectCheck, error) 
 		if out.IdentityChanged && !x.IdentityMayChange {
 			return out, errors.New("radio identity differs from the expected identity after " + x.Operation + "; do not write until the device is identified"), false
 		}
+		// A factory reset always creates a new random identity (MyMesh.cpp:935-943):
+		// an unchanged key means the erase most likely did not happen.
+		if x.IdentityMayChange && !out.IdentityChanged {
+			out.Fresh = false
+			return out, errors.New("radio still reports its previous identity: the factory reset was probably not performed; check the device before any write"), false
+		}
 		return out, nil, false
 	})
 }
@@ -306,6 +312,9 @@ func (r DevicePINRequest) String() string {
 	return fmt.Sprintf("{Identity:%s PIN:[redacted] ResetToDefault:%t Confirm:%t}", r.Identity, r.ResetToDefault, r.Confirm)
 }
 func (r DevicePINRequest) GoString() string { return r.String() }
+
+// Format applies to every verb, so %d or %x cannot print the PIN.
+func (r DevicePINRequest) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(r.String())) }
 func (r DevicePINRequest) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		Identity       string `json:"identity"`
@@ -380,12 +389,12 @@ func (c *Client) SetDevicePIN(r DevicePINRequest) (DevicePINResult, error) {
 		if reply[0] != respOK {
 			return DevicePINResult{}, rejected("BLE PIN", reply), false
 		}
+		out := DevicePINResult{Risk: RiskWrite, Default: r.ResetToDefault, Pending: pinPending}
 		p, _, e := c.deviceQuery()
 		if e != nil {
-			return DevicePINResult{}, e, true
+			return out, fmt.Errorf("BLE PIN accepted but not verified: %w", e), true
 		}
 		defer clear(p)
-		out := DevicePINResult{Risk: RiskWrite, Default: r.ResetToDefault, Pending: pinPending}
 		if subtle.ConstantTimeCompare(p[4:8], want) != 1 {
 			return out, errors.New("BLE PIN readback mismatch; set it again before relying on it"), false
 		}

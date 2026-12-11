@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from 'react';
-import {api,save,ask,openBackup,message,isUnverified,intRanges,rebootPrompt,boundsText,validateField,MtSectionInfo,MtSection,MtField,MtPlan,MtResult,MtRestorePreview,MtRestoreSection} from './api';
+import {api,save,ask,openBackup,message,isUnverified,needsKey,intRanges,rebootPrompt,boundsText,validateField,MtSectionInfo,MtSection,MtField,MtPlan,MtResult,MtRestorePreview,MtRestoreSection} from './api';
 import {Run,Field,Check,Records,Item,Status,useMounted,useLongOp} from './ui';
 
 type Props={radio:string;run:Run;busy:boolean};
@@ -57,7 +57,6 @@ function typed(f:MtField,text:string):unknown{
  return text;
 }
 const pskHint='An empty key on a SECONDARY channel uses the primary channel’s key. One-byte keys (0 = no encryption, 1–10 = public default key) are refused when enabling a slot unless set explicitly.';
-const needsKey=(e:string)=>e.includes('set an explicit settings.psk');
 
 /** Typed editor for one section, driven by the field metadata (FieldMeta) returned with the read. */
 function SectionEditor({radio,section,editable}:{radio:string;section:string;editable:boolean}){

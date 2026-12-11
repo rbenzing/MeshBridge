@@ -93,6 +93,7 @@ type simNode struct {
 	admin    bool // current login is admin
 	loggedIn bool
 	cli      map[string]string
+	pw       map[string]string // admin, guest, ro (never readable through the simulated CLI)
 }
 
 type sim struct {
@@ -175,16 +176,15 @@ func newSimWith(version byte, remote, behaviours bool) (*sim, io.ReadWriteCloser
 			{simSilentByte, 2, "Sim silent", 2, false, true}, {simUnknownByte, 9, "Sim unknown", 0, false, false}} {
 			c := simContact(n.b, n.role, n.name, 1)
 			s.saved[string(c[1:33])] = c
-			role := "repeater"
-			if n.role == 3 {
-				role = "room_server"
-			}
+			role := map[byte]string{2: "repeater", 3: "room_server", 4: "sensor"}[n.role]
 			s.nodes[string(c[1:33])] = &simNode{contact: c, legacy: n.legacy, silent: n.silent, level: n.level, cli: map[string]string{
 				"name": n.name, "advert.interval": "120", "flood.advert.interval": "12", "advert.loc": "none", "repeat": "on",
 				"allow.read.only": "off", "flood.max": "64", "flood.max.advert": "8", "flood.max.unscoped": "64", "owner.info": "",
 				"loop.detect": "off", "af": "1.0", "rxdelay": "0.0", "txdelay": "0.5", "direct.txdelay": "0.2",
 				"agc.reset.interval": "0", "path.hash.mode": "0", "cad": "off", "role": role,
-				"public.key": fmt.Sprintf("%x", c[1:33]), "radio": "910.525,62.5,7,5", "freq": "910.525", "tx": "20", "dutycycle": "50.0%"}}
+				"public.key": fmt.Sprintf("%x", c[1:33]), "radio": "910.525,62.5,7,5", "freq": "910.525", "tx": "20", "dutycycle": "50.0%",
+				"lat": "0.0", "lon": "0.0"},
+				pw: map[string]string{"admin": "sim-admin", "guest": "sim-guest", "ro": ""}}
 		}
 	}
 	go s.serve()
@@ -477,6 +477,10 @@ func (s *sim) admin(p []byte) {
 		s.login(p)
 	case p[0] == cmdSendStatusReq && len(p) >= 33:
 		s.request(p[1:33], pushStatusResponse)
+	case p[0] == cmdSendTelemetryReq && len(p) == 4 && s.need(5):
+		// Self telemetry (MyMesh.cpp:1691-1710): voltage 4.12 V and MCU temperature 21.5 C.
+		r := append([]byte{pushTelemetryResponse, 0}, simKey(simSelfByte)[:6]...)
+		s.send(append(r, 1, 116, 0x01, 0x9c, 1, 103, 0x00, 0xd7))
 	case p[0] == cmdSendTelemetryReq && len(p) >= 36 && s.need(5):
 		s.request(p[4:36], pushTelemetryResponse)
 	case p[0] == cmdLogout && len(p) >= 33:
@@ -625,19 +629,23 @@ func (s *sim) login(p []byte) {
 	}
 	pw := string(p[33:])
 	prefix := p[1:7]
-	if pw != "sim-admin" && pw != "sim-guest" {
+	readOnly := n.pw["ro"] != "" && pw == n.pw["ro"]
+	if pw != n.pw["admin"] && pw != n.pw["guest"] && !readOnly {
 		s.send(append([]byte{pushLoginFail, 0}, prefix...))
 		return
 	}
-	n.loggedIn, n.admin = true, pw == "sim-admin"
+	n.loggedIn, n.admin = true, pw == n.pw["admin"]
 	if n.legacy {
 		s.send(append([]byte{pushLoginSuccess, 0}, prefix...))
 		return
 	}
 	isAdmin, perms := byte(0), byte(0)
-	if n.admin {
+	switch {
+	case n.admin:
 		isAdmin, perms = 1, 3
-	} else if n.contact[33] == 3 {
+	case readOnly:
+		perms = 1
+	case n.contact[33] == 3:
 		perms = 2
 	}
 	r := append([]byte{pushLoginSuccess, isAdmin}, prefix...)
@@ -701,6 +709,17 @@ func (s *sim) cli(c []byte, text string) {
 		reply = "batt:4012 mV usb:n/a solar_chg:n/a ext:no charger:no"
 	case text == "neighbors":
 		reply = "-none-"
+	case strings.HasPrefix(text, "password "):
+		// CommonCLI.cpp:269-280: must differ from guest/ro; echoes the new password.
+		v := text[9:]
+		if v == n.pw["guest"] || (n.pw["ro"] != "" && v == n.pw["ro"]) {
+			reply = "Error, must differ from guest and ro passwords"
+		} else {
+			if !s.ignoreSets.Load() {
+				n.pw["admin"] = v
+			}
+			reply = "password now: " + v
+		}
 	case strings.HasPrefix(text, "get "):
 		if v, ok := n.cli[text[4:]]; ok {
 			reply = "> " + v
@@ -718,11 +737,59 @@ func (s *sim) cli(c []byte, text string) {
 	s.enqueue(append(r, prefix+reply...))
 }
 
+// simFtoa approximates StrHelper::ftoa: a float32 printed with up to 7
+// fraction digits, trailing zeros removed but one kept (TxtDataHelpers.cpp:56-135).
+func simFtoa(f float64) string {
+	v := strings.TrimRight(strconv.FormatFloat(float64(float32(f)), 'f', 7, 64), "0")
+	if strings.HasSuffix(v, ".") {
+		v += "0"
+	}
+	return v
+}
+
 func (s *sim) cliSet(n *simNode, k, v string) string {
-	if _, ok := n.cli[k]; !ok || k == "role" || k == "public.key" || k == "radio" || k == "freq" || k == "tx" || k == "dutycycle" {
+	switch k {
+	case "guest.password", "ro.password": // CommonCLI.cpp:492-511
+		key := map[string]string{"guest.password": "guest", "ro.password": "ro"}[k]
+		if v != "" && (v == n.pw["admin"] || (key == "guest" && v == n.pw["ro"]) || (key == "ro" && v == n.pw["guest"])) {
+			return "Error, must differ from other passwords"
+		}
+		if !s.ignoreSets.Load() {
+			n.pw[key] = v
+		}
+		return "OK"
+	}
+	if _, ok := n.cli[k]; !ok || k == "role" || k == "public.key" || k == "freq" || k == "dutycycle" {
 		return "unknown config: " + k
 	}
 	switch k {
+	case "radio": // CommonRadioPrefs.cpp:55-74, stored until reboot
+		parts := strings.Split(v, ",")
+		if len(parts) != 4 {
+			return "Error, invalid radio params"
+		}
+		f, e1 := strconv.ParseFloat(parts[0], 32)
+		bw, e2 := strconv.ParseFloat(parts[1], 32)
+		sf, e3 := strconv.Atoi(parts[2])
+		cr, e4 := strconv.Atoi(parts[3])
+		if e1 != nil || e2 != nil || e3 != nil || e4 != nil || f < 150 || f > 2500 || sf < 5 || sf > 12 || cr < 5 || cr > 8 || bw < 7 || bw > 500 {
+			return "Error, invalid radio params"
+		}
+		bws := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(bw, 'f', 3, 64), "0"), ".")
+		if !s.ignoreSets.Load() {
+			n.cli["radio"] = fmt.Sprintf("%s,%s,%d,%d", simFtoa(f), bws, sf, cr)
+			n.cli["freq"] = simFtoa(f)
+		}
+		return "OK - reboot to apply"
+	case "tx": // CommonRadioPrefs.cpp:157-162: atoi into int8
+		m, _ := strconv.Atoi(v)
+		v = strconv.Itoa(int(int8(m)))
+	case "lat", "lon": // CommonCLI.cpp:537-546: atof
+		f, e := strconv.ParseFloat(v, 64)
+		if e != nil {
+			f = 0
+		}
+		v = simFtoa(f)
 	case "advert.interval":
 		m, e := strconv.Atoi(v)
 		if e != nil || (m > 0 && m < 60) || m > 240 {

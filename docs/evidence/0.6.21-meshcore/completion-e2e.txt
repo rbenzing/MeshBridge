@@ -1,0 +1,18 @@
+Scenario results:
+  PASS    12.3s  test_01_multi_radio_isolation
+  PASS    19.1s  test_02_meshtastic_delivery_labels
+  PASS     9.2s  test_03_meshcore_direct_channel_labels
+  PASS    16.6s  test_04_history_search_unread_delete_export
+  PASS    29.0s  test_05_offline_outbox_restart_manual_release
+  PASS    15.2s  test_06_wrong_radio_and_stale_identity_refused
+  PASS    17.9s  test_07_network_change_blocks_release_reconnect
+  PASS     6.6s  test_08_accessibility_axe
+  PASS     3.7s  test_09_keyboard_only
+  PASS    18.8s  test_10_incoming_messages_and_unread
+  PASS    22.9s  test_11_meshcore_ack_outcomes
+  PASS     3.5s  test_12_broadcast_history_label_matches_docs
+  axe initial-disconnected: violations none; needs review none
+  axe meshtastic-chat-history-outbox: violations none; needs review none
+  axe meshcore-chat-history: violations none; needs review none
+E2E browser chat suite: PASS
+exit: 0 (run after final code). Playwright 1.66.0, axe-core 4.14.1

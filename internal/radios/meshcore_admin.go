@@ -91,3 +91,10 @@ func (h *Hub) CoreRemoteGet(e *Entry, r mc.RemoteGetRequest) (mc.RemoteValue, er
 func (h *Hub) CoreRemoteSet(e *Entry, r mc.RemoteSetRequest) (mc.RemoteValue, error) {
 	return coreRemote(e, func(m *session.Manager) (mc.RemoteValue, error) { return m.CoreRemoteSet(r) })
 }
+func (h *Hub) CoreSelfTelemetry(e *Entry) (mc.Telemetry, error) {
+	return coreLocked(e, func(m *session.Manager) (mc.Telemetry, error) { return m.CoreSelfTelemetry() })
+}
+func (h *Hub) CoreRemotePassword(e *Entry, r mc.RemotePasswordRequest) error {
+	_, err := coreRemote(e, func(m *session.Manager) (struct{}, error) { return struct{}{}, m.CoreRemotePassword(r) })
+	return err
+}

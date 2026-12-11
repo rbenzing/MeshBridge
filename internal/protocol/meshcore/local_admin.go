@@ -763,3 +763,32 @@ func (c *Client) ExportContact(identity, key string) (string, error) {
 		return hex.EncodeToString(reply[1:]), nil, false
 	})
 }
+
+// ---- Companion self telemetry (CMD_SEND_TELEMETRY_REQ 39 without a key) ----
+
+// SelfTelemetry reads this companion's own sensors. The 4-byte form of
+// CMD_SEND_TELEMETRY_REQ is answered at once by PUSH_CODE_TELEMETRY_RESPONSE
+// carrying the companion's own key prefix, with every permission bit set, so it
+// can include GPS coordinates (MyMesh.cpp:1691-1710). Read-only.
+func (c *Client) SelfTelemetry() (Telemetry, error) {
+	return runOp(c, localOpWait, func() (Telemetry, error, bool) {
+		if !c.Capabilities().SelfTelemetry {
+			return Telemetry{}, errors.New("self telemetry requires companion protocol v6-v14"), false
+		}
+		k, e := decodeKey(c.Snapshot().Self.Key)
+		if e != nil {
+			return Telemetry{}, e, false
+		}
+		w := &remoteWait{codes: []byte{pushTelemetryResponse}, prefix: k[:6], acceptErr: true}
+		c.wait = w
+		defer func() { c.wait = nil }()
+		if e = c.write([]byte{cmdSendTelemetryReq, 0, 0, 0}); e != nil {
+			return Telemetry{}, e, true
+		}
+		if e, fatal := c.awaitRemote(remoteTimeoutFloor, false); e != nil {
+			// The companion answers synchronously; silence means the reply stream is unreliable.
+			return Telemetry{}, e, fatal || !strings.HasPrefix(e.Error(), "radio rejected")
+		}
+		return decodeTelemetry(w.frame[8:]), nil, false
+	})
+}

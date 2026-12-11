@@ -55,6 +55,7 @@ All routes are under `/api/` and are also available through the in-process bridg
 | `GET meshcore/radio-options` | — | `{clientRepeat?, pathHashMode?, repeatFrequencies}` |
 | `POST meshcore/radio-options/set` | `{identity, clientRepeat, expectedClientRepeat}` or `{identity, pathHashMode, expectedPathHashMode}`, plus `confirm` | RadioOptions |
 | `GET meshcore/diagnostics` | — | `{batteryMV, storageUsedKB?, storageTotalKB?, core?, radio?, packets?}` |
+| `GET meshcore/telemetry` | — | `{records:[{channel, type, name, values}], undecoded}`: the companion's own sensors (v6+); may include GPS |
 | `POST meshcore/advert` | `{identity, flood, confirm}` | `{ok}` |
 | `GET meshcore/contact?key=` | — | `{contact, advertPath?}` |
 | `POST meshcore/contact/operation` | `{identity, key, action: "reset-path" \| "share", confirm}` | ContactDetail |
@@ -74,11 +75,12 @@ Remote routes act on a saved repeater, room server or sensor. The contact's adve
 | `POST meshcore/remote/status` | `{identity, key}` | RemoteStatus |
 | `POST meshcore/remote/telemetry` | `{identity, key}` | `{records:[{channel, type, name, values}], undecoded}` |
 | `POST meshcore/remote/get` | `{identity, key, name}` | `{key, name, value}` |
-| `POST meshcore/remote/set` | `{identity, key, name, expected, value, confirm}` | `{key, name, value}` |
+| `POST meshcore/remote/set` | `{identity, key, name, expected, value, confirm, acceptStrandRisk?}` | `{key, name, value, pending?}`. Settings marked `strandRisk` (`radio`, `tx`) are refused unless `acceptStrandRisk` is true. `pending` explains a deferred effect: `radio` applies at the node's next reboot. |
+| `POST meshcore/remote/password` | `{identity, key, kind: "admin" \| "guest" \| "read-only", password, confirm}` | `{ok}`. Requires a current admin session. The password is never returned or read back. |
 
 Timeouts:
 
-- `remote/login`, `remote/status`, `remote/telemetry`, `remote/get` and `remote/set` wait for a reply relayed from the mesh. Each is bounded at 160 s: the handler sets its own write deadline, and the bridge allows 165 s.
+- `remote/login`, `remote/status`, `remote/telemetry`, `remote/get`, `remote/set` and `remote/password` wait for a reply relayed from the mesh. Each is bounded at 160 s: the handler sets its own write deadline, and the bridge allows 165 s.
 - Every other route keeps its existing timeout (bridge: 30 s).
 - On a route timeout the outcome is uncertain. Refresh before retrying.
 
@@ -104,12 +106,12 @@ The simulator is a synthetic companion reporting `FIRMWARE_VER_CODE` 14, with fi
 |---|---|---|
 | Sim repeater | `44` | Firmware level 2; full status, telemetry and CLI |
 | Sim room | `55` | Firmware level 1 |
-| Sim sensor | `66` | Login and telemetry only |
+| Sim sensor | `66` | Login, telemetry and CLI; status has no firmware reply |
 | Sim legacy | `77` | Repeater with an 8-byte legacy login reply |
 | Sim silent | `88` | Repeater that never answers (remote timeout) |
 | Sim unknown | `99` | Type 9, so all remote capabilities are disabled |
 
-The simulated passwords are `sim-admin` (admin) and `sim-guest`.
+The simulated passwords are `sim-admin` (admin) and `sim-guest`. A read-only password is unset until one is set through `remote/password`. The simulated nodes also emulate `set lat/lon/tx/radio` and the password commands. In both simulators, `GET meshcore/telemetry` returns 4.12 V and 21.5 °C.
 
 ## Limits
 

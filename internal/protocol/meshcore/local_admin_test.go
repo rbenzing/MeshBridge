@@ -138,8 +138,8 @@ func TestCapabilityGates(t *testing.T) {
 		{2, Capabilities{Version: 2}},
 		{15, Capabilities{Version: 15}},
 		{5, Capabilities{Version: 5, Known: true, Advert: true, Contacts: true, CustomVars: true, RemoteLogin: true, RemoteStatus: true, RemoteCLI: true}},
-		{8, Capabilities{Version: 8, Known: true, Advert: true, Contacts: true, CustomVars: true, AdvertPath: true, Storage: true, TelemetryEnv: true, Tuning: true, RemoteLogin: true, RemoteStatus: true, RemoteTelemetry: true, RemoteCLI: true}},
-		{14, Capabilities{14, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true}},
+		{8, Capabilities{Version: 8, Known: true, Advert: true, Contacts: true, CustomVars: true, AdvertPath: true, Storage: true, TelemetryEnv: true, Tuning: true, RemoteLogin: true, RemoteStatus: true, RemoteTelemetry: true, RemoteCLI: true, SelfTelemetry: true}},
+		{14, Capabilities{14, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true}},
 	} {
 		if got := CapabilitiesFor(x.v); got != x.want {
 			t.Fatalf("v%d: %+v", x.v, got)

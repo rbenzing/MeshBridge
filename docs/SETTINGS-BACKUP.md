@@ -70,6 +70,10 @@ These settings are not restorable:
 | BLE PIN, private key and flood-scope keys | Secrets that MeshBridge never reads or stores |
 | Remote repeater or room-server settings | They belong to another node and require its password, which is never stored |
 | Settings below their minimum protocol version | They cannot be verified by readback, so they are not backed up |
+| Companion self telemetry | A read-only measurement (CMD_SEND_TELEMETRY_REQ self form), not a setting |
+| Remote location, TX power, radio and passwords | They belong to the remote node, need its admin session, and passwords are never readable (CommonCLI.cpp:720-723) |
+
+The 0.6.21 completion ticket added no new local setting, so the backup scope is unchanged.
 
 
 ## 0.6.21 — Full Meshtastic backup and restore

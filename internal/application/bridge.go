@@ -36,10 +36,10 @@ var routes = map[string]string{
 	// MeshCore local administration.
 	"meshcore/capabilities": "GET", "meshcore/tuning": "GET", "meshcore/tuning/set": "POST", "meshcore/autoadd": "GET", "meshcore/autoadd/set": "POST",
 	"meshcore/customvars": "GET", "meshcore/customvars/set": "POST", "meshcore/radio-options": "GET", "meshcore/radio-options/set": "POST",
-	"meshcore/diagnostics": "GET", "meshcore/advert": "POST", "meshcore/contact": "GET", "meshcore/contact/operation": "POST", "meshcore/contact/export": "GET",
+	"meshcore/diagnostics": "GET", "meshcore/telemetry": "GET", "meshcore/advert": "POST", "meshcore/contact": "GET", "meshcore/contact/operation": "POST", "meshcore/contact/export": "GET",
 	// MeshCore remote-node administration (long routes: see webapp.LongRoutes).
 	"meshcore/remote/capabilities": "GET", "meshcore/remote/sessions": "GET", "meshcore/remote/settings": "GET", "meshcore/remote/login": "POST",
-	"meshcore/remote/logout": "POST", "meshcore/remote/status": "POST", "meshcore/remote/telemetry": "POST", "meshcore/remote/get": "POST", "meshcore/remote/set": "POST",
+	"meshcore/remote/logout": "POST", "meshcore/remote/status": "POST", "meshcore/remote/telemetry": "POST", "meshcore/remote/get": "POST", "meshcore/remote/set": "POST", "meshcore/remote/password": "POST",
 	// Meshtastic settings administration (writes are long routes).
 	"meshtastic/sections": "GET", "meshtastic/section": "GET", "meshtastic/channels": "GET", "meshtastic/section/plan": "POST", "meshtastic/section/set": "POST",
 	"meshtastic/backup": "POST", "meshtastic/restore": "POST",

@@ -1,0 +1,19 @@
+# source commit: 44f89cc6119ca142a4db2d1848183319a5f02b93; 2026-12-11T02:13:20Z
+$ go test -count=1 ./...
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/application	29.608s
+ok  	github.com/rbenzing/meshbridge/internal/chat	3.851s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	0.294s
+ok  	github.com/rbenzing/meshbridge/internal/notify	0.484s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	18.497s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	4.217s
+?   	github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/radios	67.400s
+ok  	github.com/rbenzing/meshbridge/internal/session	12.253s
+ok  	github.com/rbenzing/meshbridge/internal/storage	0.451s
+ok  	github.com/rbenzing/meshbridge/internal/transport	3.914s
+ok  	github.com/rbenzing/meshbridge/internal/vault	1.163s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	1.522s
+EXIT=0
+$ go vet ./...
+EXIT=0

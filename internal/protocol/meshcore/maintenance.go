@@ -142,7 +142,21 @@ func (c *Client) fire(cmd []byte, settle time.Duration) (reply []byte, dropped b
 		case <-c.stop:
 			return nil, false, errClosed
 		case <-c.readErr:
-			return nil, true, nil
+			// The reader queues every frame before reporting the error, so a
+			// reply sent just before the restart (factory reset OK on older
+			// firmware) is still waiting here and takes precedence.
+			for {
+				select {
+				case p := <-c.frames:
+					if p[0] >= 0x80 {
+						c.push(p)
+						continue
+					}
+					return p, true, nil
+				default:
+					return nil, true, nil
+				}
+			}
 		case <-t.C:
 			return nil, false, nil
 		case p := <-c.frames:

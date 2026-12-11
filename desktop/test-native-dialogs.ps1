@@ -159,13 +159,14 @@ try {
 
   # 5. Real open dialog imports a backup bundle; malformed files are rejected in Go.
   Select-Option $window 'Protocol' 1 'Meshtastic'
-  $openBackup = 'Open encrypted backup' + [char]0x2026 # keep this script ASCII for Windows PowerShell 5.1
+  # Meshtastic radios use the full settings backup panel; the open dialog is the same native OpenBackup binding.
+  $openBackup = 'Open full backup' + [char]0x2026 # keep this script ASCII for Windows PowerShell 5.1
   Invoke-Button $window 'Connect'
   Invoke-Button $window 'Settings'
   $good = Join-Path $files 'backup-good.json'; '{"bundle":"uia-native-dialog-test"}' | Set-Content -Encoding ascii -NoNewline $good
   $bad = Join-Path $files 'backup-bad.json'; '{"bundle":"x","extra":1}' | Set-Content -Encoding ascii -NoNewline $bad
   Complete-FileDialog (Open-Dialog $window $openBackup 'Open encrypted MeshBridge settings backup') $good
-  $null = Wait-For 'backup loaded' { Find-Text $window 'Encrypted backup loaded' }
+  $null = Wait-For 'backup loaded' { Find-Text $window 'Backup loaded' }
   Write-Host 'PASS open dialog: backup bundle loaded'
   Complete-FileDialog (Open-Dialog $window $openBackup 'Open encrypted MeshBridge settings backup') $bad
   $null = Wait-For 'invalid backup error' { Find-Text $window 'invalid backup file' }

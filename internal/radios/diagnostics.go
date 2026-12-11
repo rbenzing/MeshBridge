@@ -119,9 +119,10 @@ func (h *Hub) DiagnosticCapture(ctx context.Context, req diagnostics.CaptureRequ
 	}
 	res.Opened = true
 	d := time.Duration(req.Seconds) * time.Second
-	cctx, stop := context.WithTimeout(ctx, d)
+	cctx, stop := context.WithTimeout(ctx, d+time.Second)
 	defer stop()
-	// Close the link at the deadline so a read blocked in the OS returns.
+	// Close the link shortly after the deadline so a read blocked in the OS
+	// returns (the serial links bound each read at about 100 ms).
 	closer := context.AfterFunc(cctx, func() { link.Close() })
 	start := time.Now()
 	data, ended, rerr := diagnostics.Capture(cctx, readOnly{link}, d, req.MaxBytes)

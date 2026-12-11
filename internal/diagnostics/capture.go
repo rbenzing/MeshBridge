@@ -104,11 +104,11 @@ func Capture(ctx context.Context, r io.Reader, d time.Duration, max int) (data [
 	defer poll.Stop()
 	<-poll.C
 	for {
-		if ctx.Err() != nil {
-			return data, "cancelled", nil
-		}
 		if !time.Now().Before(deadline) {
 			return data, "time", nil
+		}
+		if ctx.Err() != nil {
+			return data, "cancelled", nil
 		}
 		want := min(len(buf), max-len(data))
 		n, e := r.Read(buf[:want])
@@ -117,11 +117,11 @@ func Capture(ctx context.Context, r io.Reader, d time.Duration, max int) (data [
 			return data, "size", nil
 		}
 		if e != nil {
-			if ctx.Err() != nil {
-				return data, "cancelled", nil
-			}
 			if !time.Now().Before(deadline) {
 				return data, "time", nil // the link was closed at the deadline
+			}
+			if ctx.Err() != nil {
+				return data, "cancelled", nil
 			}
 			if errors.Is(e, io.EOF) || errors.Is(e, io.ErrClosedPipe) {
 				return data, "closed", nil

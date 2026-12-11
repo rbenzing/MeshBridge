@@ -344,12 +344,13 @@ func TestBridgeDeviceSettings(t *testing.T) {
 		t.Fatal(raw, e)
 	}
 	p := inventory.Pending[0]
+	savedBefore := len(inventory.Saved)
 	body, _ = json.Marshal(map[string]any{"identity": inventory.Identity, "key": p.Contact.Key, "revision": p.Revision, "action": "approve", "confirm": true})
 	raw, e = b.Request("meshcore/contacts/set", "default", string(body))
 	if e != nil {
 		t.Fatal(raw, e)
 	}
-	if e = json.Unmarshal([]byte(raw), &inventory); e != nil || len(inventory.Pending) != 0 || len(inventory.Saved) != 2 {
+	if e = json.Unmarshal([]byte(raw), &inventory); e != nil || len(inventory.Pending) != 0 || len(inventory.Saved) != savedBefore+1 {
 		t.Fatal(raw, e)
 	}
 	for _, route := range []string{"settings/report", "state"} {

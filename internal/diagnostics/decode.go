@@ -70,8 +70,9 @@ type state struct {
 	red      *Redactor
 	res      *Result
 	byCode   map[string]int
-	open     int // index into res.Panics of the report still collecting lines, or -1
-	restarts int // "Rebooting..." and brownout lines
+	open     int    // index into res.Panics of the report still collecting lines, or -1
+	restarts int    // "Rebooting..." and brownout lines
+	text     string // the line being decoded
 	dropped  int
 }
 
@@ -161,6 +162,7 @@ func Decode(input []byte, opts DecodeOptions) Result {
 }
 
 func decodeLine(st *state, text string, line int) {
+	st.text = text
 	if m := reReset.FindStringSubmatch(text); m != nil {
 		st.open = -1 // a reset ends any crash report
 		code, _ := strconv.ParseUint(m[1], 16, 8)

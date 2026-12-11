@@ -261,7 +261,7 @@ var rules = []rule{
 		core, _ := strconv.Atoi(m[1])
 		st.openPanic(Panic{Kind: "exception", Reason: m[2], Core: &core, Line: line})
 		if strings.HasPrefix(m[2], "Interrupt wdt timeout") {
-			st.add(codeIntWDT, line, m[0], m[2])
+			st.add(codeIntWDT, line, st.text, m[2])
 			return "", false
 		}
 		return m[2], true
@@ -299,10 +299,10 @@ var rules = []rule{
 		v, err := strconv.ParseInt(m[1], 10, 32)
 		code, ok := mtCriticalCodes[int32(v)]
 		if err != nil || !ok {
-			st.add(codeMTCriticalUnknown, line, m[0], "code "+m[1])
+			st.add(codeMTCriticalUnknown, line, st.text, "code "+m[1])
 			return "", false
 		}
-		st.add(code, line, m[0], "")
+		st.add(code, line, st.text, "")
 		return "", false
 	}},
 	{codeMTRadioProbe, regexp.MustCompile(`No (RF95|SX1262|SX1268|LLCC68|LR1110|LR1120|LR1121|SX1280|STM32WL)( radio| radio with (?:TCXO|XTAL)[^\r\n]*)$`), func(_ *state, m []string, _ int) (string, bool) {

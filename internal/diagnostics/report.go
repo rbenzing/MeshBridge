@@ -106,7 +106,7 @@ func BuildReport(in ReportInput) Report {
 		radios, rep.Truncated = radios[:MaxRadios], true
 	}
 	for i, r := range radios {
-		d := RadioDiagnostic{ID: r.ID, Kind: r.Kind, Protocol: r.Protocol, Address: red.String(r.Address), Connected: r.Connected, Ready: r.Ready,
+		d := RadioDiagnostic{ID: red.String(r.ID), Kind: r.Kind, Protocol: r.Protocol, Address: red.String(r.Address), Connected: r.Connected, Ready: r.Ready,
 			Retrying: r.Retrying, Busy: r.Busy, Firmware: red.String(r.Firmware), Model: red.String(r.Model)}
 		if !red.IncludesIdentifiers() {
 			if r.ID != "default" {
@@ -199,7 +199,11 @@ func renderText(r Report) string {
 	if r.Log != nil {
 		fmt.Fprintf(&b, "\nLog: %d bytes, %d lines, %d resets, %d crash reports\n", r.Log.Bytes, r.Log.Lines, len(r.Log.Resets), len(r.Log.Panics))
 		for _, p := range r.Log.Panics {
-			fmt.Fprintf(&b, "  crash (%s) %s line %d; backtrace %s (not symbolised: needs the firmware ELF)\n", p.Kind, p.Reason, p.Line, strings.Join(p.Backtrace, " "))
+			fmt.Fprintf(&b, "  crash (%s) %s line %d; backtrace %s (not symbolised: needs the firmware ELF", p.Kind, p.Reason, p.Line, strings.Join(p.Backtrace, " "))
+			if p.ELFSHA256 != "" {
+				fmt.Fprintf(&b, " with SHA-256 %s", p.ELFSHA256)
+			}
+			b.WriteString(")\n")
 		}
 		writeFindings(&b, "Log findings", r.Log.Findings)
 	}

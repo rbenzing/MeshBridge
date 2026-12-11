@@ -81,8 +81,8 @@ func keyValue(mark string) func([]string) string {
 // Always-removed classes. Order matters: user directories before generic
 // paths, Wi-Fi secrets before generic key/value names.
 var privatePatterns = []pattern{
-	{regexp.MustCompile(`(?i)\b((?:wifi_?)?(?:ssid|psk|pass(?:word)?|pwd|passphrase)\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)`), keyValue(markWiFi)},
-	{regexp.MustCompile(`(?i)(WiFi access point\s+)("[^"]*"|\S+)`), keyValue(markWiFi)},
+	{regexp.MustCompile(`(?i)\b((?:wifi_?)?(?:ssid|psk|pass(?:word)?|pwd|passphrase)\s*[=:]\s*)("[^"]*"\S*|'[^']*'\S*|\S+)`), keyValue(markWiFi)},
+	{regexp.MustCompile(`(?i)(WiFi access point\s+)("[^"]*"\S*|\S+)`), keyValue(markWiFi)},
 	{regexp.MustCompile(`(?i)\b(lat(?:itude)?|lon(?:gitude)?|lng|alt(?:itude)?)(_?i)?(\s*[=:]\s*)[-+]?\d+(?:\.\d+)?`), func(m []string) string { return m[1] + m[2] + m[3] + markCoord }},
 	{regexp.MustCompile(`[-+]?\b\d{1,3}\.\d{4,}\s*,\s*[-+]?\d{1,3}\.\d{4,}\b`), fixed(markCoord)},
 	{regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`), fixed(markIP)},
@@ -101,7 +101,7 @@ var identifierPatterns = []pattern{
 	{regexp.MustCompile(`(?i)\b((?:from|fr|to|dest|src|sender|node|nodenum|node_?num|node_?id|my_?node_?num|num|id)\s*[=:]\s*)(?:0x[0-9a-f]{1,8}|\d{5,10})\b`), keyValue(markNode)},
 	{regexp.MustCompile(`\b[0-9A-Fa-f]{64}\b`), nil}, // replaced in String: keeps an ELF build hash
 	{regexp.MustCompile(`(?:^|[^A-Za-z0-9+/])([A-Za-z0-9+/]{43}=)`), func(m []string) string { return strings.Replace(m[0], m[1], markKey, 1) }},
-	{regexp.MustCompile(`(?i)\b((?:long_?name|short_?name|owner|node_?name|device_?name|ble_?name|name)\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)`), keyValue(markName)},
+	{regexp.MustCompile(`(?i)\b((?:long_?name|short_?name|owner|node_?name|device_?name|ble_?name|name)\s*[=:]\s*)("[^"]*"\S*|'[^']*'\S*|\S+)`), keyValue(markName)},
 	{regexp.MustCompile(`\bMeshtastic_[0-9A-Fa-f]{4}\b`), fixed(markName)},
 	{regexp.MustCompile(`\bMeshCore-[^\s"',;)]+`), fixed(markName)},
 }
@@ -123,11 +123,21 @@ func apply(s string, p pattern) string {
 	})
 }
 
-// String returns s with private data replaced by markers.
+// String returns s with private data replaced by markers. Replacing one
+// value can expose a neighbour to a pattern (word boundaries change), so
+// passes repeat until the text is stable; the result is idempotent.
 func (r *Redactor) String(s string) string {
-	if s == "" {
-		return s
+	for i := 0; i < 8 && s != ""; i++ {
+		next := r.pass(s)
+		if next == s {
+			break
+		}
+		s = next
 	}
+	return s
+}
+
+func (r *Redactor) pass(s string) string {
 	for _, l := range r.private {
 		s = replaceFold(s, l, markPriv)
 	}

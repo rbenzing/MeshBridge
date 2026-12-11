@@ -21,14 +21,13 @@ with its LICENSE. Only the import closure of `mesh.proto`, `admin.proto` and
 `telemetry.proto` is vendored, plus the nanopb `.options` files that define the
 firmware's buffer sizes (used as validation bounds).
 
-**Licensing (unresolved, needs an owner decision):** the generated
-`internal/protocol/meshtastic/meshpb` package is derived from GPL-3.0 sources,
-while MeshBridge's `LICENSE` is Apache-2.0. Apache-2.0 code may be combined
-into a GPL-3.0 work, but a distributed MeshBridge binary that links `meshpb`
-must then be offered under GPL-3.0 terms (corresponding source, licence
-notice). The previous hand-written encoder used the same field numbers from the
-same schema. Either accept GPL-3.0 for distributed builds or obtain different
-terms from the Meshtastic project; this change does not alter `LICENSE`.
+**Licensing (resolved 2026-12-10):** the project owner relicensed MeshBridge to
+GPL-3.0 (`LICENSE`, GPL-3.0-only), so the generated
+`internal/protocol/meshtastic/meshpb` package, which is derived from the GPL-3.0 schema, is
+distributed under compatible terms. Distributed binaries must be accompanied by,
+or offer, the corresponding source. Third-party Go and npm dependencies are under
+permissive licences (BSD-3-Clause, MIT, Apache-2.0) that are compatible with
+GPL-3.0; a full licence inventory and SBOM are part of the 0.9.0 release-hardening gate.
 
 ## Regenerating
 

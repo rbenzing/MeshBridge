@@ -77,3 +77,7 @@ Read device, adjust frequency (kHz), bandwidth (Hz), spreading factor and coding
 ### 0.6.20 Meshtastic device, position and power
 
 In the Meshtastic settings panel, select a section, read live settings, then edit allowlisted fields and explicitly confirm. Read-only fields are shown for context. Optional extended encrypted backup includes the supported editable values in all three sections; restore one changed section per preview. Values outside conservative client ranges are not backed up. Changes may affect battery operation and future position broadcasts; no automatic location acquisition. Not a full firmware backup. Native Wails/React and physical devices remain unverified.
+
+## License
+
+MeshBridge is licensed under the GNU General Public License, version 3 only (GPL-3.0-only; see `LICENSE`). Releases up to and including 0.6.20 were published under Apache-2.0. From 0.6.21 the project is GPL-3.0, because it includes code generated from the GPL-3.0 Meshtastic protobuf schema (`third_party/meshtastic-protobufs/`).

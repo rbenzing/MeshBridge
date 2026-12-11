@@ -1,0 +1,227 @@
+# pristine main 92236180b8f52e61ad95808bbdd42401186227d1 (git archive), same command, same axe-core/Playwright
+$ /c/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/pwvenv/Scripts/python.exe -I test/e2e_browser_chat.py --axe C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/axe/package/axe.min.js --evidence C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/e2e-main
+test_01_multi_radio_isolation (__main__.ChatE2E.test_01_multi_radio_isolation)
+Meshtastic x2 and MeshCore at once; traffic never crosses radios. ... FAIL
+test_02_meshtastic_direct_channel_labels (__main__.ChatE2E.test_02_meshtastic_direct_channel_labels)
+Channel and direct, outgoing and incoming; no ACK claimed; one frame per send. ... FAIL
+test_03_meshcore_direct_channel_labels (__main__.ChatE2E.test_03_meshcore_direct_channel_labels)
+Channel (unconfirmed) and direct (ACK) labels, unknown and ambiguous contacts refused. ... ok
+test_04_history_search_unread_delete_export (__main__.ChatE2E.test_04_history_search_unread_delete_export) ... FAIL
+test_05_offline_outbox_restart_manual_release (__main__.ChatE2E.test_05_offline_outbox_restart_manual_release)
+Queue offline, restart the host, reconnect without auto-send, then release explicitly. ... ok
+test_06_wrong_radio_and_stale_identity_refused (__main__.ChatE2E.test_06_wrong_radio_and_stale_identity_refused) ... ok
+test_07_network_change_blocks_release_reconnect (__main__.ChatE2E.test_07_network_change_blocks_release_reconnect)
+A MeshCore channel slot write changes the network proof; old drafts stay queued. ... ok
+test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe) ... FAIL
+test_09_keyboard_only (__main__.ChatE2E.test_09_keyboard_only) ... FAIL
+
+======================================================================
+FAIL: test_01_multi_radio_isolation (__main__.ChatE2E.test_01_multi_radio_isolation)
+Meshtastic x2 and MeshCore at once; traffic never crosses radios.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\main-src\test\e2e_browser_chat.py", line 139, in test_01_multi_radio_isolation
+    expect(rows(page)).to_have_count(2)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\sync_api\_generated.py", line 15433, in to_have_count
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.to_have_count(count=count, timeout=to_milliseconds(timeout))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\_sync_base.py", line 125, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\assertions.py", line 474, in to_have_count
+    await self._expect_impl(
+    ...<5 lines>...
+    )
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\assertions.py", line 122, in _expect_impl
+    _record_soft_or_raise(
+    ~~~~~~~~~~~~~~~~~~~~~^
+        AssertionError(
+        ^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        self._is_soft,
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\_assertions.py", line 50, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to have count '2'
+Actual value: 3 
+Call log:
+  - Expect "to_have_count" locator("#historyRecords > .history-record") with timeout 5000ms
+  - waiting for locator("#historyRecords > .history-record")
+    7 × locator resolved to 0 elements
+      - unexpected value "0"
+    7 × locator resolved to 3 elements
+      - unexpected value "3"
+
+
+======================================================================
+FAIL: test_02_meshtastic_direct_channel_labels (__main__.ChatE2E.test_02_meshtastic_direct_channel_labels)
+Channel and direct, outgoing and incoming; no ACK claimed; one frame per send.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\main-src\test\e2e_browser_chat.py", line 164, in test_02_meshtastic_direct_channel_labels
+    expect(page.locator('#messages')).to_contain_text(f'Sent !{MT_LOCAL} \u2192 !{MT_PEER} [submitted to transport] ch 0: mt-direct')
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\sync_api\_generated.py", line 15178, in to_contain_text
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.to_contain_text(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<4 lines>...
+        )
+        ^
+    )
+    ^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\_sync_base.py", line 125, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\assertions.py", line 306, in to_contain_text
+    await self._expect_impl(
+    ...<9 lines>...
+    )
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\assertions.py", line 122, in _expect_impl
+    _record_soft_or_raise(
+    ~~~~~~~~~~~~~~~~~~~~~^
+        AssertionError(
+        ^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        self._is_soft,
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\_assertions.py", line 50, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to contain text 'Sent !12345678 \u2192 !87654321 [submitted to transport] ch 0: mt-direct'
+Actual value: Sent !12345678 \u2192 !ffffffff [submitted to transport] ch 0: mt-bcastReceived !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-bcastReceived !13572468 \u2192 !ffffffff [received] ch 0: Chatty peer heard: mt-bcastSent !12345678 \u2192 !87654321 [acknowledged by destination] ch 0: mt-directReceived !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-direct 
+Call log:
+  - Expect "to_contain_text" locator("#messages") with timeout 5000ms
+  - waiting for locator("#messages")
+    - locator resolved to <div id="messages" aria-label="Messages">…</div>
+    - unexpected value "Sent !12345678 \u2192 !ffffffff [submitted to transport] ch 0: mt-bcastReceived !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-bcastReceived !13572468 \u2192 !ffffffff [received] ch 0: Chatty peer heard: mt-bcast"
+    13 × locator resolved to <div id="messages" aria-label="Messages">…</div>
+       - unexpected value "Sent !12345678 \u2192 !ffffffff [submitted to transport] ch 0: mt-bcastReceived !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-bcastReceived !13572468 \u2192 !ffffffff [received] ch 0: Chatty peer heard: mt-bcastSent !12345678 \u2192 !87654321 [acknowledged by destination] ch 0: mt-directReceived !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-direct"
+
+Aria snapshot:
+- text: "Sent !12345678 \u2192 !ffffffff [submitted to transport] ch 0: mt-bcast Received !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-bcast Received !13572468 \u2192 !ffffffff [received] ch 0: Chatty peer heard: mt-bcast Sent !12345678 \u2192 !87654321 [acknowledged by destination] ch 0: mt-direct Received !87654321 \u2192 !12345678 [received] ch 0: Echo: mt-direct"
+
+======================================================================
+FAIL: test_04_history_search_unread_delete_export (__main__.ChatE2E.test_04_history_search_unread_delete_export)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\main-src\test\e2e_browser_chat.py", line 251, in test_04_history_search_unread_delete_export
+    expect(page.locator('#allUnread')).to_have_text('4 unread across all radio histories')
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\sync_api\_generated.py", line 15745, in to_have_text
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.to_have_text(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<4 lines>...
+        )
+        ^
+    )
+    ^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\_sync_base.py", line 125, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\assertions.py", line 660, in to_have_text
+    await self._expect_impl(
+    ...<9 lines>...
+    )
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\assertions.py", line 122, in _expect_impl
+    _record_soft_or_raise(
+    ~~~~~~~~~~~~~~~~~~~~~^
+        AssertionError(
+        ^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        self._is_soft,
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\pwvenv\Lib\site-packages\playwright\_impl\_assertions.py", line 50, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to have text '4 unread across all radio histories'
+Actual value: 7 unread across all radio histories 
+Call log:
+  - Expect "to_have_text" locator("#allUnread") with timeout 5000ms
+  - waiting for locator("#allUnread")
+    14 × locator resolved to <p role="status" id="allUnread">7 unread across all radio histories</p>
+       - unexpected value "7 unread across all radio histories"
+
+Aria snapshot:
+- status: 7 unread across all radio histories
+
+======================================================================
+FAIL: test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\main-src\test\e2e_browser_chat.py", line 518, in test_08_accessibility_axe
+    self.assertEqual(blocking, [], 'serious/critical axe violations')
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [('initial-disconnected', 'aria-prohibited[156 chars]s'])] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+('initial-disconnected', 'aria-prohibited-attr', 'serious', 2, ['#log', '#historyRecords'])
+
++ []
+- [('initial-disconnected',
+-   'aria-prohibited-attr',
+-   'serious',
+-   2,
+-   ['#log', '#historyRecords']),
+-  ('meshcore-chat-history',
+-   'aria-prohibited-attr',
+-   'serious',
+-   3,
+-   ['#mcDiag', '#mcRemoteData', '#mcSessions'])] : serious/critical axe violations
+
+======================================================================
+FAIL: test_09_keyboard_only (__main__.ChatE2E.test_09_keyboard_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\<user>\AppData\Local\Temp\claude\s\627711410969\scratchpad\main-src\test\e2e_browser_chat.py", line 569, in test_09_keyboard_only
+    self.assertEqual(sorted(status), ['Echo: keyboard-only', 'keyboard-draft', 'keyboard-only'])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['Chatty peer heard: keyboard-only', 'Echo:[46 chars]nly'] != ['Echo: keyboard-only', 'keyboard-draft', 'keyboard-only']
+
+First differing element 0:
+'Chatty peer heard: keyboard-only'
+'Echo: keyboard-only'
+
+First list contains 1 additional elements.
+First extra element 3:
+'keyboard-only'
+
++ ['Echo: keyboard-only', 'keyboard-draft', 'keyboard-only']
+- ['Chatty peer heard: keyboard-only',
+-  'Echo: keyboard-only',
+-  'keyboard-draft',
+-  'keyboard-only']
+
+----------------------------------------------------------------------
+Ran 9 tests in 126.627s
+
+FAILED (failures=5)
+
+Scenario results:
+  FAIL    17.3s  test_01_multi_radio_isolation
+  FAIL    10.8s  test_02_meshtastic_direct_channel_labels
+  PASS     9.2s  test_03_meshcore_direct_channel_labels
+  FAIL    17.1s  test_04_history_search_unread_delete_export
+  PASS    29.0s  test_05_offline_outbox_restart_manual_release
+  PASS    14.9s  test_06_wrong_radio_and_stale_identity_refused
+  PASS    18.0s  test_07_network_change_blocks_release_reconnect
+  FAIL     6.6s  test_08_accessibility_axe
+  FAIL     3.6s  test_09_keyboard_only
+  axe initial-disconnected: violations aria-prohibited-attr(serious)x2; needs review none
+  axe meshtastic-chat-history-outbox: violations none; needs review aria-prohibited-attr(serious)x3
+  axe meshcore-chat-history: violations aria-prohibited-attr(serious)x3; needs review aria-prohibited-attr(serious)x3
+E2E browser chat suite: FAIL
+EXIT=1

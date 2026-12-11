@@ -247,7 +247,9 @@ func (m *Manager) CommitMeshtastic(edit MeshtasticEdit) (*MeshtasticCommit, erro
 	if e = write("begin_edit_settings", func(id uint32) ([]byte, error) { return mt.BeginEditRequest(s.local, id, a.Passkey) }); e != nil {
 		return nil, fmt.Errorf("not written: %w", e)
 	}
-	if e = write("set", func(id uint32) ([]byte, error) { return mt.WriteSectionRequest(s.local, id, edit.Section, out, a.Passkey) }); e != nil {
+	if e = write("set", func(id uint32) ([]byte, error) {
+		return mt.WriteSectionRequest(s.local, id, edit.Section, out, a.Passkey)
+	}); e != nil {
 		return nil, fmt.Errorf("not committed (outcome of the set unknown); the firmware edit transaction stays open until the radio restarts; read before retrying: %w", e)
 	}
 	m.mu.Lock()

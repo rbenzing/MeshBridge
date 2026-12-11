@@ -29,59 +29,66 @@ radio yet.
   every nesting level; payloads with ambiguous encodings (duplicate fields,
   several oneof members, wrong wire types, out-of-range varints) are rejected.
 
-## Write protocol
+## Write protocol (session layer, internal/session/meshtastic_settings.go)
 
-1. Read the section (`ReadSectionRequest`); the correlated reply
-   (`Update.AdminDisplay`) carries the payload and an 8-byte session passkey
-   (firmware renews it after 150 s and rejects it after 300 s).
-2. `BeginEditRequest` (passkey) — firmware defers saving and rebooting.
-3. `EditSection` on the fresh payload, then `WriteSectionRequest` (passkey); wait
-   for the routing ACK with the same request id (a non-zero code is a NAK, e.g.
-   36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
-4. Read the section again and compare with the `EditSection` view.
-5. `CommitEditRequest` (passkey). Firmware v2.7.26 then saves, disables
-   Bluetooth and reboots after DEFAULT_REBOOT_SECONDS (7 s); reconnect and
-   verify again.
+1. Fresh read of the section (`ReadSectionRequest`); the correlated reply
+   (`Update.AdminDisplay`, matched on request id, radio and section) carries the
+   payload and an 8-byte session passkey (firmware renews it after 150 s and
+   rejects it after 300 s). Revision, local node number and the expected values
+   of every changed non-secret field must match this read.
+2. `BeginEditRequest` → `WriteSectionRequest` (`EditSection` output) → `CommitEditRequest`,
+   each with the passkey and each awaiting its routing ACK (a non-zero code is
+   a NAK, e.g. 36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
+3. **Every commit reboots the radio** in firmware v2.7.26 (`mt.CommitCitation`:
+   commit disables Bluetooth and calls saveChanges with its default
+   shouldReboot = true; it reboots after DEFAULT_REBOOT_SECONDS = 7 s). A write
+   therefore needs `confirmReboot`, network proofs are invalidated at once for
+   LoRa and channel writes, and the write is reported as verified only after the
+   hub's automatic reconnect restored the session, the radio reports a higher
+   reboot count and a fresh read matches. Otherwise the result is "written,
+   unverified"; nothing is retried.
+4. mqtt and serial module sets turn Bluetooth off even inside a transaction
+   (AdminModule.cpp:934, 947), so they are refused over Bluetooth links.
 
-Without a transaction, the firmware reboots after a set according to the
-"Reboot" column below (and disables Bluetooth immediately when it will
-reboot). Locally connected clients (from = 0) are not passkey-checked by
-firmware v2.7.26; MeshBridge always echoes it, which remote admin requires.
+The "Firmware" column below gives the firmware's behaviour for a set without a
+transaction (MeshBridge never writes that way; the simulator models it).
+Locally connected clients (from = 0) are not passkey-checked by firmware
+v2.7.26; MeshBridge always echoes the passkey, which remote admin requires.
 
 ## Summary
 
 28 sections (channel slots counted once), 262 fields: 125 editable, 26 read-only, 111 unsupported; 6 secret.
 
-| Section | Section status | Editable | Read-only | Unsupported | Secret | Reboot after set (no transaction) |
+| Section | Section status | Editable | Read-only | Unsupported | Secret | Firmware v2.7.26 reboot after set outside a transaction (AdminModule.cpp) |
 |---|---|---|---|---|---|---|
-| [config.device](#configdevice) | editable | 8 | 2 | 2 | 0 | when role, rebroadcast_mode, button_gpio or buzzer_gpio change |
-| [config.position](#configposition) | editable | 7 | 2 | 4 | 0 | always |
-| [config.power](#configpower) | editable | 3 | 1 | 5 | 0 | unless only adc_multiplier_override or powermon_enables change |
-| [config.network](#confignetwork) | editable | 9 | 0 | 4 | 1 | always |
-| [config.display](#configdisplay) | editable | 10 | 2 | 2 | 0 | when screen_on_secs, flip_screen, oled or displaymode change |
-| [config.lora](#configlora) | editable | 6 | 2 | 12 | 0 | when preset, region, modem, power, frequency, channel_num or boosted-gain fields change |
-| [config.bluetooth](#configbluetooth) | editable | 2 | 0 | 1 | 1 | always |
-| [config.security](#configsecurity) | editable | 1 | 1 | 5 | 1 | no (v2.7.26 compares the already-applied values) |
+| [config.device](#configdevice) | editable | 8 | 2 | 2 | 0 | when-changed (button_gpio, buzzer_gpio, role, rebroadcast_mode); AdminModule.cpp:638, 653-658 |
+| [config.position](#configposition) | editable | 7 | 2 | 4 | 0 | always; AdminModule.cpp:638, 695-709 (requiresReboot never cleared) |
+| [config.power](#configpower) | editable | 3 | 1 | 5 | 0 | when-changed (device_battery_ina_address, is_power_saving, ls_secs, min_wake_secs, on_battery_shutdown_after_secs, sds_secs, wait_bluetooth_secs); AdminModule.cpp:714-722 |
+| [config.network](#confignetwork) | editable | 9 | 0 | 4 | 1 | always; AdminModule.cpp:638, 730-734 |
+| [config.display](#configdisplay) | editable | 10 | 2 | 2 | 0 | when-changed (screen_on_secs, flip_screen, oled, displaymode); AdminModule.cpp:738-742 |
+| [config.lora](#configlora) | editable | 6 | 2 | 12 | 0 | when-changed (use_preset, region, modem_preset, bandwidth, spread_factor, coding_rate, tx_power, frequency_offset, override_frequency, channel_num, sx126x_rx_boosted_gain); AdminModule.cpp:778-787 |
+| [config.bluetooth](#configbluetooth) | editable | 2 | 0 | 1 | 1 | always; AdminModule.cpp:638, 863-867 |
+| [config.security](#configsecurity) | editable | 1 | 1 | 5 | 1 | never; AdminModule.cpp:870, 897-899 |
 | [config.sessionkey](#configsessionkey) | read-only | 0 | 0 | 0 | 0 | n/a |
 | [config.device_ui](#configdevice_ui) | unsupported | 0 | 0 | 33 | 1 | n/a |
-| [module.mqtt](#modulemqtt) | editable | 12 | 1 | 0 | 1 | always |
-| [module.serial](#moduleserial) | editable | 4 | 1 | 3 | 0 | always |
-| [module.external_notification](#moduleexternal_notification) | editable | 10 | 0 | 5 | 0 | always |
-| [module.store_forward](#modulestore_forward) | editable | 3 | 3 | 0 | 0 | always |
-| [module.range_test](#modulerange_test) | editable | 3 | 0 | 1 | 0 | always |
-| [module.telemetry](#moduletelemetry) | editable | 15 | 0 | 0 | 0 | always |
-| [module.canned_message](#modulecanned_message) | editable | 1 | 2 | 8 | 0 | always |
-| [module.audio](#moduleaudio) | editable | 2 | 0 | 5 | 0 | always |
-| [module.remote_hardware](#moduleremote_hardware) | editable | 0 | 1 | 2 | 0 | always |
-| [module.neighbor_info](#moduleneighbor_info) | editable | 3 | 0 | 0 | 0 | always |
-| [module.ambient_lighting](#moduleambient_lighting) | editable | 5 | 0 | 0 | 0 | always |
-| [module.detection_sensor](#moduledetection_sensor) | editable | 6 | 0 | 2 | 0 | always |
-| [module.paxcounter](#modulepaxcounter) | editable | 4 | 0 | 0 | 0 | always |
-| [module.statusmessage](#modulestatusmessage) | editable | 1 | 0 | 0 | 0 | no |
+| [module.mqtt](#modulemqtt) | editable | 12 | 1 | 0 | 1 | always; Bluetooth off on set; AdminModule.cpp:915, 934, 1018 |
+| [module.serial](#moduleserial) | editable | 4 | 1 | 3 | 0 | always; Bluetooth off on set; AdminModule.cpp:915, 947, 1018 |
+| [module.external_notification](#moduleexternal_notification) | editable | 10 | 0 | 5 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.store_forward](#modulestore_forward) | editable | 3 | 3 | 0 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.range_test](#modulerange_test) | editable | 3 | 0 | 1 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.telemetry](#moduletelemetry) | editable | 15 | 0 | 0 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.canned_message](#modulecanned_message) | editable | 1 | 2 | 8 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.audio](#moduleaudio) | editable | 2 | 0 | 5 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.remote_hardware](#moduleremote_hardware) | editable | 0 | 1 | 2 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.neighbor_info](#moduleneighbor_info) | editable | 3 | 0 | 0 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.ambient_lighting](#moduleambient_lighting) | editable | 5 | 0 | 0 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.detection_sensor](#moduledetection_sensor) | editable | 6 | 0 | 2 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.paxcounter](#modulepaxcounter) | editable | 4 | 0 | 0 | 0 | always; AdminModule.cpp:915, 918-921, 1018 |
+| [module.statusmessage](#modulestatusmessage) | editable | 1 | 0 | 0 | 0 | never; AdminModule.cpp:1011-1018 |
 | [module.traffic_management](#moduletraffic_management) | unsupported | 0 | 0 | 14 | 0 | n/a |
 | [module.tak](#moduletak) | unsupported | 0 | 0 | 2 | 0 | n/a |
-| [channel.N (N = 0–7)](#channeln-n--07) | editable | 7 | 3 | 0 | 1 | no |
-| [owner](#owner) | editable | 3 | 5 | 1 | 0 | no |
+| [channel.N (N = 0–7)](#channeln-n--07) | editable | 7 | 3 | 0 | 1 | never; AdminModule.cpp:1022-1030 (saveChanges(SEGMENT_CHANNELS, false)) |
+| [owner](#owner) | editable | 3 | 5 | 1 | 0 | when-changed (long_name, short_name, is_licensed, is_unmessagable); AdminModule.cpp:597-630 (saveChanges default reboot when changed), AdminModule.h:44 |
 
 ## config.device
 
@@ -481,7 +488,7 @@ No fields.
 
 | Field | # | Type | Readable | MeshBridge | Secret | Bounds | Notes |
 |---|---|---|---|---|---|---|---|
-| `node_status` | 1 | string | yes | editable |  | 0–79 bytes | nanopb max_size 80; firmware applies it without reboot |
+| `node_status` | 1 | string | yes | editable |  | 0–79 bytes | nanopb max_size 80 |
 
 ## module.traffic_management
 

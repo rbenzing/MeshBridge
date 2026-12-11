@@ -3,7 +3,6 @@ package meshtastic
 import (
 	"bytes"
 	"io"
-	"math"
 	"testing"
 	"time"
 
@@ -225,7 +224,7 @@ func TestSimulatorSectionRoundTrip(t *testing.T) {
 			t.Fatal(e)
 		}
 		for i := range got.Fields {
-			if g, w := got.Fields[i], want.Fields[i]; !equalValue(g.Value, w.Value) {
+			if g, w := got.Fields[i], want.Fields[i]; !sameAny(g.Value, w.Value) {
 				t.Fatalf("%s.%s read back %v, want %v", s.ID, g.Path, g.Value, w.Value)
 			}
 		}
@@ -235,30 +234,18 @@ func TestSimulatorSectionRoundTrip(t *testing.T) {
 	}
 }
 
-func equalValue(a, b any) bool {
-	if af, ok := a.(float64); ok {
-		bf, ok := b.(float64)
-		return ok && math.Float64bits(af) == math.Float64bits(bf) // NaN-safe
+// sameMessage compares two section payloads semantically.
+func sameMessage(section string, x, y []byte) (bool, error) {
+	a, e := DecodeSection(section, x, ViewOptions{IncludeSecrets: true})
+	if e != nil {
+		return false, e
 	}
-	ab, aok := a.([]byte)
-	bb, bok := b.([]byte)
-	if aok || bok {
-		return aok && bok && bytes.Equal(ab, bb)
+	b, e := DecodeSection(section, y, ViewOptions{IncludeSecrets: true})
+	if e != nil {
+		return false, e
 	}
-	al, aok := a.([]any)
-	bl, bok := b.([]any)
-	if aok || bok {
-		if !aok || !bok || len(al) != len(bl) {
-			return false
-		}
-		for i := range al {
-			if !equalValue(al[i], bl[i]) {
-				return false
-			}
-		}
-		return true
-	}
-	return a == b
+	same, _ := SameView(a, b)
+	return same, nil
 }
 
 func TestSimulatorRebootBehaviour(t *testing.T) {

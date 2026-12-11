@@ -293,7 +293,7 @@ func scalarValue(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
 	case protoreflect.StringKind:
 		return v.String()
 	case protoreflect.BytesKind:
-		return append([]byte(nil), v.Bytes()...)
+		return append([]byte{}, v.Bytes()...) // never nil: JSON encodes it as "", not null
 	case protoreflect.MessageKind:
 		out := map[string]any{}
 		v.Message().Range(func(f protoreflect.FieldDescriptor, x protoreflect.Value) bool {

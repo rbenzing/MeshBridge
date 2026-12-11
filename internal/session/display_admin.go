@@ -26,7 +26,9 @@ type displayResult struct {
 // routingError is a firmware NAK for an admin request.
 type routingError uint64
 
-func (r routingError) Error() string { return fmt.Sprintf("local admin rejected: routing error %d", uint64(r)) }
+func (r routingError) Error() string {
+	return fmt.Sprintf("local admin rejected: routing error %d", uint64(r))
+}
 
 func (m *Manager) receiveDisplayLocked(u mt.Update) {
 	m.observeMeshtasticLocked(u)

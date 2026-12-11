@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -131,21 +130,4 @@ func RebootsWithoutTransaction(section string, before, after []byte) (bool, erro
 		}
 	}
 	return false, nil
-}
-
-// sameMessage compares two section payloads semantically.
-func sameMessage(section string, x, y []byte) (bool, error) {
-	s, err := lookupSection(section)
-	if err != nil {
-		return false, err
-	}
-	a, _, err := s.parse(x)
-	if err != nil {
-		return false, err
-	}
-	b, _, err := s.parse(y)
-	if err != nil {
-		return false, err
-	}
-	return proto.Equal(a, b), nil
 }

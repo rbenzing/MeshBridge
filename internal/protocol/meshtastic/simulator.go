@@ -3,6 +3,7 @@ package meshtastic
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -29,6 +30,7 @@ var simPasskey = []byte{1, 2, 3, 4, 5, 6, 7, 8}
 type SimOptions struct {
 	RebootDelay time.Duration // from the triggering write to the link drop
 	BootTime    time.Duration // the radio is unreachable for this long
+	NodeNum     uint32        // local node number (default 0x12345678)
 }
 
 // SimDevice is a simulated radio whose settings persist across connections,
@@ -61,7 +63,12 @@ func NewSimDevice(o SimOptions) *SimDevice {
 	if o.BootTime == 0 {
 		o.BootTime = 100 * time.Millisecond
 	}
-	return &SimDevice{opts: o, radio: newSimRadio()}
+	if o.NodeNum == 0 {
+		o.NodeNum = simLocal
+	}
+	r := newSimRadio()
+	r.owner.Id = fmt.Sprintf("!%08x", o.NodeNum)
+	return &SimDevice{opts: o, radio: r}
 }
 
 var (
@@ -254,8 +261,8 @@ func newSimRadio() *simRadio {
 
 func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 	r := d.radio
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_MyInfo{MyInfo: &pb.MyNodeInfo{MyNodeNum: simLocal, RebootCount: d.rebootCount}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simLocal, User: proto.Clone(r.owner).(*pb.User)}}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_MyInfo{MyInfo: &pb.MyNodeInfo{MyNodeNum: d.opts.NodeNum, RebootCount: d.rebootCount}}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: d.opts.NodeNum, User: proto.Clone(r.owner).(*pb.User)}}})
 	lat, lon := int32(265620000), int32(-818620000)
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simPeer,
 		User:     &pb.User{LongName: "Demo peer", ShortName: "PEER"},
@@ -273,17 +280,18 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 }
 
 func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio)) {
+	local := d.opts.NodeNum
 	dd := pkt.GetDecoded()
 	reply := func(port pb.PortNum, payload []byte) {
-		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simLocal, To: simLocal,
+		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: local, To: local,
 			PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: port, Payload: payload, RequestId: pkt.GetId()}}}}})
 	}
 	switch dd.GetPortnum() {
 	case pb.PortNum_TEXT_MESSAGE_APP:
-		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simPeer, To: simLocal, Id: pkt.GetId() + 1,
+		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simPeer, To: local, Id: pkt.GetId() + 1,
 			PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: pb.PortNum_TEXT_MESSAGE_APP, Payload: append([]byte("Echo: "), dd.GetPayload()...)}}}}})
 	case pb.PortNum_ADMIN_APP:
-		if pkt.GetTo() != simLocal {
+		if pkt.GetTo() != local {
 			return
 		}
 		var a pb.AdminMessage

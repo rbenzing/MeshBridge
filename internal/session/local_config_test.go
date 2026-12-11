@@ -43,6 +43,9 @@ func TestLocalConfigRoundTrip(t *testing.T) {
 	if reboots, commits := r.dev.Stats(); reboots != 3 || commits != 3 {
 		t.Fatalf("reboots %d commits %d", reboots, commits)
 	}
+	if rep, e := m.ConfigurationReport(); e != nil || rep.Firmware != mt.SimulatorFirmware || rep.Model != "HELTEC_V3" {
+		t.Fatalf("%+v %v", rep, e)
+	}
 }
 
 func TestLocalConfigWrongSection(t *testing.T) {

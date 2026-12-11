@@ -62,7 +62,7 @@ func TestSettingsBackupRoundTrip(t *testing.T) {
 		}
 	}
 	call("radios/add", "default", map[string]string{"id": "mc"}, nil)
-	call("connect", "default", map[string]string{"kind": "simulator", "protocol": "meshtastic"}, nil)
+	call("connect", "default", map[string]any{"kind": "simulator", "protocol": "meshtastic", "address": "settings-backup-round-trip", "auto": true}, nil)
 	ready("default")
 	call("connect", "mc", map[string]string{"kind": "simulator", "protocol": "meshcore"}, nil)
 	ready("mc")
@@ -98,7 +98,7 @@ func TestSettingsBackupRoundTrip(t *testing.T) {
 			if live.Display.ScreenOnSeconds == n {
 				n = 120
 			}
-			call("meshtastic/display/set", radio, mt.DisplayEdit{Local: live.Local, Revision: live.Revision, Confirm: true, ScreenOnSeconds: &n}, nil)
+			call("meshtastic/display/set", radio, mt.DisplayEdit{Local: live.Local, Revision: live.Revision, Confirm: true, ConfirmReboot: true, ScreenOnSeconds: &n}, nil)
 			r.Confirm = true
 			r.Section = "display"
 			r.Revision = preview.Revision
@@ -124,6 +124,7 @@ func TestSettingsBackupRoundTrip(t *testing.T) {
 		r.Revision = preview.Revision
 		rejected("settings/restore", radio, r, "confirmation")
 		r.Confirm = true
+		r.ConfirmReboot = true
 		var applied radios.SettingsPreview
 		call("settings/restore", radio, r, &applied)
 		if applied.Applied != section || applied.Revision != "" {

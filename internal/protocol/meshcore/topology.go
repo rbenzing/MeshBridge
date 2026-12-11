@@ -16,7 +16,8 @@ type TopologyEvent struct {
 	Contacts []Contact
 	RxLog    *RxLog
 	// Telemetry is a PUSH_CODE_TELEMETRY_RESPONSE (0x8B, MyMesh.cpp:726-736)
-	// whose 6-byte sender prefix matched exactly one saved contact.
+	// whose 6-byte sender prefix is this companion (self telemetry) or matched
+	// exactly one saved contact.
 	Telemetry *TelemetryPush
 }
 
@@ -94,6 +95,12 @@ func (c *Client) emitTopology(p []byte) {
 		}
 		prefix := hex.EncodeToString(p[2:8])
 		key := ""
+		if strings.HasPrefix(s.Self.Key, prefix) {
+			// Companion self telemetry (CMD_SEND_TELEMETRY_REQ without a key,
+			// MyMesh.cpp:1691-1710) carries the companion's own prefix.
+			ev.Telemetry = &TelemetryPush{Key: s.Self.Key, Data: decodeTelemetry(p[8:])}
+			break
+		}
 		for _, v := range s.Contacts {
 			if strings.HasPrefix(v.Key, prefix) {
 				if key != "" {

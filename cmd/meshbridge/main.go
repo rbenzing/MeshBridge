@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -29,12 +30,30 @@ func main() {
 	profileFile := flag.String("profiles", "", "override legacy profile path (SQLite uses .sqlite3 suffix)")
 	keyExport := flag.String("key-export", "", "write a portable encrypted key backup to a new file")
 	keyRestore := flag.String("key-restore", "", "restore a portable encrypted key backup to a missing key file")
-	keyPath := flag.String("key-file", "", "explicit SQLite key file path for offline recovery")
-	keyPurpose := flag.String("key-purpose", "", "chat or profiles")
+	keyPath := flag.String("key-file", "", "key file path for offline recovery (default: the purpose's key file, see -key-list)")
+	keyPurpose := flag.String("key-purpose", "", "encrypted store: "+strings.Join(vault.Purposes(), ", "))
+	keyList := flag.Bool("key-list", false, "list every encrypted store's key purpose and key file")
 	flag.Parse()
+	if *keyList {
+		files, e := application.KeyFiles(*historyFile, *profileFile)
+		if e != nil {
+			log.Fatal(e)
+		}
+		for _, f := range files {
+			fmt.Printf("%s\t%s\n", f.Purpose, f.Path)
+		}
+		return
+	}
 	if *keyExport != "" || *keyRestore != "" || *keyPath != "" || *keyPurpose != "" {
-		if (*keyExport == "") == (*keyRestore == "") || *keyPath == "" || (*keyPurpose != "chat" && *keyPurpose != "profiles") {
-			log.Fatal("specify exactly one key operation, key-file, and key-purpose")
+		if (*keyExport == "") == (*keyRestore == "") || *keyPurpose == "" {
+			log.Fatal("specify exactly one key operation and a key-purpose")
+		}
+		if *keyPath == "" {
+			p, e := application.KeyFileFor(*keyPurpose, *historyFile, *profileFile)
+			if e != nil {
+				log.Fatal(e)
+			}
+			*keyPath = p
 		}
 		info, e := os.Stdin.Stat()
 		if e != nil || info.Mode()&os.ModeCharDevice != 0 {

@@ -83,8 +83,8 @@ func TestHandlerTiles(t *testing.T) {
 	}
 }
 
-// urlPattern finds absolute URLs in a style document.
-var urlPattern = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^"\s]*`)
+// urlPattern finds absolute and scheme-relative URLs in a style document.
+var urlPattern = regexp.MustCompile(`(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//[^"\s]*`)
 
 func TestHandlerStyles(t *testing.T) {
 	s := openStore(t, t.TempDir(), Limits{})
@@ -117,7 +117,7 @@ func TestHandlerStyles(t *testing.T) {
 				t.Errorf("style contains %q: %s", banned, body)
 			}
 		}
-		tileURL := "http://wails.localhost/maps/tile/" + id + "/{z}/{x}/{y}"
+		tileURL := "//wails.localhost/maps/tile/" + id + "/{z}/{x}/{y}"
 		for _, u := range urlPattern.FindAllString(body, -1) {
 			if u != tileURL {
 				t.Errorf("style references %q; only %q is allowed", u, tileURL)
@@ -175,12 +175,13 @@ func TestHandlerStyles(t *testing.T) {
 		t.Fatal("style output is not deterministic")
 	}
 
-	// TLS requests get an https tile URL.
+	// The tile URL is scheme-relative whatever the request scheme: the page's
+	// own scheme (http, https or a custom Wails scheme) applies.
 	req := httptest.NewRequest("GET", "/maps/style/"+ras.ID, nil)
 	req.TLS = &tls.ConnectionState{}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if !strings.Contains(rec.Body.String(), `"https://example.com/maps/tile/`+ras.ID+`/{z}/{x}/{y}"`) {
+	if !strings.Contains(rec.Body.String(), `"//example.com/maps/tile/`+ras.ID+`/{z}/{x}/{y}"`) || strings.Contains(rec.Body.String(), "http") {
 		t.Fatalf("TLS style: %s", rec.Body.String())
 	}
 }

@@ -38,8 +38,14 @@ func DeriveKey(key []byte, label string) []byte {
 
 // Index returns the hex HMAC-SHA256 of domain NUL value under an index key.
 func Index(key []byte, domain, value string) string {
+	return MAC(key, domain+"\x00"+value)
+}
+
+// MAC returns the hex HMAC-SHA256 of value (an opaque index without a domain
+// label, as used by profiles-aead-v1).
+func MAC(key []byte, value string) string {
 	h := hmac.New(sha256.New, key)
-	h.Write([]byte(domain + "\x00" + value))
+	h.Write([]byte(value))
 	return hex.EncodeToString(h.Sum(nil))
 }
 

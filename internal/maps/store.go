@@ -206,7 +206,7 @@ func (s *Store) removeStrayTemps() {
 		matches, _ := filepath.Glob(filepath.Join(s.dir, pattern))
 		for _, m := range matches {
 			if err := os.Remove(m); err != nil {
-				s.problems = append(s.problems, fmt.Sprintf("could not remove stray temporary file %s: %v", m, err))
+				s.problems = append(s.problems, fmt.Sprintf("could not remove stray temporary file %s: %v", filepath.Base(m), err))
 			}
 		}
 	}
@@ -220,7 +220,7 @@ func (s *Store) reportOrphans() {
 	for _, m := range matches {
 		id := strings.TrimSuffix(filepath.Base(m), packageExt)
 		if _, ok := s.pkgs[id]; !ok {
-			s.problems = append(s.problems, fmt.Sprintf("file %s is not in the index and is not served", m))
+			s.problems = append(s.problems, fmt.Sprintf("file %s is not in the index and is not served", filepath.Base(m)))
 		}
 	}
 }

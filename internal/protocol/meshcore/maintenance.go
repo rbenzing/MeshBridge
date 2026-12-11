@@ -364,7 +364,6 @@ func (c *Client) SetDevicePIN(r DevicePINRequest) (DevicePINResult, error) {
 		}
 		want := le.AppendUint32(nil, pin)
 		defer clear(want)
-		pin = 0
 		if _, e, fatal := c.verifyIdentity(r.Identity); e != nil {
 			return DevicePINResult{}, e, fatal
 		}

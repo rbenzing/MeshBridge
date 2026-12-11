@@ -67,6 +67,18 @@ Field metadata: every field in `GET /api/meshtastic/section` and in each entry o
 
 `expected` must hold the current value of every changed non-secret field (stale protection); secret fields (channel PSK, Wi-Fi passphrase, MQTT password, Bluetooth PIN) are written only with `allowSecrets: true`. Bytes are base64, enums are names (numbers accepted), integers must be integral. Field paths, bounds and editability are in `docs/MESHTASTIC-CONFIG-MATRIX.md` (125 editable fields). Owner names: `section: "owner"`, fields `long_name` (1–39 bytes) and `short_name` (1–4 bytes); firmware rejects whitespace-only names. Writes are long routes (`webapp.LongRoutes`, 160 s bound). The simulator reproduces the table, commit reboots, PhoneAPI resynchronisation, open transactions and the passkey rule (checked only for remote requests); it is not firmware validation.
 
+## 0.8 — MeshCore device maintenance (protocol and session layers)
+
+Local maintenance for the MeshCore companion, exposed as Go APIs on the session manager (routes and UI are integrated separately; contract in `docs/MESHCORE-ADMIN.md`):
+
+- **Reboot** (`CoreReboot`, disruptive): requires the radio identity and `confirm`. The companion restarts without a reply and the session ends; after reconnecting, `CoreCheckReconnect` requires the same public key.
+- **Factory reset** (`CoreFactoryReset`, destructive): also requires `acceptDataLoss`. The companion erases its filesystem (identity, settings, contacts, channels) and reboots with a new identity. The session ends and the next one reports `fresh: true`; nothing is restored automatically. Export the identity key first to keep the identity.
+- **Identity key** (`CoreExportIdentityKey`, `CoreImportIdentityKey`): export returns an opaque key that can only be sealed with a passphrase; import (destructive, `acceptIdentityReplace`) is verified by re-reading the public key and ends the session.
+- **BLE pairing PIN** (`CoreSetDevicePIN`, write): six digits 100000-999999, or the build default. Stored now, used from the next boot, verified without ever being returned.
+- **Remote nodes** (admin session): `CoreRemoteReboot` (disruptive, strand-risk acknowledgement, unverified by nature) and `CoreRemoteClearStats` (repeaters and room servers).
+
+RF checks are firmware-limit checks against the pinned firmware plus a conservative band table, not regulatory certification; see "Regional RF limits" in `docs/MESHCORE-COMMANDS.md`. From 0.8 a modem change is refused before sending when client repeat is on and the new frequency is not an allowed repeat frequency, and the device policy (command 38) is no longer sent to companions below protocol v4, which do not implement it.
+
 ## Simulated Meshtastic radio (test target for QA)
 
 `kind: "simulator", protocol: "meshtastic"` connects to `internal/protocol/meshtastic/simulator.go`. A non-empty `address` selects a persistent simulated radio (settings survive reconnects); an empty address gives a fresh one. It is deterministic: every response is triggered by a client action, never by wall-clock randomness. It is not firmware validation.

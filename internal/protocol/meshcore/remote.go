@@ -579,7 +579,7 @@ type RemoteSettingSpec struct {
 // Repeater, room server and sensor share CommonCLI (see remoteCapabilities).
 var both = []string{RoleRepeater, RoleRoom, RoleSensor}
 
-const radioPending = "stored now; applies when the node next reboots (CommonRadioPrefs.cpp:69)"
+const radioPending = "stored now; applies when the node next reboots (CommonRadioPrefs.cpp:69), e.g. after RemoteReboot"
 
 var remoteSpecs = []RemoteSettingSpec{
 	{Name: "name", Roles: both, Writable: true, Kind: "text", Max: 31, Source: "CommonCLI.cpp:525-532,729-730"},

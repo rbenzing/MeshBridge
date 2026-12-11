@@ -1,0 +1,171 @@
+MeshCore companion code archaeology for MeshBridge 0.8 (radio-administration)
+Repository: https://github.com/meshcore-dev/MeshCore (local clone), pin a2921870ce519bc05db29e1a8aa6d717ba19624c (companion-v1.19.0)
+Generated: 2026-12-11T20:01:28Z with git 2.56.1.windows.1
+
+Method: for every companion-v* tag, every examples/companion_radio/*.{cpp,h} file was read with
+'git show <tag>:<path>' and each '#define (CMD|RESP|PUSH_CODE)_<NAME> <value>' line and FIRMWARE_VER_CODE
+were extracted. A code's first release is the first tag defining its numeric value (renames such as
+CMD_GET_BATTERY_VOLTAGE -> CMD_GET_BATT_AND_STORAGE and CMD_DEVICE_QEURY -> CMD_DEVICE_QUERY keep the value).
+
+== Version codes shared by releases ==
+code 2 : companion-v1.0.0a .. companion-v1.3.0
+code 3 : companion-v1.4.0 .. companion-v1.4.3
+code 4 : companion-v1.5.0 .. companion-v1.5.1
+code 5 : companion-v1.6.0 .. companion-v1.7.0
+code 6 : companion-v1.7.1 .. companion-v1.7.2
+code 7 : companion-v1.7.3 .. companion-v1.9.0
+code 8 : companion-v1.10.0 .. companion-v1.12.0
+code 9 : companion-v1.13.0 .. companion-v1.13.0
+code 10 : companion-v1.14.0 .. companion-v1.14.1
+code 11 : companion-v1.15.0 .. companion-v1.15.0
+code 13 : companion-v1.16.0 .. companion-v1.17.1
+code 14 : companion-v1.18.0 .. companion-v1.19.0
+
+== Codes defined at the pin: kind, value, name at the pin, first release, its commit, its FIRMWARE_VER_CODE ==
+CMD 1 CMD_APP_START companion-v1.0.0a 01d84d5d3e80 2
+CMD 2 CMD_SEND_TXT_MSG companion-v1.0.0a 01d84d5d3e80 2
+CMD 3 CMD_SEND_CHANNEL_TXT_MSG companion-v1.0.0a 01d84d5d3e80 2
+CMD 4 CMD_GET_CONTACTS companion-v1.0.0a 01d84d5d3e80 2
+CMD 5 CMD_GET_DEVICE_TIME companion-v1.0.0a 01d84d5d3e80 2
+CMD 6 CMD_SET_DEVICE_TIME companion-v1.0.0a 01d84d5d3e80 2
+CMD 7 CMD_SEND_SELF_ADVERT companion-v1.0.0a 01d84d5d3e80 2
+CMD 8 CMD_SET_ADVERT_NAME companion-v1.0.0a 01d84d5d3e80 2
+CMD 9 CMD_ADD_UPDATE_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+CMD 10 CMD_SYNC_NEXT_MESSAGE companion-v1.0.0a 01d84d5d3e80 2
+CMD 11 CMD_SET_RADIO_PARAMS companion-v1.0.0a 01d84d5d3e80 2
+CMD 12 CMD_SET_RADIO_TX_POWER companion-v1.0.0a 01d84d5d3e80 2
+CMD 13 CMD_RESET_PATH companion-v1.0.0a 01d84d5d3e80 2
+CMD 14 CMD_SET_ADVERT_LATLON companion-v1.0.0a 01d84d5d3e80 2
+CMD 15 CMD_REMOVE_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+CMD 16 CMD_SHARE_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+CMD 17 CMD_EXPORT_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+CMD 18 CMD_IMPORT_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+CMD 19 CMD_REBOOT companion-v1.0.0a 01d84d5d3e80 2
+CMD 20 CMD_GET_BATT_AND_STORAGE companion-v1.0.0a 01d84d5d3e80 2
+CMD 21 CMD_SET_TUNING_PARAMS companion-v1.0.0a 01d84d5d3e80 2
+CMD 22 CMD_DEVICE_QUERY companion-v1.0.0a 01d84d5d3e80 2
+CMD 23 CMD_EXPORT_PRIVATE_KEY companion-v1.0.0a 01d84d5d3e80 2
+CMD 24 CMD_IMPORT_PRIVATE_KEY companion-v1.0.0a 01d84d5d3e80 2
+CMD 25 CMD_SEND_RAW_DATA companion-v1.0.0a 01d84d5d3e80 2
+CMD 26 CMD_SEND_LOGIN companion-v1.0.0a 01d84d5d3e80 2
+CMD 27 CMD_SEND_STATUS_REQ companion-v1.0.0a 01d84d5d3e80 2
+CMD 28 CMD_HAS_CONNECTION companion-v1.0.0a 01d84d5d3e80 2
+CMD 29 CMD_LOGOUT companion-v1.0.0a 01d84d5d3e80 2
+CMD 30 CMD_GET_CONTACT_BY_KEY companion-v1.2.0 cf170915881f 2
+CMD 31 CMD_GET_CHANNEL companion-v1.3.0 658094f654f4 2
+CMD 32 CMD_SET_CHANNEL companion-v1.3.0 658094f654f4 2
+CMD 33 CMD_SIGN_START companion-v1.4.0 6a093743d32a 3
+CMD 34 CMD_SIGN_DATA companion-v1.4.0 6a093743d32a 3
+CMD 35 CMD_SIGN_FINISH companion-v1.4.0 6a093743d32a 3
+CMD 36 CMD_SEND_TRACE_PATH companion-v1.4.0 6a093743d32a 3
+CMD 37 CMD_SET_DEVICE_PIN companion-v1.4.0 6a093743d32a 3
+CMD 38 CMD_SET_OTHER_PARAMS companion-v1.5.0 933764546a13 4
+CMD 39 CMD_SEND_TELEMETRY_REQ companion-v1.6.0 d072e7b57560 5
+CMD 40 CMD_GET_CUSTOM_VARS companion-v1.6.0 d072e7b57560 5
+CMD 41 CMD_SET_CUSTOM_VAR companion-v1.6.0 d072e7b57560 5
+CMD 42 CMD_GET_ADVERT_PATH companion-v1.7.1 165fb33d5cd3 6
+CMD 43 CMD_GET_TUNING_PARAMS companion-v1.7.3 c6b469fa477c 7
+CMD 50 CMD_SEND_BINARY_REQ companion-v1.7.3 c6b469fa477c 7
+CMD 51 CMD_FACTORY_RESET companion-v1.7.3 c6b469fa477c 7
+CMD 52 CMD_SEND_PATH_DISCOVERY_REQ companion-v1.8.0 4413e5be95cb 7
+CMD 54 CMD_SET_FLOOD_SCOPE_KEY companion-v1.10.0 9405e8bee351 8
+CMD 55 CMD_SEND_CONTROL_DATA companion-v1.10.0 9405e8bee351 8
+CMD 56 CMD_GET_STATS companion-v1.11.0 6d3219329fc1 8
+CMD 57 CMD_SEND_ANON_REQ companion-v1.12.0 e738a7477737 8
+CMD 58 CMD_SET_AUTOADD_CONFIG companion-v1.12.0 e738a7477737 8
+CMD 59 CMD_GET_AUTOADD_CONFIG companion-v1.12.0 e738a7477737 8
+CMD 60 CMD_GET_ALLOWED_REPEAT_FREQ companion-v1.13.0 295f67d4fa41 9
+CMD 61 CMD_SET_PATH_HASH_MODE companion-v1.14.0 9f1a3eafcc04 10
+CMD 62 CMD_SEND_CHANNEL_DATA companion-v1.15.0 dee3e26ac081 11
+CMD 63 CMD_SET_DEFAULT_FLOOD_SCOPE companion-v1.15.0 dee3e26ac081 11
+CMD 64 CMD_GET_DEFAULT_FLOOD_SCOPE companion-v1.15.0 dee3e26ac081 11
+CMD 65 CMD_SEND_RAW_PACKET companion-v1.16.0 07a3ca9e05b0 13
+CMD 66 CMD_RUN_CLI_COMMAND companion-v1.18.0 81dbae592ffa 14
+PUSH 0x80 PUSH_CODE_ADVERT companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x81 PUSH_CODE_PATH_UPDATED companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x82 PUSH_CODE_SEND_CONFIRMED companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x83 PUSH_CODE_MSG_WAITING companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x84 PUSH_CODE_RAW_DATA companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x85 PUSH_CODE_LOGIN_SUCCESS companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x86 PUSH_CODE_LOGIN_FAIL companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x87 PUSH_CODE_STATUS_RESPONSE companion-v1.0.0a 01d84d5d3e80 2
+PUSH 0x88 PUSH_CODE_LOG_RX_DATA companion-v1.2.2 676ba6d066ab 2
+PUSH 0x89 PUSH_CODE_TRACE_DATA companion-v1.4.0 6a093743d32a 3
+PUSH 0x8A PUSH_CODE_NEW_ADVERT companion-v1.5.0 933764546a13 4
+PUSH 0x8B PUSH_CODE_TELEMETRY_RESPONSE companion-v1.6.0 d072e7b57560 5
+PUSH 0x8C PUSH_CODE_BINARY_RESPONSE companion-v1.7.3 c6b469fa477c 7
+PUSH 0x8D PUSH_CODE_PATH_DISCOVERY_RESPONSE companion-v1.8.0 4413e5be95cb 7
+PUSH 0x8E PUSH_CODE_CONTROL_DATA companion-v1.10.0 9405e8bee351 8
+PUSH 0x8F PUSH_CODE_CONTACT_DELETED companion-v1.12.0 e738a7477737 8
+PUSH 0x90 PUSH_CODE_CONTACTS_FULL companion-v1.12.0 e738a7477737 8
+RESP 0 RESP_CODE_OK companion-v1.0.0a 01d84d5d3e80 2
+RESP 1 RESP_CODE_ERR companion-v1.0.0a 01d84d5d3e80 2
+RESP 2 RESP_CODE_CONTACTS_START companion-v1.0.0a 01d84d5d3e80 2
+RESP 3 RESP_CODE_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+RESP 4 RESP_CODE_END_OF_CONTACTS companion-v1.0.0a 01d84d5d3e80 2
+RESP 5 RESP_CODE_SELF_INFO companion-v1.0.0a 01d84d5d3e80 2
+RESP 6 RESP_CODE_SENT companion-v1.0.0a 01d84d5d3e80 2
+RESP 7 RESP_CODE_CONTACT_MSG_RECV companion-v1.0.0a 01d84d5d3e80 2
+RESP 8 RESP_CODE_CHANNEL_MSG_RECV companion-v1.0.0a 01d84d5d3e80 2
+RESP 9 RESP_CODE_CURR_TIME companion-v1.0.0a 01d84d5d3e80 2
+RESP 10 RESP_CODE_NO_MORE_MESSAGES companion-v1.0.0a 01d84d5d3e80 2
+RESP 11 RESP_CODE_EXPORT_CONTACT companion-v1.0.0a 01d84d5d3e80 2
+RESP 12 RESP_CODE_BATT_AND_STORAGE companion-v1.0.0a 01d84d5d3e80 2
+RESP 13 RESP_CODE_DEVICE_INFO companion-v1.0.0a 01d84d5d3e80 2
+RESP 14 RESP_CODE_PRIVATE_KEY companion-v1.0.0a 01d84d5d3e80 2
+RESP 15 RESP_CODE_DISABLED companion-v1.0.0a 01d84d5d3e80 2
+RESP 16 RESP_CODE_CONTACT_MSG_RECV_V3 companion-v1.4.0 6a093743d32a 3
+RESP 17 RESP_CODE_CHANNEL_MSG_RECV_V3 companion-v1.4.0 6a093743d32a 3
+RESP 18 RESP_CODE_CHANNEL_INFO companion-v1.3.0 658094f654f4 2
+RESP 19 RESP_CODE_SIGN_START companion-v1.4.0 6a093743d32a 3
+RESP 20 RESP_CODE_SIGNATURE companion-v1.4.0 6a093743d32a 3
+RESP 21 RESP_CODE_CUSTOM_VARS companion-v1.6.0 d072e7b57560 5
+RESP 22 RESP_CODE_ADVERT_PATH companion-v1.7.1 165fb33d5cd3 6
+RESP 23 RESP_CODE_TUNING_PARAMS companion-v1.7.3 c6b469fa477c 7
+RESP 24 RESP_CODE_STATS companion-v1.11.0 6d3219329fc1 8
+RESP 25 RESP_CODE_AUTOADD_CONFIG companion-v1.12.0 e738a7477737 8
+RESP 26 RESP_ALLOWED_REPEAT_FREQ companion-v1.13.0 295f67d4fa41 9
+RESP 27 RESP_CODE_CHANNEL_DATA_RECV companion-v1.15.0 dee3e26ac081 11
+RESP 28 RESP_CODE_DEFAULT_FLOOD_SCOPE companion-v1.15.0 dee3e26ac081 11
+RESP 29 RESP_CODE_CLI_REPLY companion-v1.18.0 81dbae592ffa 14
+total at pin: 106
+
+== Handler archaeology for the 0.8 commands (one line per tag) ==
+reboot: CMD_REBOOT guard; reset: CMD_FACTORY_RESET guard; disable: serial interfaces disabled before the erase;
+pin-range: CMD_SET_DEVICE_PIN range check; validate: validatePrivateKey on import; reload: contacts reloaded after import
+companion-v1.0.0a code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.0.0b code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.0.0c code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.2.0 code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.2.1 code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.2.2 code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.3.0 code=2 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.4.0 code=3 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.4.1 code=3 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.4.2 code=3 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.4.3 code=3 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.5.0 code=4 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.5.1 code=4 reboot=1 reset=0 disable=0 pin-range=0 validate=0 reload=0 export-reply=1
+companion-v1.6.0 code=5 reboot=1 reset=0 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.6.1 code=5 reboot=1 reset=0 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.6.2 code=5 reboot=1 reset=0 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.7.0 code=5 reboot=1 reset=0 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.7.1 code=6 reboot=1 reset=0 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.7.2 code=6 reboot=1 reset=0 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.7.3 code=7 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.7.4 code=7 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=0 export-reply=1
+companion-v1.8.0 code=7 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=1 export-reply=1
+companion-v1.8.1 code=7 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=1 export-reply=1
+companion-v1.9.0 code=7 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=1 export-reply=1
+companion-v1.10.0 code=8 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=1 export-reply=1
+companion-v1.11.0 code=8 reboot=1 reset=1 disable=0 pin-range=1 validate=0 reload=1 export-reply=1
+companion-v1.12.0 code=8 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.13.0 code=9 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.14.0 code=10 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.14.1 code=10 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.15.0 code=11 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.16.0 code=13 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.17.0 code=13 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.17.1 code=13 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.18.0 code=14 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1
+companion-v1.19.0 code=14 reboot=1 reset=1 disable=1 pin-range=1 validate=1 reload=1 export-reply=1

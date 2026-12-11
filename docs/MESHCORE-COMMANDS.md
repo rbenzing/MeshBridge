@@ -1,6 +1,6 @@
-# MeshCore companion command matrix (0.6.21 protocol layer)
+# MeshCore companion command matrix (0.8 protocol layer)
 
-This is the audit of every companion command, response and push code at the pinned upstream source, with MeshBridge's status and safety class. It covers the protocol layer (`internal/protocol/meshcore`) only. Session, bridge and UI wiring are tracked separately, and the simulator does not substitute for physical firmware validation (`meshcore-hardware` stays blocked).
+This is the audit of every companion command, response and push code at the pinned upstream source, with MeshBridge's status, version gates and risk class. It covers the protocol layer (`internal/protocol/meshcore`) and the session wrappers (`internal/session/meshcore_*.go`). HTTP routes, the hub and the UI are integrated separately (see `docs/MESHCORE-ADMIN.md` for the integrator contract). The simulator does not substitute for physical firmware validation (`meshcore-hardware` stays blocked).
 
 ## Pinned sources
 
@@ -14,7 +14,7 @@ Unless stated otherwise, line numbers below refer to `examples/companion_radio/M
 
 ### Version gating method
 
-Minimum versions were derived empirically, not from documentation alone. For each `companion-v*` release tag, `FIRMWARE_VER_CODE` and the set of `CMD_*`/`RESP_*`/`PUSH_CODE_*` defines were extracted, and each code's minimum is the version code of the first release containing it. Several version codes are shared by releases with different features: 5 (1.6.0 to 1.7.0), 7 (1.7.3 to 1.9.0) and 8 (1.10.0 to 1.12.0). In those cases MeshBridge enables a feature only from the first version code that **every** release carries, and marks the shared code as ambiguous. Firmware reporting a version above 14 is unknown: new administration capabilities are disabled, not guessed (`knownVersion`, `CapabilitiesFor`).
+Versions were derived empirically, not from documentation alone. For each `companion-v*` release tag, `FIRMWARE_VER_CODE` and the set of `CMD_*`/`RESP_*`/`PUSH_CODE_*` defines were extracted from `examples/companion_radio/*.{cpp,h}`; a code's **Since** is the version code of the first release defining it. The raw method and per-code table are in `docs/evidence/0.8-meshcore-admin/version-archaeology.txt` (it also records, per tag, the handler details the 0.8 operations depend on). Several version codes are shared by releases with different features: 5 (1.6.0 to 1.7.0), 7 (1.7.3 to 1.9.0) and 8 (1.10.0 to 1.12.0). In those cases MeshBridge enables a feature only from the first version code that **every** release carries (**Enabled**). Firmware reporting a version above 14 is unknown: administration capabilities are disabled, not guessed (`knownVersion`, `CapabilitiesFor`). There is no release with code 12.
 
 | FIRMWARE_VER_CODE | First release(s) |
 |---|---|
@@ -31,7 +31,18 @@ Minimum versions were derived empirically, not from documentation alone. For eac
 | 13 | v1.16.0 to v1.17.1 |
 | 14 | v1.18.0 to v1.19.0 (pin) |
 
-Safety classes: **R** read-only; **W** write verified by readback; **A** transmit or session action with no readable state (requires explicit `confirm`); **D** destructive or secret-exposing (excluded unless stated). Every W and A operation requires `confirm`, rereads `SELF_INFO` and compares the public key (`identity`) first. W operations also compare a caller-supplied expected value with a fresh read (stale rejection). All operations run on the single session worker, serialized with messaging, with one outstanding request. A transport timeout closes the session so a late reply cannot be attributed to a later request.
+Risk classes (`RiskClass` in `maintenance.go`; one per command in the matrix and one per operation in `AdminOperations()`):
+
+| Class | Meaning | Required inputs |
+|---|---|---|
+| `read` | No persistent change (message retrieval dequeues) | none |
+| `write` | Persistent setting, verified by readback where the firmware allows it | `identity`, `confirm`, expected current value |
+| `transmit` | RF transmission or session action with no readable state | `identity`, `confirm` |
+| `secret` | Returns or carries secret material | `identity`, `confirm` |
+| `disruptive` | Interrupts service and ends the session (reboot) | `identity`, `confirm` (remote: also `acceptStrandRisk`) |
+| `destructive` | Irreversible loss of data or identity | `identity`, `confirm` and an explicit acknowledgement (`acceptDataLoss`, `acceptIdentityReplace`) |
+
+Every non-read operation rereads `SELF_INFO` and compares the public key (`identity`) first. Writes also compare a caller-supplied expected value with a fresh read (stale rejection). All operations run on the single session worker, serialized with messaging, with one outstanding request. A transport timeout closes the session so a late reply cannot be attributed to a later request. `Client.write` refuses any command the matrix does not mark `implemented`, or any command below its `Enabled` version, so an excluded code can never leave MeshBridge.
 
 ## Command matrix (106 codes)
 
@@ -229,7 +240,7 @@ Settings are read with `get <name>` (reply `> value`). Writes use `set <name> <v
 | cad | all | yes | on / off | CommonRadioPrefs.cpp:128-136 |
 | lat, lon | all | yes | ±90 / ±180, ≤ 6 decimals; stored as double but printed through float `ftoa`, so readback is within 3e-5° | CommonCLI.cpp:537-546, 733-736; TxtDataHelpers.cpp:54-135 |
 | tx | all | yes, **strand risk** | -9 to 22 dBm (the firmware has no bound, `int8_t` via `atoi`, CommonCLI.h:34, 125); applies immediately | CommonRadioPrefs.cpp:153-162 |
-| radio | all | yes, **strand risk** | `freq,bw,sf,cr`; must stay in the node's currently reported band, and uses MeshBridge's local modem limits (62.5/125/250/500 kHz, SF 7-12, CR 5-8). Readback is of the stored preferences: the change **applies only when the node next reboots** (`OK - reboot to apply`), which MeshBridge never triggers; the response's `pending` field says so | CommonRadioPrefs.cpp:48-74; Utils.h:82 |
+| radio | all | yes, **strand risk** | `freq,bw,sf,cr`; must stay in the node's currently reported band, and uses MeshBridge's local modem limits (62.5/125/250/500 kHz, SF 7-12, CR 5-8). Readback is of the stored preferences: the change **applies only when the node next reboots** (`OK - reboot to apply`); the response's `pending` field says so. From 0.8 the operator can trigger that reboot with `RemoteReboot` (below) | CommonRadioPrefs.cpp:48-74; Utils.h:82 |
 | role, public.key, freq, dutycycle | all | no | read-only `get`; `set freq` is serial-console only (`sender_timestamp == 0`) | CommonCLI.cpp:604-607, 763-767; CommonRadioPrefs.cpp:76-103 |
 | ver, board, clock, power | all | no | read-only commands | CommonCLI.cpp:225-228, 291-307 |
 | neighbors | repeater | no | read-only command | CommonCLI.cpp:241-242 |
@@ -237,8 +248,22 @@ Settings are read with `get <name>` (reply `> value`). Writes use `set <name> <v
 Never sent:
 
 - **Password reads:** `get guest.password` and `get ro.password` return plaintext (CommonCLI.cpp:720-723), and `get prv.key` is serial-only (724-728). Passwords are write-only through `RemotePassword` (below); `prv.key` and `bridge.secret` are never sent.
-- **Destructive or disruptive:** `reboot`, `poweroff`, `erase`, `clkreboot`, `start ota`, `clear stats`, `log erase`, `setperm`, `neighbor.remove`, `region*`. `tempradio` (CommonCLI.cpp:254-268) switches the radio immediately for a timeout, so the node goes silent on the current parameters with nothing to verify over RF until it reverts.
+- **Destructive or disruptive** (0.8 review below): `poweroff`/`shutdown`, `erase`, `clkreboot`, `start ota`, `log erase`, `setperm`, `neighbor.remove`, `region*`. `tempradio` (CommonCLI.cpp:254-268) switches the radio immediately for a timeout, so the node goes silent on the current parameters with nothing to verify over RF until it reverts. `reboot` and `clear stats` are sent only by `RemoteReboot` and `RemoteClearStats`.
 - **Not audited:** `int.thresh`, `multi.acks`, `radio.rxgain`, `adc.multiplier`, `powersaving`, `sensor set`, `gps*`, `bridge.*`.
+
+### Remote maintenance (0.8)
+
+Each state-changing CommonCLI command outside the allowlist was re-evaluated against the pinned source (`src/helpers/CommonCLI.cpp`). Both implemented commands need the same admin session as the CLI (`RemoteCapabilities.Reboot` / `.ClearStats`), send one line once with the reflected nonce, and never retransmit.
+
+| Command | Source | Decision | Risk | MeshBridge behaviour or rationale |
+|---|---|---|---|---|
+| `reboot` | 196-197 | **implemented**: `RemoteReboot` | disruptive | Requires `confirm` and `acceptStrandRisk`. First reads `get radio` (the stored modem the node uses after restarting) and reports whether it matches the companion's current modem (`radioMatchesCompanion`). `board->reboot()` runs before any reply is formed (the reply is sent only after `handleCommand` returns, `simple_repeater/MyMesh.cpp:873-893`), and the remote sends no acknowledgement for CLI_DATA, so silence for one bounded reply window (1.5 x the RESP_CODE_SENT estimate + 4 s, within 6-40 s) is the expected outcome: `dispatched: true, verified: false`. A correlated reply means the node did not restart and is reported as an error. The local session for the node is discarded; log in again and check `RemoteStatus.uptimeSecs` to confirm the restart. Repeater, room server and sensor (all reach CommonCLI). |
+| `clear stats` | 281-283 | **implemented**: `RemoteClearStats` | write | Requires `confirm`. Confirmed only by the exact reply `(OK - stats reset)`, which CommonCLI writes after `clearStats()`; counters keep running, so a later status read is not an exact readback. Repeaters and room servers only: `SensorMesh::clearStats` is a no-op (`simple_sensor/SensorMesh.h:78`) although CommonCLI still replies OK. |
+| `poweroff`, `shutdown` | 194-195 | permanently excluded | — | The node stays off until someone restores power on site; nothing over RF can undo it. |
+| `erase` | 288-290 | permanently excluded | — | Accepted only from the serial console (`sender_timestamp == 0`); it cannot work remotely. |
+| `clkreboot` | 198-201 | permanently excluded | — | Sets the clock back to 15 May 2024, then reboots. A clock moved backwards stamps adverts and replies older than ones already seen; MeshBridge never moves clocks backwards (the companion refuses it too, `examples/companion_radio/MyMesh.cpp:1282`). |
+| `start ota` | 221-224 | permanently excluded | — | Starts the board's OTA service (Wi-Fi or BLE DFU) and waits for an image delivered on site; MeshBridge cannot complete or verify it over RF, and the firmware manager owns flashing. |
+| `log erase` | 432-434 | permanently excluded | — | The packet log is readable only from the serial console (435-437), so an erase cannot be verified remotely and destroys on-site diagnostic evidence. |
 
 ### Remote passwords
 
@@ -283,8 +308,25 @@ All methods are on `*meshcore.Client`. Nil changes read; writes require `confirm
 - `RemoteSet(RemoteSetRequest)` (with `AcceptStrandRisk` for strand-risk settings)
 - `RemotePassword(RemotePasswordRequest)`
 - `SelfTelemetry()`
+- 0.8: `Reboot(RebootRequest)`, `FactoryReset(FactoryResetRequest)`, `CheckReconnect(ReconnectExpectation)`, `SetDevicePIN(DevicePINRequest)`, `ExportIdentityKey(IdentityExportRequest)`, `ImportIdentityKey(IdentityImportRequest)`, `RemoteReboot(RemoteRebootRequest)`, `RemoteClearStats(RemoteClearStatsRequest)`; package functions `AdminOperations()`, `CodeMatrix()`, `RenderCodeMatrix()`, `OpenIdentityKey(bundle, passphrase)`. Signatures, inputs, results and error semantics are in `docs/MESHCORE-ADMIN.md`.
 
-`SimulateWithRemoteNodes()` provides a deterministic companion with simulated remote nodes:
+## Regional RF limits (firmware limits, not regulatory certification)
+
+MeshBridge's RF checks (`rf.go`, `remoteModemCheck`) keep a radio inside the limits the pinned firmware enforces and inside a conservative band table. **They are not a regulatory certification and do not make a setting lawful**: duty cycle, ERP/EIRP, antenna gain, channel plans and licensing differ by country and are the operator's responsibility. The 0.8 review compared every check with the firmware:
+
+| Parameter | Firmware enforces | MeshBridge enforces |
+|---|---|---|
+| Frequency | 150-2500 MHz (`CMD_SET_RADIO_PARAMS`, `MyMesh.cpp:1432`; boot sanitiser 976; remote `set radio`, `CommonRadioPrefs.cpp:64`) | The whole channel inside 433.05-434.79, 863-870 or 902-928 MHz, and no change of band (`rfBand`). Remote changes must stay in the node's currently reported band. |
+| Bandwidth | 7-500 kHz (1432-1433; boot 977) | 62.5, 125, 250 or 500 kHz |
+| Spreading factor | 5-12 (1432; boot 978) | 7-12 |
+| Coding rate | 5-8 (1432; boot 979) | 5-8 |
+| TX power (local) | -9 dBm to `MAX_LORA_TX_POWER` (1453; boot 980) | 0 dBm to the device-reported maximum (SELF_INFO byte 3 = `MAX_LORA_TX_POWER`, 1077) and at most 22 dBm |
+| TX power (remote `tx`) | none (`atoi` into `int8_t`, `CommonRadioPrefs.cpp:157-162`) | -9 to 22 dBm, strand-risk acknowledgement |
+| Client repeat frequency | With repeat on, the frequency must be inside an allowed range (1430; ranges 1017-1037, build-configurable `ALLOWED_REPEAT_FREQ_RANGE`) | **New in 0.8:** a modem change with client repeat on is refused before anything is sent (and before the network proof is discarded) unless the new frequency is in `CMD_GET_ALLOWED_REPEAT_FREQ`; enabling repeat already required it. |
+
+No other firmware-enforced RF limit was found at the pin; every MeshBridge bound is equal to or narrower than the firmware's.
+
+`SimulateWithRemoteNodes()` provides a deterministic companion with simulated remote nodes (remote nodes also model `reboot`, with no reply, and `clear stats`):
 
 | Node | Behaviour |
 |---|---|
@@ -296,3 +338,5 @@ All methods are on `*meshcore.Client`. Nil changes read; writes require `confirm
 | Unknown-type node `99..` | Unknown role |
 
 The simulator's test passwords are `sim-admin` and `sim-guest`. They are synthetic, and the simulator cannot stand in for firmware interoperability.
+
+`NewSimulatedDevice(remoteNodes)` (0.8) is a companion whose stored state survives reconnects (`Connect()` returns a new link each time). It has a real Ed25519 identity, is built with private key export/import enabled, and models reboot (link dropped, or silent with `SetSilentReboot`), factory reset (new random identity, default settings, no contacts; silent from v9, `OK` at v7-8), key import (derives the public key, rejects 0x00/0xFF prefixes from v9) and BLE PIN storage. `Commands()` records every command code received, which the tests use to prove refusals send nothing and reconnects only read. The default `Simulate()` models a build without key export/import (`RESP_CODE_DISABLED`).

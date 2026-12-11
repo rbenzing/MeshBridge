@@ -203,3 +203,21 @@ func TestBridgeAdministrationRoutes(t *testing.T) {
 	h.rejected("audit/delete", map[string]any{"all": true}, "confirmation")
 	h.rejected("admin/plan", map[string]any{"operation": "meshtastic.none"}, "unknown operation")
 }
+
+// Desktop save dialogs know the audit exports and the sealed identity key.
+func TestAdministrationExportKinds(t *testing.T) {
+	for kind, want := range map[string]string{"audit-json": "*.json", "audit-csv": "*.csv", "meshcore-identity": "*.mbid"} {
+		contents := "x"
+		if kind == "meshcore-identity" {
+			contents = "TUJDRkcwMDE="
+		}
+		if _, pattern, err := ExportFormat(kind, contents); err != nil || pattern != want {
+			t.Fatal(kind, pattern, err)
+		}
+	}
+	for _, bad := range []string{"", "not base64!", strings.Repeat("A", 5000)} {
+		if _, _, err := ExportFormat("meshcore-identity", bad); err == nil {
+			t.Fatalf("identity export %q accepted", bad)
+		}
+	}
+}

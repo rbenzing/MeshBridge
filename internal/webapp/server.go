@@ -197,6 +197,7 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 	registerMaps(api, opts.Maps)
 	registerAdmin(api, h, radio)
 	registerMeshtasticMaintenance(api, h, radio)
+	registerMeshCoreMaintenance(api, h, radio)
 	registerDiagnostics(api, h, version)
 	api.HandleFunc("POST /api/meshcore/chat", func(w http.ResponseWriter, r *http.Request) {
 		var s struct {
@@ -417,6 +418,7 @@ var LongRoutes = map[string]bool{
 	"admin/execute": true,
 	// Meshtastic remote node administration waits on replies over the mesh.
 	"meshtastic/remote/state": true, "meshtastic/remote/section": true, "meshtastic/remote/plan": true, "meshtastic/remote/set": true,
+	"meshcore/remote/clear-stats": true,
 }
 
 // LongRouteTimeout bounds a long route's handler; callers (HTTP write deadline,

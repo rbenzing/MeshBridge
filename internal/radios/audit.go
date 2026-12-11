@@ -242,7 +242,11 @@ func audited[T any](h *Hub, e *Entry, b audit.Begin, run func() (T, error), desc
 	if opErr == nil && describe != nil {
 		f = describe(v)
 	}
-	f.Outcome, f.ErrorClass = classify(opErr, b.Protocol)
+	// A successful call is verified unless describe says otherwise (for
+	// example a command whose effect cannot be read back).
+	if opErr != nil || f.Outcome == "" {
+		f.Outcome, f.ErrorClass = classify(opErr, b.Protocol)
+	}
 	if ferr := store.Finish(id, f); ferr != nil {
 		return v, &ReceiptError{Receipt: id, Outcome: f.Outcome, Op: opErr, Err: ferr}
 	}

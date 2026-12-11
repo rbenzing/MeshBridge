@@ -292,7 +292,11 @@ func validProtocol(p string, system bool) bool {
 	return p == "meshtastic" || p == "meshcore" || (system && p == systemProtocol)
 }
 
-func validRisk(r string) bool { return r == "write" || r == "disruptive" || r == "destructive" }
+// validRisk: write, disruptive, destructive, or secret (an operation that
+// releases secret material, such as a sealed identity key export).
+func validRisk(r string) bool {
+	return r == "write" || r == "disruptive" || r == "destructive" || r == "secret"
+}
 
 func (b Begin) validate() error {
 	if !validProtocol(b.Protocol, false) {

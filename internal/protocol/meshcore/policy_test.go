@@ -16,7 +16,7 @@ func TestPolicyWireVersions(t *testing.T) {
 		version byte
 		wanted  DevicePolicy
 		wire    []byte
-	}{{3, DevicePolicy{ManualContacts: 1}, []byte{38, 1}}, {5, DevicePolicy{ManualContacts: 1, Location: 1, Telemetry: 6}, []byte{38, 1, 6, 1}}, {7, v, []byte{38, 1, 6, 1, 1}}} {
+	}{{4, DevicePolicy{ManualContacts: 1}, []byte{38, 1}}, {5, DevicePolicy{ManualContacts: 1, Location: 1, Telemetry: 6}, []byte{38, 1, 6, 1}}, {7, v, []byte{38, 1, 6, 1, 1}}} {
 		got, e := policyCommand(x.version, base, x.wanted)
 		if e != nil || !bytes.Equal(got, x.wire) {
 			t.Fatalf("v%d: %x %v", x.version, got, e)
@@ -25,7 +25,7 @@ func TestPolicyWireVersions(t *testing.T) {
 	for _, x := range []struct {
 		version byte
 		wanted  DevicePolicy
-	}{{3, v}, {5, v}, {5, DevicePolicy{Telemetry: 0x10}}, {7, DevicePolicy{Telemetry: 3}}, {7, DevicePolicy{Telemetry: 0x30}}, {7, DevicePolicy{Telemetry: 0x40}}, {7, DevicePolicy{Location: 2}}, {7, DevicePolicy{MultiACK: 2}}, {7, DevicePolicy{ManualContacts: 2}}} {
+	}{{3, DevicePolicy{ManualContacts: 1}}, {4, v}, {5, v}, {5, DevicePolicy{Telemetry: 0x10}}, {7, DevicePolicy{Telemetry: 3}}, {7, DevicePolicy{Telemetry: 0x30}}, {7, DevicePolicy{Telemetry: 0x40}}, {7, DevicePolicy{Location: 2}}, {7, DevicePolicy{MultiACK: 2}}, {7, DevicePolicy{ManualContacts: 2}}} {
 		if _, e := policyCommand(x.version, base, x.wanted); e == nil {
 			t.Fatalf("accepted invalid %+v", x)
 		}
@@ -40,7 +40,20 @@ func TestPolicyWireVersions(t *testing.T) {
 	}
 }
 func TestPolicyReadback(t *testing.T) {
-	for _, version := range []byte{3, 5, 7} {
+	// CMD_SET_OTHER_PARAMS first ships in companion-v1.5.0 (code 4): a v3
+	// companion is refused locally, before anything is sent.
+	c3 := Start(simulateVersion(3))
+	wait(t, c3, func(v Snapshot) bool { return v.Ready })
+	before3, e := c3.DeviceSettings(nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p3 := DevicePolicy{ManualContacts: 1}
+	if _, e = c3.DeviceSettings(&DeviceChange{Identity: before3.Self.Key, ExpectedName: before3.Self.Name, Confirm: true, Policy: &p3, ExpectedPolicy: &before3.Self.Policy}); e == nil || !c3.Snapshot().Ready {
+		t.Fatalf("v3 policy write: %v", e)
+	}
+	c3.Close()
+	for _, version := range []byte{4, 5, 7} {
 		c := Start(simulateVersion(version))
 		until := time.Now().Add(3 * time.Second)
 		for !c.Snapshot().Ready && time.Now().Before(until) {

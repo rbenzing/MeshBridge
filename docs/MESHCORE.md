@@ -31,8 +31,9 @@ Counters are reported in the MeshCore snapshot as `acks`.
 
 ## Secrets
 
-- The BLE PIN in RESP_CODE_DEVICE_INFO is never decoded.
-- Private keys, signing and factory reset are not implemented.
+- The BLE PIN in RESP_CODE_DEVICE_INFO is never decoded. `SetDevicePIN` (0.8) verifies a PIN write by comparing those bytes with the requested value in memory, then clears them; the PIN is never returned, logged or retained.
+- Private keys (0.8) leave the protocol layer only inside the opaque `IdentityKey`, which cannot be marshalled, printed or logged and is persisted only through `IdentityKey.Seal` (the `vault.SealSettings` envelope). Signing (commands 33-35) stays excluded.
+- Factory reset and reboot (0.8) end the session; the next session re-verifies the identity (`CheckReconnect`).
 - Remote login passwords are held only for the request. The protocol layer, HTTP handler, bridge and BLE queue clear the byte buffers they own. A Go string supplied by a caller cannot be wiped.
 - Remote CLI replies are never stored as chat history.
 
@@ -60,6 +61,21 @@ All routes are under `/api/` and are also available through the in-process bridg
 | `GET meshcore/contact?key=` | — | `{contact, advertPath?}` |
 | `POST meshcore/contact/operation` | `{identity, key, action: "reset-path" \| "share", confirm}` | ContactDetail |
 | `GET meshcore/contact/export?identity=&key=` | — | `{advert}` (hex; an empty key exports this radio) |
+
+## Maintenance and identity (0.8)
+
+Go API only; routes and UI are integrated separately. See `docs/MESHCORE-ADMIN.md` for signatures, inputs, risk classes, results and error semantics.
+
+| Operation | Protocol / session API | Risk | Effect |
+|---|---|---|---|
+| Reboot | `Reboot` / `CoreReboot` | disruptive | `[19, "reboot"]`, no reply; session ends; reconnect must report the same identity |
+| Factory reset | `FactoryReset` / `CoreFactoryReset` | destructive | `[51, "reset"]` erases the filesystem; session ends; the radio returns with a new identity and is treated as new |
+| Reconnect check | `CheckReconnect` / `CoreCheckReconnect` | read | Rereads SELF_INFO on the new session and applies the operation's identity rule |
+| Identity export | `ExportIdentityKey` / `CoreExportIdentityKey` | secret | `[23]` returns the private key as an opaque `IdentityKey`, checked against SELF_INFO |
+| Identity import | `ImportIdentityKey` / `CoreImportIdentityKey` | destructive | `[24, prv]`; verified by SELF_INFO; network proof and remote logins discarded; session ends |
+| BLE PIN | `SetDevicePIN` / `CoreSetDevicePIN` | write | `[37, pin]`; applies from the next boot; never echoed |
+| Remote reboot | `RemoteReboot` / `CoreRemoteReboot` | disruptive | One `reboot` CLI line; unverified by nature |
+| Remote statistics reset | `RemoteClearStats` / `CoreRemoteClearStats` | write | `clear stats`, repeaters and room servers |
 
 ## Remote administration API
 
@@ -112,6 +128,8 @@ The simulator is a synthetic companion reporting `FIRMWARE_VER_CODE` 14, with fi
 | Sim unknown | `99` | Type 9, so all remote capabilities are disabled |
 
 The simulated passwords are `sim-admin` (admin) and `sim-guest`. A read-only password is unset until one is set through `remote/password`. The simulated nodes also emulate `set lat/lon/tx/radio` and the password commands. In both simulators, `GET meshcore/telemetry` returns 4.12 V and 21.5 °C.
+
+**Persistent device (0.8):** `meshcore.NewSimulatedDevice(remoteNodes)` keeps its state across `Connect()` calls and models reboot, factory reset, key export/import and the BLE PIN with a real Ed25519 identity. The default simulator answers key export/import with RESP_CODE_DISABLED, like a build without `ENABLE_PRIVATE_KEY_EXPORT`/`IMPORT`.
 
 ## Limits
 

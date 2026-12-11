@@ -108,23 +108,46 @@ type Capabilities struct {
 	RemoteTelemetry bool `json:"remoteTelemetry"`
 	RemoteCLI       bool `json:"remoteCli"`
 	SelfTelemetry   bool `json:"selfTelemetry"`
+	// 0.8 maintenance and identity operations (maintenance.go, identity_key.go).
+	Reboot         bool `json:"reboot"`
+	FactoryReset   bool `json:"factoryReset"`
+	IdentityExport bool `json:"identityExport"`
+	IdentityImport bool `json:"identityImport"`
+	DevicePIN      bool `json:"devicePin"`
 }
 
+// CapabilitiesFor derives the command gates from the command matrix
+// (matrix.go: each command's Enabled version); the remaining gates are
+// response-layout versions.
 func CapabilitiesFor(v byte) Capabilities {
 	c := Capabilities{Version: v, Known: knownVersion(v)}
 	if !c.Known {
 		return c
 	}
-	c.Advert, c.Contacts = true, true
-	c.RemoteLogin, c.RemoteStatus, c.RemoteCLI = true, true, true
-	c.CustomVars = v >= 5
-	c.AdvertPath, c.Storage, c.TelemetryEnv, c.RemoteTelemetry = v >= 6, v >= 6, v >= 6, v >= 6
-	// The 4-byte self request first ships in companion-v1.7.0 (code 5, shared with
-	// releases lacking it), so it is enabled from v6 like remote telemetry.
-	c.SelfTelemetry = v >= 6
-	c.Tuning = v >= 7
-	c.Stats, c.AutoAdd, c.RepeatFreqs, c.ClientRepeat = v >= 9, v >= 9, v >= 9, v >= 9
-	c.AutoAddMaxHops, c.PathHashMode = v >= 10, v >= 10
+	on := func(codes ...byte) bool {
+		for _, code := range codes {
+			if !commandEnabled(code, v) {
+				return false
+			}
+		}
+		return true
+	}
+	c.Advert, c.Contacts = on(cmdSendSelfAdvert), on(cmdGetContactByKey)
+	c.RemoteLogin, c.RemoteStatus, c.RemoteCLI = on(cmdSendLogin), on(cmdSendStatusReq), on(2)
+	c.CustomVars = on(cmdGetCustomVars, cmdSetCustomVar)
+	c.AdvertPath = on(cmdGetAdvertPath)
+	// Layout gates: storage in RESP_CODE_BATT_AND_STORAGE and the environment
+	// telemetry bits of CMD_SET_OTHER_PARAMS first ship in v6 releases.
+	c.Storage, c.TelemetryEnv = v >= 6, v >= 6
+	// Remote and self (4-byte) telemetry requests first ship in companion-v1.7.0.
+	c.RemoteTelemetry, c.SelfTelemetry = on(cmdSendTelemetryReq), on(cmdSendTelemetryReq)
+	c.Tuning = on(cmdSetTuningParams, cmdGetTuningParams)
+	c.Stats, c.AutoAdd, c.RepeatFreqs = on(cmdGetStats), on(cmdSetAutoAddConfig, cmdGetAutoAddConfig), on(cmdGetAllowedRepeatFq)
+	// DEVICE_INFO byte 80 and the repeat byte of CMD_SET_RADIO_PARAMS are v9+.
+	c.ClientRepeat = v >= 9
+	c.AutoAddMaxHops, c.PathHashMode = v >= 10, on(cmdSetPathHashMode)
+	c.Reboot, c.FactoryReset = on(cmdReboot), on(cmdFactoryReset)
+	c.IdentityExport, c.IdentityImport, c.DevicePIN = on(cmdExportPrivateKey), on(cmdImportPrivateKey), on(cmdSetDevicePIN)
 	return c
 }
 
@@ -165,6 +188,15 @@ func runOp[T any](c *Client, wait time.Duration, fn func() (T, error, bool)) (T,
 		t, _ := v.v.(T)
 		return t, v.err
 	case <-c.done:
+		// The worker delivers a result before it closes done, so an operation
+		// that ended the session (reboot, factory reset, identity import) still
+		// reports its outcome.
+		select {
+		case v := <-r.result:
+			t, _ := v.v.(T)
+			return t, v.err
+		default:
+		}
 		return zero, errors.New("operation interrupted; refresh before retrying")
 	case <-time.After(wait):
 		_ = c.Close()
@@ -190,22 +222,32 @@ func (c *Client) verifyIdentity(identity string) (Self, error, bool) {
 // freshDevice rereads RESP_CODE_DEVICE_INFO. A different model, firmware or
 // version means another device answered: the session is unusable.
 func (c *Client) freshDevice() (Device, error) {
+	p, d, e := c.deviceQuery()
+	clear(p) // bytes 4-7 are the BLE PIN
+	return d, e
+}
+
+// deviceQuery is freshDevice returning the raw frame as well, for the PIN
+// comparison in SetDevicePIN. Callers must clear the frame.
+func (c *Client) deviceQuery() ([]byte, Device, error) {
 	p, e := c.exchange([]byte{cmdDeviceQuery, minVersion}, respDeviceInfo)
 	if e != nil {
-		return Device{}, e
+		return nil, Device{}, e
 	}
 	d, e := device(p)
 	if e != nil {
-		return Device{}, e
+		clear(p)
+		return nil, Device{}, e
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	old := c.s.Device
 	if d.Version != old.Version || d.Model != old.Model || d.Firmware != old.Firmware || d.MaxChannels != old.MaxChannels {
-		return Device{}, errors.New("radio firmware changed; reconnect")
+		clear(p)
+		return nil, Device{}, errors.New("radio firmware changed; reconnect")
 	}
 	c.s.Device = d
-	return d, nil
+	return p, d, nil
 }
 
 // decodeKey validates a full 32-byte public key in hex.

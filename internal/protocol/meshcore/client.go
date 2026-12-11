@@ -155,6 +155,14 @@ func (c *Client) reader() {
 	}
 }
 func (c *Client) write(p []byte) error {
+	if len(p) > 0 {
+		c.mu.Lock()
+		v := c.s.Device.Version
+		c.mu.Unlock()
+		if e := commandAllowed(p[0], v); e != nil {
+			return e
+		}
+	}
 	f, e := Frame(p)
 	if e != nil {
 		return e

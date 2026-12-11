@@ -36,6 +36,9 @@ var (
 
 const remoteTimeoutCeil = 40 * time.Second
 
+// errRemoteTimeout is the non-fatal end of a wait with no correlated reply.
+var errRemoteTimeout = errors.New("no response from remote node before timeout")
+
 // remoteTimeout derives a reply deadline from RESP_CODE_SENT's estimate (ms).
 func remoteTimeout(estMillis uint32) time.Duration {
 	d := 3*time.Duration(estMillis)*time.Millisecond/2 + remoteTimeoutMargin
@@ -93,15 +96,18 @@ type RemoteSession struct {
 
 // RemoteCapabilities is the role/version gate for one contact.
 type RemoteCapabilities struct {
-	Key       string         `json:"key"`
-	Role      string         `json:"role"`
-	Login     bool           `json:"login"`
-	Status    bool           `json:"status"`
-	Telemetry bool           `json:"telemetry"`
-	CLI       bool           `json:"cli"`
-	Logout    bool           `json:"logout"`
-	Reason    string         `json:"reason,omitempty"`
-	Session   *RemoteSession `json:"session,omitempty"`
+	Key       string `json:"key"`
+	Role      string `json:"role"`
+	Login     bool   `json:"login"`
+	Status    bool   `json:"status"`
+	Telemetry bool   `json:"telemetry"`
+	CLI       bool   `json:"cli"`
+	Logout    bool   `json:"logout"`
+	// Reboot and ClearStats (0.8) need the same admin CLI session.
+	Reboot     bool           `json:"reboot"`
+	ClearStats bool           `json:"clearStats"`
+	Reason     string         `json:"reason,omitempty"`
+	Session    *RemoteSession `json:"session,omitempty"`
 }
 
 func remoteCapabilities(caps Capabilities, role string, s *RemoteSession) RemoteCapabilities {
@@ -146,6 +152,10 @@ func remoteCapabilities(caps Capabilities, role string, s *RemoteSession) Remote
 	default:
 		r.CLI = caps.RemoteCLI
 	}
+	r.Reboot = r.CLI
+	// SensorMesh::clearStats is a no-op (simple_sensor/SensorMesh.h:78) although
+	// CommonCLI still replies "(OK - stats reset)", so sensors are excluded.
+	r.ClearStats = r.CLI && (role == RoleRepeater || role == RoleRoom)
 	if role == RoleSensor && r.Reason == "" {
 		// SensorMesh::handleRequest answers telemetry, min/max/avg, ACL and
 		// subscriptions only; REQ_TYPE_GET_STATUS gets no reply (SensorMesh.cpp:205-319, 707-708).
@@ -261,7 +271,7 @@ func (c *Client) awaitRemote(timeout time.Duration, cli bool) (error, bool) {
 		case e := <-c.readErr:
 			return e, true
 		case <-t.C:
-			return errors.New("no response from remote node before timeout"), false
+			return errRemoteTimeout, false
 		case <-poll.C:
 			if cli {
 				if e := c.drain(); e != nil {
@@ -569,7 +579,7 @@ type RemoteSettingSpec struct {
 // Repeater, room server and sensor share CommonCLI (see remoteCapabilities).
 var both = []string{RoleRepeater, RoleRoom, RoleSensor}
 
-const radioPending = "stored now; applies when the node next reboots (CommonRadioPrefs.cpp:69)"
+const radioPending = "stored now; applies when the node next reboots (CommonRadioPrefs.cpp:69), e.g. after RemoteReboot"
 
 var remoteSpecs = []RemoteSettingSpec{
 	{Name: "name", Roles: both, Writable: true, Kind: "text", Max: 31, Source: "CommonCLI.cpp:525-532,729-730"},

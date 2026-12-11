@@ -27,7 +27,9 @@ func TestBoundedLongRoute(t *testing.T) {
 // reboot after a committed settings write, may exceed the default timeouts.
 func TestLongRoutesAreRemoteOnly(t *testing.T) {
 	meshtastic := map[string]bool{"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
-		"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true}
+		"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true,
+		// A traceroute waits for a reply relayed across the mesh.
+		"observe/traceroute": true}
 	for path := range LongRoutes {
 		if meshtastic[path] {
 			continue
@@ -38,6 +40,9 @@ func TestLongRoutesAreRemoteOnly(t *testing.T) {
 	}
 	if len(LongRoutes) != 6+len(meshtastic) || LongRouteTimeout <= 150*time.Second {
 		t.Fatal("long route bound must exceed the protocol's 150 s operation bound")
+	}
+	if LongRouteTimeout <= session.TracerouteTimeout {
+		t.Fatal("long route bound must exceed the traceroute reply timeout")
 	}
 	if LongRouteTimeout <= session.DefaultRebootWait+2*time.Minute/10 {
 		t.Fatal("long route bound must exceed the Meshtastic reboot wait plus reads")

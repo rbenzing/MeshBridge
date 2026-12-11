@@ -75,6 +75,7 @@ type Manager struct {
 	channels       map[uint8]mt.ChannelInfo
 	display        *mt.DisplayInfo
 	configSections map[mt.ConfigSection]bool
+	obs            observation // observation histories and traceroute (observe.go)
 }
 
 func (m *Manager) eventLocked(kind, text string, data []byte) {
@@ -169,10 +170,11 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	m.networkSlots = make(map[uint8]string)
 	m.networkLoRa = ""
 	m.network = ""
+	m.obs.trace = nil
 	m.eventLocked("system", "Connected: "+s.Kind+" "+s.Address, nil)
 	if s.Protocol == "meshcore" {
 		observer, radio := m.observer, m.historyRadio
-		m.core = mc.StartObservedWithNetwork(l, m.networkKey, func(self mc.Self, msg mc.Message) error {
+		m.core = mc.StartObservedWithTopology(l, m.networkKey, func(self mc.Self, msg mc.Message) error {
 			if observer == nil {
 				return nil
 			}
@@ -183,7 +185,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 			}
 			d := chat.Draft{Peer: msg.Peer, Channel: msg.Channel, Text: msg.Text}
 			return observer(chat.Record{ID: id, Radio: radio, Target: t, Draft: d, Conversation: chat.Conversation(t, d), Sender: msg.Peer, RadioTimestamp: msg.Timestamp, Outgoing: msg.Outgoing, Status: msg.Status})
-		})
+		}, m.meshCoreTopologyLocked())
 		m.mu.Unlock()
 		return nil
 	}
@@ -270,6 +272,7 @@ func (m *Manager) updateLocked(p []byte) {
 		return
 	}
 	m.receiveDisplayLocked(u)
+	m.topologyLocked(u)
 	if n := u.Node; n != nil && n.ID != 0 {
 		old, ok := m.nodes[n.ID]
 		if ok || len(m.nodes) < maxNodes {

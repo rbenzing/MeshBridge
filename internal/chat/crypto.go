@@ -1,12 +1,7 @@
 package chat
 
 import (
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,9 +21,9 @@ func loadCipher(path string, allowCreate bool, networkKey *[32]byte, rows *rowCr
 		if err != nil {
 			return nil, err
 		}
-		h := hmac.New(sha256.New, key)
-		h.Write([]byte("MeshBridge/network-proof/v1"))
-		copy(networkKey[:], h.Sum(nil))
+		nk := vault.DeriveKey(key, "MeshBridge/network-proof/v1")
+		copy(networkKey[:], nk)
+		clear(nk)
 		return c, rows.init(key)
 	}
 	key, err := vault.LoadKey(path, allowCreate)
@@ -43,25 +38,16 @@ func makeCipher(key []byte) (cipher.AEAD, error) {
 	if len(key) != 32 {
 		return nil, errors.New("invalid history key length")
 	}
-	b, e := aes.NewCipher(key)
-	if e != nil {
-		return nil, e
-	}
-	return cipher.NewGCM(b)
+	return vault.NewAEAD(key)
 }
 func seal(c cipher.AEAD, text string, aad []byte) (string, error) {
-	nonce := make([]byte, c.NonceSize())
-	if _, e := rand.Read(nonce); e != nil {
-		return "", e
-	}
-	return base64.StdEncoding.EncodeToString(c.Seal(nonce, nonce, []byte(text), aad)), nil
+	return vault.Seal(c, []byte(text), aad)
 }
 func unseal(c cipher.AEAD, text string, aad []byte) (string, error) {
-	b, e := base64.StdEncoding.Strict().DecodeString(text)
-	if e != nil || len(b) < c.NonceSize()+c.Overhead() {
+	p, e := vault.Open(c, text, aad)
+	if errors.Is(e, vault.ErrMalformed) {
 		return "", errors.New("invalid encrypted history payload")
 	}
-	p, e := c.Open(nil, b[:c.NonceSize()], b[c.NonceSize():], aad)
 	if e != nil {
 		return "", errors.New("history authentication failed (wrong key or modified record)")
 	}

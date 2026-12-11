@@ -3,14 +3,13 @@ package chat
 import (
 	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"reflect"
 	"strconv"
 
 	"github.com/rbenzing/meshbridge/internal/storage"
+	"github.com/rbenzing/meshbridge/internal/vault"
 )
 
 // Only opaque keyed indexes, message order, and encrypted payloads are persisted.
@@ -34,23 +33,20 @@ type rowCrypto struct {
 }
 
 func (c *rowCrypto) init(key []byte) error {
-	derive := func(label string) []byte { h := hmac.New(sha256.New, key); h.Write([]byte(label)); return h.Sum(nil) }
-	k := derive("MeshBridge/chat/row-encryption/v3")
+	k := vault.DeriveKey(key, "MeshBridge/chat/row-encryption/v3")
 	defer clear(k)
 	var e error
 	c.aead, e = makeCipher(k)
 	if e != nil {
 		return e
 	}
-	idx := derive("MeshBridge/chat/row-index/v3")
+	idx := vault.DeriveKey(key, "MeshBridge/chat/row-index/v3")
 	copy(c.indexKey[:], idx)
 	clear(idx)
 	return nil
 }
 func (c rowCrypto) id(domain, value string) string {
-	h := hmac.New(sha256.New, c.indexKey[:])
-	h.Write([]byte(domain + "\x00" + value))
-	return hex.EncodeToString(h.Sum(nil))
+	return vault.Index(c.indexKey[:], domain, value)
 }
 func (c rowCrypto) targetID(t Target) string {
 	b, _ := json.Marshal(t)

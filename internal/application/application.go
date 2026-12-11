@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"github.com/rbenzing/meshbridge/internal/chat"
+	"github.com/rbenzing/meshbridge/internal/maps"
 	"github.com/rbenzing/meshbridge/internal/notify"
+	"github.com/rbenzing/meshbridge/internal/observe"
 	"github.com/rbenzing/meshbridge/internal/radios"
 	"github.com/rbenzing/meshbridge/internal/webapp"
 	"net/http"
@@ -21,6 +23,8 @@ import (
 const Version = "0.6.21"
 
 type Application struct {
+	observations  *observe.Store
+	maps          *maps.Store
 	hub           *radios.Hub
 	notifications *notify.Service
 	history       *chat.Store
@@ -49,7 +53,8 @@ func Paths(historyFile, profileFile string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	paths := []string{hp, pp, hp + ".sqlite3", hp + ".sqlite3.key", pp + ".sqlite3", pp + ".sqlite3.key", hp + ".lock", pp + ".sqlite3.lock"}
+	op, md := observationPaths(hp)
+	paths := []string{hp, pp, hp + ".sqlite3", hp + ".sqlite3.key", pp + ".sqlite3", pp + ".sqlite3.key", hp + ".lock", pp + ".sqlite3.lock", op, op + ".key", md}
 	for i, a := range paths {
 		for _, b := range paths[:i] {
 			if a == b || (runtime.GOOS == "windows" && strings.EqualFold(a, b)) {
@@ -76,14 +81,61 @@ func Open(historyFile, profileFile string) (*Application, error) {
 		_ = h.Close()
 		return nil, fmt.Errorf("profiles: %w", err)
 	}
+	op, md := observationPaths(hp)
+	o, err := observe.Open(op)
+	if err != nil {
+		hub.Close()
+		_ = errors.Join(p.Close(), h.Close())
+		return nil, err
+	}
+	m, err := maps.OpenStore(md, maps.Limits{})
+	if err != nil {
+		hub.Close()
+		_ = errors.Join(o.Close(), p.Close(), h.Close())
+		return nil, fmt.Errorf("map packages: %w", err)
+	}
+	hub.SetObservations(o)
 	n := notify.New(func() uint64 { return h.UnreadSummary().Arrivals }, notify.OpenPlatform, time.Second)
-	return &Application{hub: hub, history: h, profiles: p, notifications: n}, nil
+	return &Application{hub: hub, history: h, profiles: p, notifications: n, observations: o, maps: m}, nil
+}
+
+// observationPaths places the observation database and the map package
+// directory beside the chat history database.
+func observationPaths(history string) (string, string) {
+	d := filepath.Dir(history)
+	return filepath.Join(d, "observations.sqlite3"), filepath.Join(d, "maps")
+}
+
+// ImportMapPackage copies and validates a PMTiles file chosen by the user
+// (desktop native open dialog). The source file is never modified.
+func (a *Application) ImportMapPackage(path, name string) (maps.Package, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.closed {
+		return maps.Package{}, errors.New("application closed")
+	}
+	return a.maps.Import(path, name)
+}
+
+// MapHandler serves /maps/tile/{id}/{z}/{x}/{y} and /maps/style/{id} for the
+// desktop AssetServer (mount it without http.StripPrefix).
+func (a *Application) MapHandler() http.Handler {
+	h := a.maps.Handler("/maps/")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.mu.RLock()
+		defer a.mu.RUnlock()
+		if a.closed {
+			http.Error(w, "Application closed", http.StatusServiceUnavailable)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // Handler serializes shutdown against all active operations. A closed host cannot
 // acquire a new radio session or write to a closed database.
 func (a *Application) Handler(token, host string) http.Handler {
-	handler := webapp.HandlerHub(a.hub, a.profiles, token, host, Version, a.notifications)
+	handler := webapp.HandlerWith(a.hub, a.profiles, token, host, Version, webapp.Options{Notifications: a.notifications, Maps: a.maps})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
 		defer a.mu.RUnlock()
@@ -104,6 +156,6 @@ func (a *Application) Close() error {
 	a.closed = true
 	a.notifications.Close()
 	a.hub.Close()
-	a.closeErr = errors.Join(a.profiles.Close(), a.history.Close())
+	a.closeErr = errors.Join(a.observations.Close(), a.maps.Close(), a.profiles.Close(), a.history.Close())
 	return a.closeErr
 }

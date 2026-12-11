@@ -32,12 +32,57 @@ def check_native_ble_scan(page,transport,firmware,duration_label):
         expect(page.get_by_text('Bluetooth adapter off or unavailable').first).to_be_visible()
         expect(page.get_by_role('button',name='Cancel scan')).to_be_disabled()
 
-def check_browser_meshcore_admin(host,bridge,tmp):
+AXE=os.environ.get('AXE_CORE','')
+
+def run_axe(page,view):
+    """axe-core (AXE_CORE=path to axe.min.js, 4.14.1 as pinned in docs/evidence/0.6.21-qa-chat) on the current view:
+    no serious or critical violations. Skipped, and reported as skipped, when AXE_CORE is not set."""
+    if not AXE:
+        print(f'axe: skipped for {view} (AXE_CORE not set)');return
+    if not page.evaluate('() => !!window.axe'):page.evaluate(Path(AXE).read_text(encoding='utf-8'))
+    found=page.evaluate('''() => axe.run(document).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''')
+    assert not found,(view,found)
+    print(f'axe {page.evaluate("() => axe.version")}: no serious/critical violations in {view}')
+
+def check_browser_meshtastic_admin(host,bridge,tmp,prompts):
+    """Browser host Meshtastic settings against a named simulator (settings survive the simulated reboot and the
+    automatic reconnect): direct write without reboot prompt, stale value refused, rebooting write verified after
+    reconnect, full backup preview and per-section restore. The "written, unverified" path needs the simulator to be
+    held down, which only the tag-gated native smoke can do (desktop/smoke_hold.go)."""
+    host.locator('#radioName').fill('pw-mt');host.locator('#addRadio').click();expect(host.locator('#radio')).to_have_value('pw-mt')
+    host.locator('#kind').select_option('simulator');host.locator('#address').fill('pw-mt-sim');host.locator('#auto').check()
+    host.locator('#protocol').select_option('meshtastic');host.get_by_role('button',name='Connect',exact=True).click()
+    expect(host.locator('#sync')).to_contain_text('Synchronized')
+    expect(host.locator('#mtSection option')).not_to_have_count(0)
+    def read(section):
+        host.locator('#mtSection').select_option(section);host.locator('#mtRead').click();expect(host.locator('#mtStatus')).to_have_text('Section read')
+    def field(path):return host.locator('#mtFields').get_by_label(path,exact=True)
+    read('channel.0');field('settings.name').fill('pw-ch');host.locator('#mtApply').click()
+    expect(host.locator('#mtStatus')).to_have_text('Verified channel.0 (no reboot)')
+    assert 'REBOOTS' not in prompts[-1],prompts[-1]
+    read('config.lora')
+    lora=json.loads(bridge('meshtastic/section?section=config.lora','pw-mt',''));hop=next(f['value'] for f in lora['fields'] if f['path']=='hop_limit')
+    bridge('meshtastic/section/set','pw-mt',json.dumps({'local':lora['local'],'section':'config.lora','revision':lora['revision'],'expected':{'hop_limit':hop},'changes':{'hop_limit':4 if hop!=4 else 5},'confirm':True}))
+    field('hop_limit').fill('6');host.locator('#mtApply').click()
+    expect(host.locator('#mtWarning')).to_contain_text('refresh before editing')
+    read('config.position');field('position_broadcast_secs').fill('900');host.locator('#mtApply').click()
+    expect(host.locator('#mtStatus')).to_have_text('Verified config.position after reboot and reconnect',timeout=120000)
+    assert 'REBOOTS' in prompts[-1],prompts[-1]
+    run_axe(host,'browser host Meshtastic settings')
+    host.locator('#mtBackupPass').fill('browser-smoke-passphrase-2')
+    with host.expect_download() as d:host.locator('#mtBackupCreate').click()
+    backup=tmp/'mt-backup.json';d.value.save_as(backup)
+    read('config.lora');field('hop_limit').fill('2');host.locator('#mtApply').click();expect(host.locator('#mtStatus')).to_have_text('Verified config.lora (no reboot)')
+    host.locator('#mtBackupFile').set_input_files(str(backup));host.locator('#mtBackupPass').fill('browser-smoke-passphrase-2')
+    host.locator('#mtBackupPreview').click();expect(host.locator('#mtBackupStatus')).to_have_text('Review the differences, then restore one section at a time.')
+    expect(host.locator('#mtRestore')).to_contain_text('hop_limit: 2 →');expect(host.locator('#mtRestore')).to_contain_text('settings.psk')
+    host.locator('#mtRestore').get_by_role('button',name='Restore config.lora').click()
+    expect(host.locator('#mtBackupStatus')).to_contain_text('Verified config.lora',timeout=60000)
+
+def check_browser_meshcore_admin(host,bridge,tmp,prompts):
     """Browser host MeshCore local administration against the built-in companion simulator (protocol v14).
     The plain simulator has no saved remote nodes, so remote administration in this UI is covered only by
     internal/application/meshcore_admin_test.go; the native smoke drives the React remote panel."""
-    prompts=[]
-    host.on('dialog',lambda d:(prompts.append(d.message),d.accept()))
     host.locator('#kind').select_option('simulator');host.locator('#protocol').select_option('meshcore')
     host.get_by_role('button',name='Connect',exact=True).click()
     expect(host.locator('#mcCaps')).to_contain_text('Companion protocol v14')
@@ -100,7 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
             with opener.open(request,timeout=20) as r:return r.read().decode()
         with sync_playwright() as pw:
             browser=pw.chromium.launch()
-            page=browser.new_page();page.set_default_timeout(20000)
+            page=browser.new_page(bypass_csp=True);page.set_default_timeout(20000)
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.expose_function('testBridge',bridge)
             # Native dialogs (Export/OpenBackup/Confirm) are exercised only by the WebView2 smoke; here every
@@ -143,20 +188,24 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(history).to_contain_text('Echo: queued-desktop')
             page.get_by_label('Active radio').select_option('default')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
+            run_axe(page,'React desktop UI (console view)')
             page.get_by_role('button',name='Disconnect',exact=True).click()
             check_native_ble_scan(page,page.get_by_label('Transport'),page.get_by_label('Firmware'),'Scan duration (seconds)')
             assert not errors,errors
             # Browser host UI: the native-BLE controls are separate from the Web Bluetooth lease option.
-            host=browser.new_page();host.set_default_timeout(20000)
+            host=browser.new_page(bypass_csp=True);host.set_default_timeout(20000)
             host.on('pageerror',lambda e:errors.append(str(e)))
+            prompts=[];host.on('dialog',lambda d:(prompts.append(d.message),d.accept()))
             host.goto(f'http://{u.netloc}/#{u.fragment}')
             expect(host.locator('#version')).to_have_text('v'+version.split()[1])
             expect(host.locator('#kind option[value="ble"]')).to_have_count(1)
             check_native_ble_scan(host,host.locator('#kind'),host.locator('#protocol'),'Scan duration (seconds)')
-            check_browser_meshcore_admin(host,bridge,Path(tmp))
+            check_browser_meshcore_admin(host,bridge,Path(tmp),prompts)
+            run_axe(host,'browser host MeshCore administration')
+            check_browser_meshtastic_admin(host,bridge,Path(tmp),prompts)
             assert not errors,errors
             browser.close()
-        print('React frontend + browser host native-BLE and MeshCore administration + real Go backend smoke: PASS (test binding, not Wails)')
+        print('React frontend + browser host native-BLE, MeshCore and Meshtastic administration + real Go backend smoke: PASS (test binding, not Wails)')
     finally:
         web.shutdown();web.server_close();thread.join(timeout=3)
         if p.poll() is None:

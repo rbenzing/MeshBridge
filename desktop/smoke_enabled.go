@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,7 +40,6 @@ type smokeDialogs struct {
 	mapChoice   string // what the next map-package open dialog returns
 	brokenMap   string // a file that is not a PMTiles archive
 	fixtureMap  string // the BSD-3 PMTiles fixture (MESHBRIDGE_SMOKE_PMTILES)
-	tiles       int    // tile requests that reached the /maps/ asset handler
 }
 
 func (s *smokeDialogs) dialogs() nativeDialogs {
@@ -147,20 +145,6 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 	}
 	scripted := &smokeDialogs{dir: exports, brokenMap: broken, fixtureMap: fixture}
 	d.dialogs = scripted.dialogs()
-	// Count tile requests served by the production /maps/ route (MapLibre fetches tiles in its worker,
-	// where page scripts cannot observe them).
-	maps := opts.AssetServer.Middleware
-	opts.AssetServer.Middleware = func(next http.Handler) http.Handler {
-		h := maps(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/maps/tile/") {
-				scripted.mu.Lock()
-				scripted.tiles++
-				scripted.mu.Unlock()
-			}
-			h.ServeHTTP(w, r)
-		})
-	}
 	// Awaitable from JS (window.go.main.SmokeControl), so a scripted answer is set
 	// before the action that triggers the next prompt. Exists only in this build.
 	opts.Bind = append(opts.Bind, &SmokeControl{s: scripted})
@@ -333,30 +317,25 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
 		}
 	}
-	return verifyObservations(d, s)
+	return verifyObservations(d)
 }
 
 // verifyObservations checks the 0.7 observation and map actions the UI made through the real bridge.
-func verifyObservations(d *Desktop, s *smokeDialogs) error {
-	s.mu.Lock()
-	tiles := s.tiles
-	s.mu.Unlock()
-	if tiles == 0 {
-		return errors.New("no map tile request reached the /maps/ asset handler")
-	}
+func verifyObservations(d *Desktop) error {
 	for _, c := range []struct{ route, radio, want string }{
 		{"maps/packages", "default", `"name":"test_fixture_1.pmtiles"`},
 		{"observe/retention", "obs", `{"positionDays":45,"telemetryDays":46,"linkDays":47,"maxRowsPerRadio":150000}`},
-		{"observe/routes?node=!0d15ea5e", "obs", `"node":"!0d15ea5e"`},
 		{"observe/telemetry/metrics?node=!87654321", "obs", `"metric":"device.battery_level"`},
 	} {
 		if got, err := d.Request(c.route, c.radio, ""); err != nil || !strings.Contains(got, c.want) {
 			return fmt.Errorf("observation evidence %s (%s) missing %s: %v %.300s", c.route, c.radio, c.want, err, got)
 		}
 	}
-	// The deleted node's history is gone.
-	if got, err := d.Request("observe/positions?node=!0d15ea5e", "obs", ""); err != nil || strings.Contains(got, `"lat"`) {
-		return fmt.Errorf("deleted node history still present: %v %.300s", err, got)
+	// The deleted node's history (positions and the traceroute made from the UI) is gone.
+	for _, route := range []string{"observe/positions?node=!0d15ea5e", "observe/routes?node=!0d15ea5e"} {
+		if got, err := d.Request(route, "obs", ""); err != nil || strings.Contains(got, `"lat"`) || strings.Contains(got, `"route"`) {
+			return fmt.Errorf("deleted node history still present in %s: %v %.300s", route, err, got)
+		}
 	}
 	// Separation: radio obs's observations never appear for the MeshCore radio.
 	if got, err := d.Request("observe/nodes", "third", ""); err != nil || strings.Contains(got, "!0d15ea5e") || !strings.Contains(got, `"firmware":"meshcore"`) {

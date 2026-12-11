@@ -190,9 +190,11 @@ adapters differ only where the platforms differ:
   each view; render timings. Evidence: `evidence/0.7-ui-real-backend/`.
 - Native WebView2 smoke (`build-windows.ps1 -NativeSmoke`): the same flows through the real React UI, Wails binding,
   native dialogs (scripted answers only) and Go core, on a dedicated Meshtastic simulator radio `obs`, the MeshCore
-  radio `third` and the remote-node radio `remote`; Go then checks the stored package (also after restart), the
-  tile requests that reached `/maps/`, the exported files (null geometry without the opt-in, coordinates with it),
-  retention, the deleted history, the traceroute records and radio separation. Tile fetches run in MapLibre's
-  worker, which page scripts cannot observe, so offline rendering in WebView2 is shown by the asset handler's tile
-  count plus the absence of off-origin main-thread resources and CSP violations.
+  radio `third` and the remote-node radio `remote`; the page also fetches the style and a tile from the production
+  `/maps/` route and checks that every style tile URL is on the page's origin. Go then checks the stored package
+  (also after restart), the exported files (null geometry without the opt-in, coordinates with it), retention, the
+  deleted history, the traceroute records and radio separation. MapLibre fetches tiles in its worker, which page
+  scripts cannot observe, so offline rendering in WebView2 rests on the rendered-tiles state, the local-only style,
+  and the absence of off-origin main-thread resources and CSP violations; Playwright's network guard covers worker
+  requests in Chromium.
 - Go: `desktop/maps_test.go` (import through the dialog seam, rejection, cancel, not ready; `/maps/` routing).

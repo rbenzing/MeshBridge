@@ -349,6 +349,12 @@
   await scripted('PickFixtureMap');await click('Import map package',panel('privacy'));
   await wait('package imported',()=>status(panel('privacy'),'Imported test_fixture_1.pmtiles'));
   await wait('package listed',()=>has(panel('privacy'),'attribution not provided by package'));
+  // The production /maps/ asset route serves the style and tiles; the style points only at this origin.
+  const pkg=(await bridge('maps/packages','default'))[0];
+  const style=await (await fetch(`/maps/style/${pkg.id}`)).json();
+  const tileUrls=Object.values(style.sources).flatMap(x=>x.tiles??[]).map(u=>new URL(u.replaceAll(/[{}]/g,''),location.href));
+  if(!tileUrls.length||tileUrls.some(u=>u.origin!==location.origin||!u.pathname.startsWith(`/maps/tile/${pkg.id}/`)))throw Error('style references a non-local tile URL: '+tileUrls.join(', '));
+  const tile=await fetch(`/maps/tile/${pkg.id}/0/0/0`);if(!tile.ok||!(await tile.arrayBuffer()).byteLength)throw Error(`tile route: HTTP ${tile.status}`);
   step('observations: offline tiles, nodes and the dateline trail');
   await obsTab('Map & nodes');const mapPanel=panel('map');
   await wait('tiles rendered offline',()=>mapPanel.querySelector('.obs-map-canvas[data-tiles=rendered]'),30000);

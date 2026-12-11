@@ -1,0 +1,39 @@
+Native WebView2 smoke, .\desktop\build-windows.ps1 -Locked -NativeSmoke (exit 0), 2026-12-11, Windows 11 Pro x64,
+Wails v2.14.0, WebView2. Simulators and the BSD-3 PMTiles fixture only; no hardware. Steps in order, then results.
+The observation steps run on a dedicated Meshtastic simulator radio "obs", the MeshCore radio "third" and the
+remote-node MeshCore radio "remote". Render timings are measured in the page (performance.now) on real simulator data.
+
+ok  	github.com/rbenzing/meshbridge/desktop	1.520s
+Production executable smoke-string check: PASS (none of 6 markers present)
+native smoke step: [version]
+native smoke step: [raw console]
+native smoke step: [console export via native save dialog]
+native smoke step: [second radio and profile]
+native smoke step: [meshtastic chat]
+native smoke step: [history, search and export]
+native smoke step: [offline outbox and explicit release]
+native smoke step: [meshtastic settings: direct channel write and secrets]
+native smoke step: [meshtastic settings: stale value refused]
+native smoke step: [meshtastic settings: rebooting writes]
+native smoke step: [meshtastic settings: written, unverified (radio held down after reboot)]
+native smoke step: [meshtastic full backup and restore]
+native smoke step: [meshcore radio]
+native smoke step: [meshcore device administration]
+native smoke step: [meshcore contact approval]
+native smoke step: [meshcore channel administration]
+native smoke step: [meshcore local administration]
+native smoke step: [meshcore encrypted backup and restore]
+native smoke step: [meshcore remote administration (simulated remote nodes)]
+native smoke step: [observations: real simulator data with telemetry gaps (radio obs)]
+native smoke step: [observations: map package import through the native open dialog]
+native smoke step: [observations: offline tiles, nodes and the dateline trail]
+native smoke step: [observations: topology and Meshtastic traceroute]
+native smoke step: [observations: telemetry gaps]
+native smoke step: [observations: export location opt-in]
+native smoke step: [observations: retention and delete]
+native smoke step: [observations: radio separation and MeshCore trace]
+native smoke step: [observe render timings (ms, real simulator data): {"nodes":0.4,"trail":29.1,"trailText":"Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 29.1 ms","topology":0.6,"telemetry":0.3,"routePaths":0.5}]
+native smoke step: [remove radio with native confirmation]
+native smoke step: [native Bluetooth scan controls (no device required)]
+native smoke step: [radio isolation]
+Native WebView2 React/Go binding, native dialog path and SQLite restart smoke: PASS

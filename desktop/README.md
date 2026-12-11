@@ -17,6 +17,12 @@ browser host against the same databases at the same time.
 
 Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
 
+**Map, topology and telemetry (0.7, in progress):** shared views in `frontend/src/observe/` for offline maps
+(MapLibre GL JS over locally installed map packages, never an online map), the node list (accessible alternative to
+the map), topology (confirmed links versus route paths), telemetry charts with data tables, exports with a location
+opt-in, and retention settings. Verified against contract fixtures only until the GIS backend lands; see
+`PARITY.md` and the dependency audit in `DEPENDENCIES.md`.
+
 **Meshtastic settings** (Settings tab of a Meshtastic radio): a section browser over every section the radio
 reports, with typed editors from the field metadata; read-only, unsupported and secret fields are shown
 distinctly. Secrets are redacted unless a read explicitly reveals them (hide again on demand) and are edited only

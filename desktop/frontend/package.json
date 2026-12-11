@@ -6,17 +6,19 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/observe/geo.test.ts"
   },
   "dependencies": {
+    "maplibre-gl": "6.22.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
-    "typescript": "5.7.3",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "typescript": "5.7.3"
   },
   "allowScripts": {
     "esbuild": false

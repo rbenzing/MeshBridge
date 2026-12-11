@@ -158,3 +158,22 @@ from production) that carries the companion stream over the existing browser-Blu
   runs axe on the React console view and the browser host MeshCore and Meshtastic views when `AXE_CORE` is set.
 - QA D2 fixed: composer validation errors stay in the alert region until the user edits the composer or a send
   succeeds (browser `#historyError`; React composer alert).
+
+## 0.7 maps-topology views (shared module; backend pending)
+
+The map, node list, topology, telemetry, export and privacy views are written once in
+`desktop/frontend/src/observe/` (framework-free TypeScript) and used by both front ends: the desktop imports them
+from source (tab "Map & topology"); the browser host loads the emitted bundle `internal/webapp/ui/observe.js` +
+`observe.css` through `observe-host.js`. Parity between the two front ends is therefore structural.
+
+**Status: verified against contract fixtures only.** The GIS backend (`observe/*`, `maps/*`,
+docs/MAPS-TOPOLOGY.md) has not landed on main, so `test/observe_ui_smoke.py` answers those routes with fixtures
+that follow the coordinator's contract (the rest of the host is real). It covers both front ends: empty map state,
+broken import rejected with the server message, synthetic raster package rendering with no external request and
+no CSP violation, attribution always visible, markers only for valid positions (no-fix and invalid coordinates
+listed separately), dateline distance (1.11 km), a 20 000-point trail with invalid fixes (render time recorded),
+confirmed vs route-path links, traceroute with confirmation, telemetry gaps and data table, export location
+opt-in (default off), retention and delete-history with confirmation, package delete, multi-radio separation
+(browser host) and axe on each view. Not yet covered: the real routes, real PMTiles import and tile serving, the
+desktop native import binding (`ImportMapPackage`, to call the backend's import function) and the asset-handler
+mount for tiles in `desktop/main.go`, and a WebView2 (native smoke) run of these views.

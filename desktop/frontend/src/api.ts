@@ -24,7 +24,7 @@ export type Target={protocol?:Protocol;identity?:string;kind?:string;address?:st
 export type RecordItem={id:string;target:Target;text:string;conversation:string;sender?:string;outgoing:boolean;status:string;created:string;unread:boolean};
 export type UnreadSummary={total:number;byRadio:Record<string,number>;arrivals:number};
 export type History={target:Target;ready:boolean;records:RecordItem[];next:number;unread:number;conversations:string[]};
-export type ExportKind='console'|'history'|'settings'|'settings-backup'|'meshcore-advert';
+export type ExportKind='console'|'history'|'settings'|'settings-backup'|'meshcore-advert'|'observe-geojson'|'observe-kml'|'observe-csv';
 
 // MeshCore local and remote administration (docs/MESHCORE.md).
 export type CoreCapabilities={version:number;known:boolean;advert:boolean;contacts:boolean;tuning:boolean;customVars:boolean;advertPath:boolean;storage:boolean;telemetryEnv:boolean;stats:boolean;autoAdd:boolean;autoAddMaxHops:boolean;repeatFrequencies:boolean;clientRepeat:boolean;pathHashMode:boolean;remoteLogin:boolean;remoteStatus:boolean;remoteTelemetry:boolean;remoteCli:boolean;selfTelemetry?:boolean};
@@ -129,6 +129,8 @@ type Native={
  OpenBackup:()=>Promise<string>;
  Confirm:(message:string)=>Promise<boolean>;
  SetUnreadTitle:(total:number)=>Promise<void>;
+ /** Native open dialog + the maps backend's import function (present once the 0.7 maps backend is merged). */
+ ImportMapPackage?:()=>Promise<string>;
 };
 declare global {interface Window{go?:{main?:{Desktop?:Native}}}}
 function binding():Native{const b=window.go?.main?.Desktop;if(!b)throw Error('Native Wails connection unavailable');return b}

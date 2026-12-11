@@ -1,0 +1,5 @@
+.mb-select{position:relative;display:block;min-width:0}
+.mb-select .mb-control{appearance:none;padding-right:32px;cursor:pointer;text-overflow:ellipsis}
+.mb-select .mb-control option{background:var(--color-bg-raised);color:var(--color-text)}
+.mb-select__chevron{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--color-text-secondary);pointer-events:none}
+@media (forced-colors:active){.mb-select .mb-control{appearance:auto;padding-right:8px}.mb-select__chevron{display:none}}

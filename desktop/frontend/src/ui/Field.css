@@ -1,0 +1,12 @@
+.mb-field{display:grid;gap:4px;min-width:0}
+.mb-field__label{font-size:var(--text-md);font-weight:var(--weight-medium);color:var(--color-text)}
+.mb-field__description{margin:0 0 2px;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.mb-field__error{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--text-sm);color:var(--color-danger)}
+.mb-field__error .mb-icon{margin-top:1px}
+/* Shared control box (04 §5.11): 32 px, radius 4, control border, raised fill. */
+.mb-control{display:block;width:100%;min-height:var(--control-h);padding:5px 8px;border:1px solid var(--color-border-control);border-radius:var(--radius-sm);background:var(--color-bg-raised);color:var(--color-text);font:inherit;font-size:var(--text-md);line-height:var(--leading-normal);transition:border-color var(--dur-fast) var(--ease-standard)}
+.mb-control::placeholder{color:var(--color-text-tertiary)}
+.mb-control:hover{border-color:var(--color-text-secondary)}
+.mb-control[aria-invalid=true]{border-color:var(--color-danger)}
+.mb-control[aria-disabled=true],.mb-control:disabled{background:var(--color-bg-panel);border-color:var(--color-border-subtle);color:var(--color-text-disabled);cursor:not-allowed}
+@media (forced-colors:active){.mb-control{border-color:ButtonBorder}.mb-control[aria-invalid=true]{border-style:dashed;border-width:2px}}

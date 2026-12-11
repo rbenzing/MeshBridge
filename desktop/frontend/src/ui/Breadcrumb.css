@@ -1,0 +1,6 @@
+.mb-breadcrumb ol{display:flex;flex-wrap:wrap;align-items:center;margin:0;padding:0;list-style:none;font-size:var(--text-sm)}
+.mb-breadcrumb li{display:inline-flex;align-items:center;min-height:var(--target-min)}
+.mb-breadcrumb__sep{padding:0 8px;color:var(--color-text-tertiary)}
+.mb-breadcrumb a{color:var(--color-text-secondary);text-decoration:none;border-radius:var(--radius-sm)}
+.mb-breadcrumb a:hover{color:var(--color-text);text-decoration:underline}
+.mb-breadcrumb__current{color:var(--color-text);font-weight:var(--weight-medium)}

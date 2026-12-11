@@ -1,0 +1,3 @@
+.mb-typed-confirm{display:grid;gap:6px}
+.mb-typed-confirm__label{font-size:var(--text-md);font-weight:var(--weight-medium)}
+.mb-typed-confirm__identifier{padding:1px 6px;border-radius:var(--radius-sm);background:var(--color-bg-active);font-family:var(--font-mono);font-size:var(--text-sm);user-select:none}

@@ -1,0 +1,15 @@
+.mb-review__unit{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.mb-review__unit:first-of-type{border-top:0;padding-top:0}
+.mb-review__head{display:flex;align-items:center;gap:12px}
+.mb-review__title{margin:0;font-size:var(--text-md);font-weight:var(--weight-semibold)}
+.mb-review__state{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.mb-review__state[data-state=verified]{color:var(--color-success)}
+.mb-review__state[data-state=unverified]{color:var(--color-warning)}
+.mb-review__state[data-state=failed],.mb-review__state[data-state=not-sent]{color:var(--color-danger)}
+.mb-review__table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}
+.mb-review__table th,.mb-review__table td{padding:6px 8px;border-bottom:1px solid var(--color-border-subtle);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.mb-review__table thead th{font-size:var(--text-xs);font-weight:var(--weight-semibold);color:var(--color-text-secondary)}
+.mb-review__table tbody th{font-weight:var(--weight-medium)}
+.mb-review__table td:last-child{font-weight:var(--weight-semibold)}
+.mb-review__invalid{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--text-sm);color:var(--color-danger)}
+.mb-review__message{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}

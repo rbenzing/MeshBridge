@@ -1,0 +1,6 @@
+.mb-text-field{position:relative;display:grid;gap:2px;min-width:0}
+.mb-text-field[data-icon] .mb-control{padding-left:32px}
+.mb-text-field__icon{position:absolute;left:8px;top:8px;color:var(--color-text-secondary);pointer-events:none}
+.mb-control[data-mono]{font-family:var(--font-mono);font-size:var(--text-sm)}
+.mb-text-field__counter{justify-self:end;font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
+.mb-text-field__counter[data-over]{color:var(--color-danger);font-weight:var(--weight-semibold)}

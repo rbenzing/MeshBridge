@@ -1,0 +1,4 @@
+.mb-number-field{position:relative;display:block;min-width:0}
+.mb-number-field .mb-control{text-align:right;font-variant-numeric:tabular-nums}
+.mb-number-field[data-unit] .mb-control{padding-right:48px}
+.mb-number-field__unit{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;text-align:left;font-size:var(--text-sm);color:var(--color-text-secondary);pointer-events:none}

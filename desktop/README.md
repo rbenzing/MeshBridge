@@ -130,7 +130,11 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
   pinned by sha256; `AXE_CORE` may name another copy of the same file). It is never part of a shipped bundle.
 - `npm test` in `frontend/` runs the `node --test` unit tests of the pure modules (`src/**/*.test.ts`).
 - `npm run gallery` in `frontend/` builds the development-only component gallery (`src/gallery/`) into
-  `frontend/dist-gallery/`, which the Wails build never embeds.
+  `frontend/dist-gallery/`, which the Wails build never embeds. It renders every design-system component of
+  `src/ui/` (docs/ux/04-design-system.md §5) in every state with fixed data.
+- `python test/desktop_components.py desktop/frontend/dist-gallery [--screenshots DIR]` drives the gallery in
+  Chromium: keyboard behaviour and ARIA patterns per component, axe-core in the dark and light themes at 1280×800
+  and 1024×700 (including open menus, dialogs, palette and slide-out), reduced motion, and screenshots.
 - `go test ./...` in `desktop/` covers the native bindings (`native_test.go`) with injected dialogs.
 
 ## Verification status

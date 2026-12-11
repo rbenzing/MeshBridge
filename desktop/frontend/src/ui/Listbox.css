@@ -1,0 +1,10 @@
+.mb-listbox{margin:0;padding:4px;list-style:none;display:grid;gap:2px}
+.mb-listbox__option{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px;border-radius:var(--radius-md);cursor:pointer;color:var(--color-text)}
+.mb-listbox__option:hover{background:var(--color-bg-hover)}
+.mb-listbox__option[aria-selected=true]{background:var(--color-bg-selected);box-shadow:inset 3px 0 0 var(--color-accent)}
+.mb-listbox__option:focus-visible{outline-offset:-2px}
+.mb-listbox__text{display:grid;flex:1;min-width:0}
+.mb-listbox__label{font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mb-listbox__option[aria-selected=true] .mb-listbox__label{font-weight:var(--weight-semibold)}
+.mb-listbox__secondary{font-size:var(--text-xs);color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (forced-colors:active){.mb-listbox__option[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}

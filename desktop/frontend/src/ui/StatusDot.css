@@ -1,0 +1,11 @@
+.mb-status-dot{display:inline-flex;align-items:center;gap:6px}
+.mb-status-dot__mark{flex:none;width:8px;height:8px;border-radius:var(--radius-full);background:var(--dot);border:1px solid var(--dot)}
+.mb-status-dot[data-state=connected]{--dot:var(--color-success)}
+.mb-status-dot[data-state=synchronizing]{--dot:var(--color-info)}
+.mb-status-dot[data-state=reconnecting]{--dot:var(--color-warning)}
+.mb-status-dot[data-state=reconnecting] .mb-status-dot__mark{background:linear-gradient(90deg,var(--dot) 50%,transparent 50%)}
+.mb-status-dot[data-state=disconnected] .mb-status-dot__mark{background:none;border:1.5px solid var(--color-text-tertiary)}
+.mb-status-dot[data-state=error]{--dot:var(--color-danger)}
+.mb-status-dot[data-state=error] .mb-status-dot__mark{box-shadow:inset 0 0 0 1px var(--color-bg-window)}
+.mb-status-dot__label{font-size:inherit}
+@media (forced-colors:active){.mb-status-dot__mark{forced-color-adjust:none;outline:1px solid CanvasText;background:CanvasText;border-color:CanvasText}.mb-status-dot[data-state=disconnected] .mb-status-dot__mark{background:Canvas}.mb-status-dot[data-state=reconnecting] .mb-status-dot__mark{background:linear-gradient(90deg,CanvasText 50%,Canvas 50%)}}

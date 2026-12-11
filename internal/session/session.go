@@ -434,6 +434,7 @@ func (m *Manager) observeLocked(msg mt.Message) {
 		m.historyError = e.Error()
 	}
 }
+
 // closeGeneration deliberately ends session generation g; a Meshtastic link
 // first tells the firmware (meshtasticGoodbye).
 func (m *Manager) closeGeneration(g uint64) { m.closeGen(g, true) }

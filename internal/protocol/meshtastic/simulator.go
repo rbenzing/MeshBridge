@@ -276,7 +276,7 @@ func (d *SimDevice) serve(b net.Conn, api string) {
 	}()
 	dec := new(Decoder)
 	buf := make([]byte, 4096)
-	texts := 0 // client texts on this connection (deterministic traffic triggers)
+	texts := 0                      // client texts on this connection (deterministic traffic triggers)
 	send := func(m *pb.FromRadio) { // called with d.mu held
 		if _, queued := m.PayloadVariant.(*pb.FromRadio_Packet); queued && d.stolen(api) {
 			return // downloaded by a stale client from the shared queue

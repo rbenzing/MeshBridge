@@ -4,6 +4,8 @@ Playwright Chromium and a built desktop/frontend/dist and console executable.
 """
 import functools, http.server, json, os, signal, subprocess, sys, tempfile, threading
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e.harness import axe_source  # noqa: E402
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, ProxyHandler
 from playwright.sync_api import sync_playwright, expect
@@ -32,14 +34,12 @@ def check_native_ble_scan(page,transport,firmware,duration_label):
         expect(page.get_by_text('Bluetooth adapter off or unavailable').first).to_be_visible()
         expect(page.get_by_role('button',name='Cancel scan')).to_be_disabled()
 
-AXE=os.environ.get('AXE_CORE','')
+AXE=axe_source()
 
 def run_axe(page,view):
-    """axe-core (AXE_CORE=path to axe.min.js, 4.14.1 as pinned in docs/evidence/0.6.21-qa-chat) on the current view:
-    no serious or critical violations. Skipped, and reported as skipped, when AXE_CORE is not set."""
-    if not AXE:
-        print(f'axe: skipped for {view} (AXE_CORE not set)');return
-    if not page.evaluate('() => !!window.axe'):page.evaluate(Path(AXE).read_text(encoding='utf-8'))
+    """axe-core 4.14.1 (vendored under test/vendor; AXE_CORE overrides the file, which must match the pinned sha256)
+    on the current view: no serious or critical violations. Always runs."""
+    if not page.evaluate('() => !!window.axe'):page.evaluate(AXE)
     found=page.evaluate('''() => axe.run(document).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''')
     assert not found,(view,found)
     print(f'axe {page.evaluate("() => axe.version")}: no serious/critical violations in {view}')

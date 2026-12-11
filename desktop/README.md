@@ -115,8 +115,12 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
 - **Native dialogs E2E** drives the production executable through Windows UI Automation: real save dialog
   (new file, refused overwrite after the OS replace prompt, cancel), real Yes/No prompt (No keeps, Yes removes),
   real open dialog (valid backup loaded, malformed backup rejected). Needs an interactive desktop session.
-- `test/e2e_browser_chat.py` (QA browser E2E, axe-core) covers the browser host chat paths and accessibility; the
-  Playwright smoke also runs axe when `AXE_CORE` points to axe-core 4.14.1.
+- `test/e2e_browser_chat.py` (QA browser E2E, axe-core) covers the browser host chat paths and accessibility. It
+  and the Playwright smoke tests always run axe-core 4.14.1 from the test-only copy in `test/vendor/` (MPL-2.0,
+  pinned by sha256; `AXE_CORE` may name another copy of the same file). It is never part of a shipped bundle.
+- `npm test` in `frontend/` runs the `node --test` unit tests of the pure modules (`src/**/*.test.ts`).
+- `npm run gallery` in `frontend/` builds the development-only component gallery (`src/gallery/`) into
+  `frontend/dist-gallery/`, which the Wails build never embeds.
 - `go test ./...` in `desktop/` covers the native bindings (`native_test.go`) with injected dialogs.
 
 ## Verification status

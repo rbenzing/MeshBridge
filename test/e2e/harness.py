@@ -1,9 +1,10 @@
-"""Process, redaction and DOM helpers for test/e2e_browser_chat.py.
+"""Process, redaction, axe-core and DOM helpers for the browser and desktop UI tests.
 
 The host is the real compiled browser host (cmd/meshbridge) on temporary
 profile/history databases. UI helpers act only through the DOM. Host.get is a
 read-only API call reserved for final-state assertions.
 """
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,20 @@ from playwright.sync_api import expect
 REPO = Path(__file__).resolve().parents[2]
 _http = build_opener(ProxyHandler({}))
 _TOKEN = re.compile(r'\b[0-9a-f]{64}\b')
+AXE_VERSION = '4.14.1'
+AXE_SHA256 = '29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c'
+AXE_VENDORED = REPO / 'test' / 'vendor' / 'axe-core-4.14.1' / 'axe.min.js'
+
+
+def axe_source(path=None):
+    """The axe-core 4.14.1 script: `path`, else AXE_CORE, else the test-only vendored copy (test/vendor, MPL-2.0).
+    Whichever file is used must match the pinned sha256, so every run audits with the same rules."""
+    p = Path(path or os.environ.get('AXE_CORE') or AXE_VENDORED)
+    data = p.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != AXE_SHA256:
+        raise AssertionError(f'{p}: sha256 {digest} is not the pinned axe-core {AXE_VERSION}')
+    return data.decode('utf-8')
 
 
 def redact(text):

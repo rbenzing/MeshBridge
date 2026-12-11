@@ -2,6 +2,7 @@
 /desktop/build/
 /desktop/frontend/node_modules/
 /desktop/frontend/dist/
+/desktop/frontend/dist-gallery/
 /dist/
 /validation-*/
 *.exe

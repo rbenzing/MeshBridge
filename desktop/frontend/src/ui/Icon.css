@@ -1,0 +1,3 @@
+/* Lucide path data on its 24-unit grid, drawn with a 1.5 px stroke at any rendered size (04 §3). */
+.mb-icon{flex:none;display:inline-block;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.mb-icon path{vector-effect:non-scaling-stroke}

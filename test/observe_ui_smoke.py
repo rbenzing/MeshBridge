@@ -15,7 +15,8 @@ Any request that leaves the page's own origin fails the test, as do CSP violatio
 render fully offline.
 
 Usage: python test/observe_ui_smoke.py <meshbridge-console.exe> <desktop/frontend/dist> [--evidence <dir>]
-       (AXE_CORE optional: axe-core runs on every view; serious/critical violations fail the test)
+       (axe-core 4.14.1 from test/vendor runs on every view, AXE_CORE overrides the file; serious/critical
+       violations fail the test)
 """
 import argparse, functools, http.server, json, math, os, re, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -24,10 +25,10 @@ from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, build_opener, ProxyHandler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from e2e.harness import REPO, Host, add_radio, connect, disconnect, redact, select_radio  # noqa: E402
+from e2e.harness import REPO, Host, add_radio, axe_source, connect, disconnect, redact, select_radio  # noqa: E402
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 
-AXE = os.environ.get('AXE_CORE', '')
+AXE = axe_source()
 FIXTURE = REPO / 'internal' / 'maps' / 'testdata' / 'test_fixture_1.pmtiles'
 BROKEN = b'<script>alert(1)</script>' + bytes(range(200))
 DEMO, CHATTY, DISTANT, LOCAL = '!87654321', '!13572468', '!0d15ea5e', '!12345678'
@@ -111,10 +112,8 @@ def install_network_guard(context, origins, external):
 
 
 def run_axe(page, view):
-    if not AXE:
-        log(f'axe: skipped for {view} (AXE_CORE not set)'); return
     if not page.evaluate('() => !!window.axe'):
-        page.evaluate(Path(AXE).read_text(encoding='utf-8'))
+        page.evaluate(AXE)
     found = page.evaluate('''() => axe.run(document.querySelector('.obs-root')).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''')
     assert not found, (view, found)
     log(f'axe: no serious/critical violations in {view}')
@@ -542,7 +541,7 @@ def main():
         finally:
             if a.evidence:
                 out = Path(a.evidence); out.mkdir(parents=True, exist_ok=True)
-                lines = ['# python test/observe_ui_smoke.py <console exe> desktop/frontend/dist  (AXE_CORE ' + ('set' if AXE else 'not set') + ')',
+                lines = ['# python test/observe_ui_smoke.py <console exe> desktop/frontend/dist  (axe-core 4.14.1)',
                          f'# result: {"PASS" if ok else "FAIL"}', '', '## Render timings (real backend data, Chromium headless)']
                 lines += [f'{label:14} | {view:40} | {ms:8.1f} ms | {text}' for label, view, ms, text in TIMINGS]
                 lines += ['', '## Run log'] + LOG

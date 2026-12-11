@@ -1,0 +1,16 @@
+axe-core 4.14.1 (test-only vendored copy; never shipped in the desktop or browser bundles)
+
+Recorded: 2026-12-11 for the desktop redesign (docs/ux/07-implementation-plan.md decision D8)
+
+Package:     axe-core 4.14.1 from the npm registry
+Tarball:     https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz
+Integrity:   sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==
+             (matches the registry's dist.integrity; tarball sha256
+             e6b0ce02b84d892e2e33e403485e7f3d6c29e2be6df65daf44d89ba564139745)
+Files:       package/axe.min.js, package/LICENSE, package/LICENSE-3RD-PARTY.txt, copied unmodified
+axe.min.js:  sha256 29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c
+Licence:     MPL-2.0 (LICENSE); bundled third-party notices in LICENSE-3RD-PARTY.txt
+
+Used by:     test/desktop_frontend_smoke.py, test/observe_ui_smoke.py, test/e2e_browser_chat.py and
+             test/desktop_components.py, which load it into the page under test by default. The AXE_CORE
+             environment variable still overrides the path; each test checks the sha256 above before use.

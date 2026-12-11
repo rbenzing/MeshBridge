@@ -1,0 +1,9 @@
+/* Gallery page chrome only; the components bring their own CSS. */
+:root{color-scheme:light dark}
+body{margin:0;background:Canvas;color:CanvasText;font:14px/1.43 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+.gallery{padding:20px 32px;display:grid;gap:24px}
+.gallery h1{margin:0;font-size:1.25rem}
+.gallery h2{margin:0 0 8px;font-size:1rem}
+.gallery-icons{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.gallery-icons li{display:flex;gap:8px;align-items:center}
+.gallery-icons code{font:13px "Cascadia Mono",Consolas,monospace}

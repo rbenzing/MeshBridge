@@ -20,9 +20,19 @@ export type Retention={positionDays:number;telemetryDays:number;linkDays:number;
 export type Stats={written:number;dropped:number;rejected:number;failed:number;lastError?:string};
 export type MapPackage={id:string;name:string;kind:'raster'|'vector';format:string;minZoom:number;maxZoom:number;bounds:[number,number,number,number];center?:[number,number,number];attribution:string;sizeBytes:number;importedAt:string};
 
-/** RFC 3339 → Unix seconds (undefined when absent or unparsable). */
-export function seconds(t?:string):number|undefined{if(!t)return undefined;const ms=Date.parse(t);return Number.isFinite(ms)?ms/1000:undefined}
+/** RFC 3339 → Unix seconds; undefined when absent, unparsable or Go's zero time (0001-01-01: never heard). */
+export function seconds(t?:string):number|undefined{if(!t)return undefined;const ms=Date.parse(t);return Number.isFinite(ms)&&ms>0?ms/1000:undefined}
+
+/** A Meshtastic node number in the API's `!xxxxxxxx` form (the traceroute identity). */
+export const meshtasticId=(n:number)=>'!'+(n>>>0).toString(16).padStart(8,'0');
 
 export type Freshness='recent'|'stale'|'unknown';
 /** The server decides staleness (more than 2 hours since last heard). */
-export const freshnessOf=(n:ObservedNode):Freshness=>!n.lastHeard?'unknown':n.stale?'stale':'recent';
+export const freshnessOf=(n:ObservedNode):Freshness=>seconds(n.lastHeard)===undefined?'unknown':n.stale?'stale':'recent';
+
+/** Export rules from the contract: a positions export needs the location opt-in; KML has no telemetry. */
+export function exportProblem(kind:ExportKind,format:ExportFormat,includeLocation:boolean):string{
+ if(kind==='positions'&&!includeLocation)return 'A positions export contains locations: tick "Include location" to export it.';
+ if(kind==='telemetry'&&format==='kml')return 'KML export supports nodes, positions and links; export telemetry as CSV or GeoJSON.';
+ return '';
+}

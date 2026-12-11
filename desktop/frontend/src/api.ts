@@ -129,8 +129,8 @@ type Native={
  OpenBackup:()=>Promise<string>;
  Confirm:(message:string)=>Promise<boolean>;
  SetUnreadTitle:(total:number)=>Promise<void>;
- /** Native open dialog + the maps backend's import function (present once the 0.7 maps backend is merged). */
- ImportMapPackage?:()=>Promise<string>;
+ /** Native open dialog, then a validated copy into the map package store. Resolves the package name, '' if cancelled. */
+ ImportMapPackage:()=>Promise<string>;
 };
 declare global {interface Window{go?:{main?:{Desktop?:Native}}}}
 function binding():Native{const b=window.go?.main?.Desktop;if(!b)throw Error('Native Wails connection unavailable');return b}
@@ -142,10 +142,12 @@ export function openBackup(){return binding().OpenBackup()}
 /** Native Yes/No confirmation (default No). */
 export function ask(message:string){return binding().Confirm(message)}
 export function setUnreadTitle(total:number){return binding().SetUnreadTitle(total)}
+/** Imports an offline map package chosen in a native open dialog. Resolves the package name, '' when cancelled. */
+export function importMapPackage(){return binding().ImportMapPackage()}
 export function message(e:unknown):string{return e instanceof Error?e.message:String(e)}
 export const defaultSpec:Spec={kind:'simulator',address:'',baud:115200,protocol:'raw'};
 export function normalizeSpec(s?:Spec):Spec{return {kind:s?.kind||'simulator',address:s?.address||'',baud:s?.baud||115200,protocol:s?.protocol||'raw'}}
-export function nodeID(n:number){return '!'+n.toString(16).padStart(8,'0')}
+export {meshtasticId as nodeID} from './observe/contract';
 export function parseNode(value:string){const s=value.trim().replace(/^!|^0x/i,'');if(!/^[0-9a-f]{1,8}$/i.test(s))throw Error('Invalid hexadecimal node ID');return parseInt(s,16)}
 export function sameTarget(a:Target,b:Target){return !!a.identity&&a.protocol===b.protocol&&a.identity===b.identity&&a.kind===b.kind&&a.address===b.address&&!!a.network&&a.network===b.network}
 export function targetText(t?:Target){return t?.identity?`${t.protocol} · ${t.identity} · ${t.kind}${t.address?' / '+t.address:''} · ${t.network?'network fingerprint recorded':'network unverified'}`:'No verified identity'}

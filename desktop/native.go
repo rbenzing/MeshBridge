@@ -80,6 +80,36 @@ func exportFormat(kind, contents string) (filename, pattern string, err error) {
 
 var observeExports = map[string]string{"observe-geojson": "geojson", "observe-kml": "kml", "observe-csv": "csv"}
 
+// ImportMapPackage asks the user for an offline map package (PMTiles) with a
+// native open dialog and stores a validated copy; the chosen file is never
+// modified. The renderer never sees or chooses a path. It returns the stored
+// package's name, or "" when the user cancels. A rejected file returns the map
+// store's error unchanged, so the user sees why it was refused.
+func (d *Desktop) ImportMapPackage() (string, error) {
+	ctx, err := d.window()
+	if err != nil {
+		return "", err
+	}
+	d.mu.RLock()
+	a, err := d.app, d.startupErr
+	d.mu.RUnlock()
+	if err != nil {
+		return "", err
+	}
+	if a == nil {
+		return "", errors.New("desktop application not ready")
+	}
+	path, err := d.dialogs.open(ctx, wruntime.OpenDialogOptions{Title: "Import an offline map package", Filters: []wruntime.FileFilter{{DisplayName: "PMTiles map package (*.pmtiles)", Pattern: "*.pmtiles"}}})
+	if err != nil || path == "" {
+		return "", err
+	}
+	p, err := a.ImportMapPackage(path, "")
+	if err != nil {
+		return "", err
+	}
+	return p.Name, nil
+}
+
 // OpenBackup asks the user for an encrypted settings backup with a native open
 // dialog and returns only its opaque bundle. The renderer never sees or chooses
 // a filesystem path. An empty result means the user cancelled.

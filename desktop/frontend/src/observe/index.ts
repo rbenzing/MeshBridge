@@ -3,12 +3,14 @@
 // emitted into internal/webapp/ui/observe.js. Framework-free DOM; every radio string is rendered as text.
 import './observe.css';
 import type {ObserveHost} from './host';
-import {seconds,freshnessOf,type ObservedNode,type Link,type MetricInfo,type Series,type TracerouteResult,type RouteRecord,type Hop,type ExportFormat,type ExportKind,type ExportFile,type Retention,type Stats,type MapPackage,type Position} from './contract';
+import {seconds,freshnessOf,exportProblem,type ObservedNode,type Link,type MetricInfo,type Series,type TracerouteResult,type RouteRecord,type Hop,type ExportFormat,type ExportKind,type ExportFile,type Retention,type Stats,type MapPackage,type Position} from './contract';
 import {h,s,labelled,errorText,uid,when} from './dom';
 import {validCoordinate,distanceMetres,formatDistance,seriesRuns,trailSegments,precisionRadiusMetres} from './geo';
 import {MapView} from './map';
 
 export type {ObserveHost} from './host';
+export {mapRequest} from './host';
+export {meshtasticId,exportProblem} from './contract';
 
 const RANGES:[string,number][]=[['Last hour',3600],['Last 6 hours',6*3600],['Last 24 hours',86400],['Last 7 days',7*86400],['Last 30 days',30*86400]];
 function rangeSelect(id:string,initial=86400){const sel=h('select',{id});for(const [t,v] of RANGES){const o=h('option',{value:v},t);if(v===initial)o.selected=true;sel.append(o)}return sel}
@@ -24,7 +26,7 @@ class Feedback{
  status=h('p',{role:'status',className:'statusline'});alert=h('p',{role:'alert',className:'error'});
  private timer?:ReturnType<typeof setInterval>;
  nodes(){return [this.status,this.alert]}
- ok(msg:string){this.stop();this.status.textContent=msg;this.alert.textContent=''}
+ ok(msg:string,renderMs?:number){this.stop();this.status.textContent=msg;this.alert.textContent='';if(renderMs===undefined)delete this.status.dataset.renderMs;else this.status.dataset.renderMs=renderMs.toFixed(1)}
  fail(e:unknown){this.stop();this.status.textContent='';this.alert.textContent=errorText(e)}
  progress(label:string,limit=160){this.stop();const start=Date.now();this.alert.textContent='';const tick=()=>{this.status.textContent=`${label}… ${Math.round((Date.now()-start)/1000)} s (up to ${limit} s)`};tick();this.timer=setInterval(tick,500)}
  stop(){if(this.timer)clearInterval(this.timer);this.timer=undefined}
@@ -92,10 +94,9 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
  async function loadTrail(n:ObservedNode){
   const {from,to}=rangeOf(trailRange);trailFb.progress('Loading trail',30);
   try{const pts=await host.get<Position[]>(`observe/positions?${q({node:n.node,from,to,limit:10000})}`)??[];
-   const started=performance.now();const segs=trailSegments(pts);await map.setTrail(segs,pts);const ms=performance.now()-started;
+   const started=performance.now();const segs=trailSegments(pts);await map.setTrail(segs);const ms=performance.now()-started;
    const invalid=pts.length-segs.reduce((a,x)=>a+x.length,0);
-   trailFb.ok(`Trail for ${nodeLabel(n)}: ${pts.length} position(s) in ${segs.length} segment(s)${invalid?`, ${invalid} invalid not drawn`:''}; prepared and rendered in ${ms.toFixed(1)} ms`);
-   trailFb.status.dataset.renderMs=ms.toFixed(1);trailFb.status.dataset.points=String(pts.length);
+   trailFb.ok(`Trail for ${nodeLabel(n)}: ${pts.length} position(s) in ${segs.length} segment(s)${invalid?`, ${invalid} invalid not drawn`:''}; prepared and rendered in ${ms.toFixed(1)} ms`,ms);
   }catch(e){trailFb.fail(e)}
  }
  search.addEventListener('input',renderNodes);filter.addEventListener('change',renderNodes);
@@ -104,18 +105,21 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
   h('h4',{},'Nodes with a position'),list,noLocation));
 
  // ---- Topology and traceroute ----
- const trFb=fb();
+ const trFb=fb(),topoFb=fb();
  const graph=h('div',{className:'obs-graph'});const linkTable=h('div',{role:'region','aria-label':'Links',className:'obs-list'});
  const trNode=h('select',{});const trResult=h('div',{role:'region','aria-label':'Traceroute result',className:'obs-list'});const trHistory=h('div',{role:'region','aria-label':'Earlier traceroutes',className:'obs-list'});
  const trNote=h('p',{className:'muted',role:'note'});
  function renderTopology(){
-  graph.replaceChildren(topologySvg(state.nodes,state.links,name));
+  const started=performance.now();graph.replaceChildren(topologySvg(state.nodes,state.links,name));
   linkTable.replaceChildren(h('table',{},h('caption',{},'Links seen by this radio (a → b: measured by b receiving from a)'),h('thead',{},h('tr',{},...['From (a)','To (b)','Kind','Evidence','SNR','RSSI','Source','Observed'].map(t=>h('th',{scope:'col'},t)))),
-   h('tbody',{},...state.links.map(l=>h('tr',{className:l.confirmed?'obs-confirmed':'obs-path'},h('td',{},name(l.a)),h('td',{},name(l.b)),h('td',{},l.kind),h('td',{},l.confirmed?'confirmed radio link':(l.kind==='route-path'?'path, not adjacency':'unconfirmed (SNR not reported)')),
+   h('tbody',{},...state.links.map(l=>h('tr',{className:l.confirmed?'obs-confirmed':'obs-path'},h('td',{},name(l.a)),h('td',{},name(l.b)),h('td',{},l.kind),h('td',{},l.confirmed?'confirmed radio link':(l.kind==='route-path'?'path, not adjacency':'unconfirmed hop (SNR not reported)')),
     h('td',{},l.snr!==undefined?`${l.snr} dB`:'—'),h('td',{},l.rssi!==undefined?`${l.rssi} dBm`:'—'),h('td',{},l.source),h('td',{},when(seconds(l.observedAt))))))));
-  trNode.replaceChildren(...state.nodes.filter(n=>n.firmware==='meshtastic').map(n=>h('option',{value:n.node},`${nodeLabel(n)} (${n.node})`)));
+  const keep=trNode.value,self=host.identity();
+  trNode.replaceChildren(...state.nodes.filter(n=>n.firmware==='meshtastic'&&n.node!==self).map(n=>h('option',{value:n.node},`${nodeLabel(n)} (${n.node})`)));
+  if(keep&&[...trNode.options].some(o=>o.value===keep))trNode.value=keep;
   const meshcore=host.protocol()==='meshcore';trButton.disabled=meshcore||!trNode.options.length;trNode.disabled=meshcore;
   trNote.textContent=meshcore?meshcoreTracerouteReason:'Meshtastic traceroute: sends RF; one per radio per 30 s; times out after 60 s.';
+  topoFb.ok(`${state.links.length} link(s) between ${new Set(state.links.flatMap(l=>[l.a,l.b])).size} node(s)`,performance.now()-started);
  }
  const trButton=h('button',{type:'button',onclick:async()=>{
   const node=trNode.value;if(!node)return;
@@ -123,14 +127,16 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
   const identity=host.identity();if(!identity){trFb.fail('The radio identity is not known yet; wait for synchronization.');return}
   if(!await host.confirm(`Send a traceroute to ${name(node)}? This transmits on RF and asks every relaying node to report.`))return;
   trButton.disabled=true;trFb.progress(`Traceroute to ${name(node)}`,60);
-  try{const r=await host.post<TracerouteResult>('observe/traceroute',{identity,node,confirm:true});trFb.ok(`Traceroute to ${name(node)} completed in ${(r.durationMs/1000).toFixed(1)} s`);trResult.replaceChildren(...tracerouteView(r,name));await loadRoutes();await refresh()}
-  catch(e){trFb.fail(e);trResult.replaceChildren()}finally{trButton.disabled=host.protocol()==='meshcore'}
+  try{const r=await host.post<TracerouteResult>('observe/traceroute',{identity,node,confirm:true});trFb.ok(`Traceroute to ${name(node)} completed in ${(r.durationMs/1000).toFixed(1)} s`);trResult.replaceChildren(...tracerouteView(r,name));await refresh()}
+  catch(e){trFb.fail(e);trResult.replaceChildren()}finally{trButton.disabled=host.protocol()==='meshcore'||!trNode.options.length}
  }},'Send traceroute');
- async function loadRoutes(){try{const rs=await host.get<RouteRecord[]>(`observe/routes?${q({limit:20})}`)??[];
-  trHistory.replaceChildren(h('h4',{},`Earlier traceroutes (${rs.length})`),...rs.slice().reverse().map(r=>h('div',{className:'record'},h('strong',{},`${name(r.node)} · ${when(seconds(r.observedAt))}`),...tracerouteView(r,name))))}catch(e){trFb.fail(e)}}
+ trNode.addEventListener('change',()=>void loadRoutes());
+ async function loadRoutes(){const node=trNode.value;if(!node){trHistory.replaceChildren();return}
+  try{const rs=await host.get<RouteRecord[]>(`observe/routes?${q({node,limit:20})}`)??[];if(trNode.value!==node)return;
+  trHistory.replaceChildren(h('h4',{},`Earlier traceroutes to ${name(node)} (${rs.length})`),...rs.slice().reverse().map(r=>h('div',{className:'record'},h('strong',{},`${name(r.node)} · ${when(seconds(r.observedAt))}`),...tracerouteView(r,name))))}catch(e){trFb.fail(e)}}
  add('topology','Topology',h('section',{className:'obs-panel'},h('h3',{},'Topology'),
   h('p',{className:'warning',role:'note'},'Not complete mesh visibility: only links this radio has evidence for are shown. Solid lines are confirmed radio links (with the SNR measured by the receiving node). Dashed lines are route paths or unconfirmed hops: path, not adjacency.'),
-  graph,linkTable,h('h4',{},'Traceroute'),trNote,h('div',{className:'toolbar'},labelled('Destination',trNode),trButton),...trFb.nodes(),trResult,trHistory));
+  ...topoFb.nodes(),graph,linkTable,h('h4',{},'Traceroute'),trNote,h('div',{className:'toolbar'},labelled('Destination',trNode),trButton),...trFb.nodes(),trResult,trHistory));
 
  // ---- Telemetry ----
  const telFb=fb();const telNode=h('select',{});const telMetric=h('select',{});const telRange=rangeSelect(uid('tel-range'));
@@ -141,9 +147,9 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
    if(!m.length)telFb.ok('No telemetry recorded for this node.');else await loadSeries()}catch(e){telFb.fail(e)}}
  async function loadSeries(){if(!telNode.value||!telMetric.value)return;const {from,to}=rangeOf(telRange);telFb.progress('Loading telemetry',30);
   try{const sr=await host.get<Series>(`observe/telemetry?${q({node:telNode.value,metric:telMetric.value,from,to,limit:10000})}`);
-   const pts=(sr.points??[]).map(p=>({t:seconds(p.t)??NaN,v:p.v}));const runs=seriesRuns(pts);
-   chart.replaceChildren(chartSvg(sr,runs,from/1000,to/1000));table.replaceChildren(seriesTable(sr,pts));
-   telFb.ok(`${pts.length} sample(s) in ${runs.length} continuous run(s)${runs.length>1?'; gaps are shown as breaks':''}`)}catch(e){telFb.fail(e)}}
+   const started=performance.now();const pts=(sr.points??[]).map(p=>({t:seconds(p.t)??NaN,v:p.v}));const runs=seriesRuns(pts);
+   chart.replaceChildren(chartSvg(sr,runs,from/1000,to/1000));table.replaceChildren(seriesTable(sr,runs));
+   telFb.ok(`${pts.length} sample(s) in ${runs.length} continuous run(s)${runs.length>1?'; gaps are shown as breaks':''}`,performance.now()-started)}catch(e){telFb.fail(e)}}
  telNode.addEventListener('change',()=>void loadMetrics());telMetric.addEventListener('change',()=>void loadSeries());telRange.addEventListener('change',()=>void loadSeries());
  add('telemetry','Telemetry',h('section',{className:'obs-panel'},h('h3',{},'Telemetry'),h('p',{className:'muted'},'Absent values are absent, never zero-filled; gaps in time are drawn as breaks.'),
   h('div',{className:'toolbar'},labelled('Node',telNode),labelled('Metric',telMetric),labelled('Time range',telRange)),...telFb.nodes(),chart,table));
@@ -158,7 +164,7 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
   const {from,to}=rangeOf(exRange);const includeLocation=exLocation.checked,kind=exKind.value as ExportKind,format=exFormat.value as ExportFormat;
   const problem=exportProblem(kind,format,includeLocation);if(problem){exFb.fail(problem);return}
   if(includeLocation&&!await host.confirm('Include locations in the export? Anyone with the file can see where these radios were.'))return;
-  exFb.progress('Exporting',30);try{const f=await host.post<ExportFile>('observe/export',{format,kind,includeLocation,from,to});exFb.ok(await host.saveExport(f))}catch(e){exFb.fail(e)}}},'Export');
+  exFb.progress('Exporting',30);try{const f=await host.post<ExportFile>('observe/export',{format,kind,includeLocation,from:new Date(from).toISOString(),to:new Date(to).toISOString()});exFb.ok(await host.saveExport(f))}catch(e){exFb.fail(e)}}},'Export');
  const exUpdate=()=>{const p=exportProblem(exKind.value as ExportKind,exFormat.value as ExportFormat,exLocation.checked);exNote.textContent=p||'';exButton.disabled=!!p;
   const kml=exFormat.querySelector<HTMLOptionElement>('option[value=kml]')!;kml.disabled=exKind.value==='telemetry';};
  for(const c of [exFormat,exKind,exLocation])c.addEventListener('change',exUpdate);
@@ -197,25 +203,19 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
   nodesFb.progress('Loading observations',30);
   try{const [n,l]=await Promise.all([host.get<ObservedNode[]>('observe/nodes?limit=4096'),host.get<Link[]>('observe/links?limit=5000')]);state.nodes=n??[];state.links=l??[];
    for(const id of [...state.selected])if(!state.nodes.some(x=>x.node===id))state.selected.delete(id);
-   nodesFb.ok(`${state.nodes.length} node(s) heard`);renderNodes();renderTopology();
+   const started=performance.now();renderNodes();nodesFb.ok(`${state.nodes.length} node(s) known to this radio`,performance.now()-started);renderTopology();
    const keep=telNode.value;telNode.replaceChildren(...state.nodes.map(x=>h('option',{value:x.node},nodeLabel(x))));if(keep&&state.nodes.some(x=>x.node===keep))telNode.value=keep;
    delNode.replaceChildren(...state.nodes.map(x=>h('option',{value:x.node},nodeLabel(x))));
-   if(telNode.value&&telNode.value!==keep)void loadMetrics();void loadStats()}
+   if(telNode.value&&telNode.value!==keep)void loadMetrics();void loadStats();void loadRoutes()}
   catch(e){nodesFb.fail(e)}
  }
  select('map');
- void refresh();void loadPackages();void loadRetention();void loadRoutes();
+ void refresh();void loadPackages();void loadRetention();
  return {refresh,destroy(){map.destroy();for(const f of feedbacks)f.stop();root.replaceChildren()}};
 }
 
 function num(min:number,max:number){return h('input',{type:'number',min,max,step:1,required:true})}
 
-/** Export rules from the contract: positions need locations; KML has no telemetry. */
-export function exportProblem(kind:ExportKind,format:ExportFormat,includeLocation:boolean):string{
- if(kind==='positions'&&!includeLocation)return 'A positions export needs "Include location".';
- if(kind==='telemetry'&&format==='kml')return 'KML does not support telemetry; choose CSV or GeoJSON.';
- return '';
-}
 
 /** Deterministic ring layout by hop count (unknown hops on the outer ring); SVG, no external library. */
 function topologySvg(nodes:ObservedNode[],links:Link[],name:(id:string)=>string):SVGSVGElement{
@@ -229,7 +229,7 @@ function topologySvg(nodes:ObservedNode[],links:Link[],name:(id:string)=>string)
  const svg=s('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':`Topology graph: ${ids.length} nodes, ${confirmed} confirmed links, ${links.length-confirmed} unconfirmed paths. The link table lists the same data.`,class:'obs-topology'});
  for(const l of links){const a=pos.get(l.a),b=pos.get(l.b);if(!a||!b)continue;
   svg.append(s('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,class:l.confirmed?'obs-link-confirmed':'obs-link-path'}));
-  const label=l.confirmed?(l.snr!==undefined?`${l.snr} dB`:'confirmed'):'path, not adjacency';
+  const label=l.confirmed?(l.snr!==undefined?`${l.snr} dB`:'confirmed'):l.kind==='route-path'?'path, not adjacency':'unconfirmed hop';
   svg.append(s('text',{x:(a.x+b.x)/2,y:(a.y+b.y)/2-4,class:'obs-link-label'},label))}
  for(const id of ids){const p=pos.get(id)!;const hp=hops(id);svg.append(s('g',{},s('circle',{cx:p.x,cy:p.y,r:9,class:'obs-topo-node'}),s('text',{x:p.x+12,y:p.y+4,class:'obs-topo-label'},`${name(id)}${hp!==9?` (${hp} hop${hp===1?'':'s'})`:''}`)))}
  return svg;
@@ -254,8 +254,11 @@ function chartSvg(sr:Series,runs:{t:number;v:number}[][],from:number,to:number):
   svg.append(s('polyline',{points:run.map(p=>`${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' '),class:'obs-series'}))}
  return svg;
 }
-function seriesTable(sr:Series,pts:{t:number;v:number}[]):HTMLElement{
- const rows=pts.slice().sort((a,b)=>a.t-b.t);
- return h('details',{},h('summary',{},`Show ${rows.length} samples as a table`),h('table',{},h('caption',{},`${sr.metric} (${sr.unit})`),h('thead',{},h('tr',{},h('th',{scope:'col'},'Time (UTC)'),h('th',{scope:'col'},`Value (${sr.unit})`))),
-  h('tbody',{},...rows.map(p=>h('tr',{},h('td',{},Number.isFinite(p.t)?new Date(p.t*1000).toISOString():'invalid time'),h('td',{},String(p.v)))))));
+/** Every sample, oldest first; a row marks each gap between runs (the same breaks the chart draws). */
+function seriesTable(sr:Series,runs:{t:number;v:number}[][]):HTMLElement{
+ const count=runs.reduce((a,r)=>a+r.length,0),iso=(t:number)=>new Date(t*1000).toISOString();
+ const rows=runs.flatMap((run,i)=>[...(i?[h('tr',{className:'obs-gap'},h('td',{},`${iso(runs[i-1][runs[i-1].length-1].t)} – ${iso(run[0].t)}`),h('td',{},'gap: no samples'))]:[]),
+  ...run.map(p=>h('tr',{},h('td',{},iso(p.t)),h('td',{},String(p.v))))]);
+ return h('details',{},h('summary',{},`Show ${count} samples as a table`),h('table',{},h('caption',{},`${sr.metric} (${sr.unit})`),h('thead',{},h('tr',{},h('th',{scope:'col'},'Time (UTC)'),h('th',{scope:'col'},`Value (${sr.unit})`))),
+  h('tbody',{},...rows)));
 }

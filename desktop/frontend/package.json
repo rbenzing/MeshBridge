@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/observe/geo.test.ts"
+    "test": "node --test src/observe/geo.test.ts src/observe/host.test.ts src/observe/contract.test.ts"
   },
   "dependencies": {
     "maplibre-gl": "6.22.0",

@@ -27,3 +27,13 @@ export interface ObserveHost{
  /** The radio's current firmware protocol ('meshtastic', 'meshcore', 'raw'), or undefined when disconnected. */
  protocol():string|undefined;
 }
+
+/**
+ * MapLibre transformRequest helper: resolves `url` against `base` (styles may use scheme-relative tile URLs) and adds
+ * `headers` only when the request stays on the page's origin under `prefix`. Any other URL is returned unchanged and
+ * without credentials; the offline styles never reference one, and the Content-Security-Policy blocks it.
+ */
+export function mapRequest(url:string,base:string,prefix:string,headers?:Record<string,string>):{url:string;headers?:Record<string,string>}{
+ const u=new URL(url,base);
+ return headers&&u.origin===new URL(base).origin&&u.pathname.startsWith(prefix)?{url:u.href,headers}:{url:u.href};
+}

@@ -4,9 +4,9 @@
 import {Map as MapLibre,Marker,setWorkerUrl,type GeoJSONSource,type LngLatBoundsLike} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type {ObserveHost} from './host';
-import {freshnessOf,type MapPackage,type ObservedNode,type Position} from './contract';
+import {freshnessOf,type MapPackage,type ObservedNode} from './contract';
 import {h,errorText} from './dom';
-import {circleRing,precisionRadiusMetres,validCoordinate} from './geo';
+import {circleRing,precisionRadiusMetres} from './geo';
 
 let workerSet='';
 type Feature=GeoJSON.Feature;
@@ -49,6 +49,8 @@ export class MapView{
     this.applyTrail();if(this.pending)this.setNodes(this.pending.nodes,this.pending.selected);
     this.canvas.dataset.loaded='true';
    });
+   // Marks the first frame drawn with every visible tile loaded (the offline rendering checks wait for it).
+   map.on('idle',()=>{if(map.areTilesLoaded())this.canvas.dataset.tiles='rendered'});
   }catch(e){this.notice.replaceChildren(h('p',{className:'error'},`Map rendering unavailable: ${errorText(e)}. Use the node list.`))}
  }
  setNodes(nodes:ObservedNode[],selected:Set<string>){
@@ -69,14 +71,13 @@ export class MapView{
   (map.getSource('uncertainty') as GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:uncertain});
  }
  /** Sets the trail and resolves once the map has finished rendering it (or at once without a map). */
- setTrail(segments:[number,number][][],points:Position[]):Promise<void>{
+ setTrail(segments:[number,number][][]):Promise<void>{
+  // A one-point segment has nothing to join; the node's marker already shows its latest position.
   this.trail=segments.filter(s=>s.length>1).map(c=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c}}));
-  // Single isolated valid fixes still appear as their own uncertainty-free dots via the marker layer; nothing else is drawn.
-  void points.filter(p=>validCoordinate(p.lat,p.lon));
   const map=this.map;if(!map||!map.getSource('trail')){return Promise.resolve()}
   return new Promise(resolve=>{map.once('idle',()=>resolve());this.applyTrail();map.triggerRepaint()});
  }
  private applyTrail(){(this.map?.getSource('trail') as GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:this.trail})}
- private destroyMap(){for(const m of this.markers.values())m.remove();this.markers.clear();this.map?.remove();this.map=undefined;delete this.canvas.dataset.loaded}
+ private destroyMap(){for(const m of this.markers.values())m.remove();this.markers.clear();this.map?.remove();this.map=undefined;delete this.canvas.dataset.loaded;delete this.canvas.dataset.tiles}
  destroy(){this.destroyMap()}
 }

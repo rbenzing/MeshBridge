@@ -75,7 +75,7 @@ Status: **existing** = implemented before 0.6.21; **new** = implemented in this 
 | 36 | CMD_SEND_TRACE_PATH | 1804-1829 | 3 | excluded | — | Topology diagnostic. Deferred to the maps/topology milestone. Needs path-hash-aware path construction. |
 | 37 | CMD_SET_DEVICE_PIN | 1830-1843 | 3 | excluded | D | BLE pairing credential. Readback would require decoding the PIN from DEVICE_INFO bytes 4-7, which MeshBridge refuses to retain. A wrong value locks out BLE pairing. |
 | 38 | CMD_SET_OTHER_PARAMS | 1479-1494 | 4 | existing + new | W | Manual contacts, telemetry modes, location policy, extra ACKs. **New:** environment telemetry mode (bits 4-5, 1484) editable from v6 (first shipped in companion-v1.6.2, which shares code 5). Devices reporting a nonzero env mode no longer block other policy edits. |
-| 39 | CMD_SEND_TELEMETRY_REQ | 1671-1690 (remote), 1691-1710 (self) | 5 (enabled 6) | **new** (remote) | R | `RemoteTelemetry`: `[39, 0, 0, 0, pubkey32]`. The current layout first ships in v1.7.0 (code 5, shared with releases lacking it), so it is enabled from v6. The self variant `[39,0,0,0]` is excluded: it duplicates `Diagnostics` and may include GPS location; deferred to the telemetry milestone. |
+| 39 | CMD_SEND_TELEMETRY_REQ | 1671-1690 (remote), 1691-1710 (self) | 5 (enabled 6) | **new** (remote and self) | R | `RemoteTelemetry`: `[39, 0, 0, 0, pubkey32]`. `SelfTelemetry`: `[39, 0, 0, 0]` is answered directly by PUSH_CODE_TELEMETRY_RESPONSE with the companion's own key prefix and all permission bits, so it may include GPS (1691-1710). Both layouts first ship in v1.7.0 (code 5, shared with releases lacking them), so both are enabled from v6. |
 | 40 | CMD_GET_CUSTOM_VARS | 1844-1857 | 5 | **new** | R | `CustomVars(nil)`: `"name:value,..."` parsing. Duplicate names or entries without `:` are rejected. |
 | 41 | CMD_SET_CUSTOM_VAR | 1858-1883 | 5 | **new** | W | `CustomVars(change)`: only names currently reported can be set. Name and value are printable ASCII without `,`/`:`, so the GET readback stays unambiguous. |
 | 42 | CMD_GET_ADVERT_PATH | 1884-1904; `src/Packet.cpp:13-30` | 6 | **new** | R | Part of `ContactDetail`. Path length uses the hash-size encoding (bits 6-7). Lengths are validated, not assumed. |
@@ -97,7 +97,7 @@ Status: **existing** = implemented before 0.6.21; **new** = implemented in this 
 | 65 | CMD_SEND_RAW_PACKET | 2036-2049 | 13 | excluded | D | Raw packet injection with caller-chosen priority. |
 | 66 | CMD_RUN_CLI_COMMAND | 1107-1120, 2070-2390 | 14 | excluded | D | The local companion CLI exposes `get wifi.pwd`, `set pin`, `reboot` and `poweroff`, and its settings duplicate binary commands that MeshBridge verifies. Remote CLI uses code 2 instead. |
 
-Command totals: 18 existing (6 of them extended this ticket: codes 2, 10, 11, 20, 22, 38), 20 new, 21 excluded = 59.
+Command totals: 18 existing (6 of them extended: codes 2, 10, 11, 20, 22, 38), 20 new, 21 excluded = 59. Code 39 covers both remote and self telemetry. Code 2's CLI_DATA path now also carries remote location, radio, TX power and password commands (see the allowlist).
 
 ## Responses (30)
 
@@ -187,48 +187,67 @@ Tests: `TestAckTrackerOrderings` (injected time, all cases including bounds), `T
 
 | Item | Source | MeshBridge behaviour |
 |---|---|---|
-| Roles | `src/helpers/AdvertDataHelpers.h:7-11` | Contact type is reread with code 30 before every operation. 1 chat: telemetry only (no login, `MyMesh.cpp:626-675`). 2 repeater and 3 room: login, status, telemetry, CLI. 4 sensor: login and telemetry only (status and CLI not audited). Anything else is unknown and everything is disabled. |
+| Roles | `src/helpers/AdvertDataHelpers.h:7-11` | Contact type is reread with code 30 before every operation. 1 chat: telemetry only (no login, `MyMesh.cpp:626-675`). 2 repeater and 3 room: login, status, telemetry, CLI. 4 sensor: login, telemetry and CLI. Sensor status is excluded: `SensorMesh::handleRequest` answers telemetry, min/max/avg, ACL and subscriptions only, and a zero-length reply sends nothing (`simple_sensor/SensorMesh.cpp:205-319, 707-708`). Anything else is unknown and everything is disabled. |
 | Login request | `BaseChatMesh.cpp:620-653`; repeater `simple_repeater/MyMesh.cpp:103-165`; room `simple_room_server/MyMesh.cpp:326-395`; sensor `simple_sensor/SensorMesh.cpp:435-495` | Password is 0-15 UTF-8 bytes; empty means ACL login. It lives in memory only: the protocol layer clears its byte copies and framed buffer after the write, and `RemoteLoginRequest` redacts it in `String`/`GoString`/`MarshalJSON`. It is never logged, persisted or returned. Limits: the caller's Go string cannot be wiped, and the BLE transport queues its own payload copy until the GATT write (`internal/transport/ble.go`). |
-| Login reply | `MyMesh.cpp:681-710`; `ClientACL.h:7-11` | Admin flag; access level from ACL bits 0-1 (guest, read-only, read-write, admin); `FIRMWARE_VER_LEVEL` (repeater 2: `simple_repeater/MyMesh.cpp:54`; room 1: `simple_room_server/MyMesh.cpp:15`). |
+| Login reply | `MyMesh.cpp:681-710`; `ClientACL.h:7-11` | Admin flag; access level from ACL bits 0-1 (guest, read-only, read-write, admin); `FIRMWARE_VER_LEVEL` (repeater 2: `simple_repeater/MyMesh.cpp:54`; room 1: `simple_room_server/MyMesh.cpp:15`; sensor 1: `simple_sensor/SensorMesh.cpp:52`). |
 | Status (repeater) | `simple_repeater/MyMesh.h:45-61`, `MyMesh.cpp:297-320` | Decoded only at ≥ 52 bytes (repeater-v1.8.0+). Bytes 48-51 are `total_rx_air_time_secs`; bytes 52-55 are `n_recv_errors` when present (v1.12.0+). 48-byte layouts are refused because offset 4 changed meaning in v1.7.0. |
 | Status (room) | `simple_room_server/MyMesh.cpp:26-41, 159-182` | 52 bytes: `n_posted`, `n_post_push` at 48/50. Enabled only after a login reporting a firmware level (room-server-v1.9.0+, the release that introduced `noise_floor`). |
 | Telemetry | Repeater `MyMesh.cpp:321-342`; room `159-203`; CayenneLPP 1.6.1 `CayenneLPP.h:27-111`, `CayenneLPP.cpp:556-641, 847-869` | Records `[channel, type, MSB-first value]` for 26 fixed-size types. Signedness follows the 1.6.1 table (voltage and current are signed). GPS lat/lon are /10000 and altitude /100. Polylines and unknown types stop decoding and report `Undecoded` bytes. |
-| CLI | Repeater `MyMesh.cpp:830-898, 1369-1375`; room `simple_room_server/MyMesh.cpp:476-482, 948-952` | Requires an admin, non-legacy login with a known firmware level (≤ pinned) and an admin role. Each line is `"<2 hex>\|<command>"`. The remote reflects the prefix, and only a CLI_DATA message from the same 6-byte key prefix carrying that nonce completes the request. Lines are limited to 156 bytes with no CR, LF or NUL. |
+| CLI | Repeater `MyMesh.cpp:830-898, 1369-1375`; room `simple_room_server/MyMesh.cpp:476-482, 948-952`; sensor `simple_sensor/SensorMesh.cpp:731-789, 537-541, 608` | Requires an admin, non-legacy login with a known firmware level (≤ pinned) and an admin role. Each line is `"<2 hex>\|<command>"`. The remote reflects the prefix, and only a CLI_DATA message from the same 6-byte key prefix carrying that nonce completes the request. Lines are limited to 156 bytes with no CR, LF or NUL. |
 | Logout | `MyMesh.cpp:1739-1742, 1732-1738` | See codes 28/29. |
 | Timeouts | — | Reply wait is 1.5 x RESP_CODE_SENT estimate + 4 s, clamped to [6 s, 40 s]. A remote timeout is not fatal to the companion session; late replies fail correlation and are dropped. |
 
 ### CLI allowlist
 
-Settings are read with `get <name>` (reply `> value`). Writes use `set <name> <value>` (reply begins `OK`) and are verified by a fresh `get`; a stale `expected` value is rejected first. Source files are in `src/helpers/` at the pin.
+Settings are read with `get <name>` (reply `> value`). Writes use `set <name> <value>` (reply begins `OK`) and are verified by a fresh `get`; a stale `expected` value is rejected first. Source files are in `src/helpers/` at the pin. Repeaters, room servers and sensors all reach CommonCLI, so "all" below means those three roles. Settings marked strand risk also need `acceptStrandRisk: true` in the request.
 
 | Setting | Roles | Writable | Validation | Source |
 |---|---|---|---|---|
-| name | repeater, room | yes | 1-31 bytes; no control chars, no `[]\:,?*`, no surrounding spaces | CommonCLI.cpp:525-532, 729-730 |
-| advert.interval | repeater, room | yes | 0 or 60-240, even (stored /2) | CommonCLI.cpp:466-475, 704-705 |
-| flood.advert.interval | repeater, room | yes | 0 or 3-168 | CommonCLI.cpp:456-465, 702-703 |
-| advert.loc | repeater, room | yes | none / share / prefs | CommonCLI.cpp:476-491, 706-719 |
-| repeat | repeater | yes | on / off | CommonCLI.cpp:533-536, 731-732 |
+| name | all | yes | 1-31 bytes; no control chars, no `[]\:,?*`, no surrounding spaces | CommonCLI.cpp:525-532, 729-730 |
+| advert.interval | all | yes | 0 or 60-240, even (stored /2) | CommonCLI.cpp:466-475, 704-705 |
+| flood.advert.interval | all | yes | 0 or 3-168 | CommonCLI.cpp:456-465, 702-703 |
+| advert.loc | all | yes | none / share / prefs | CommonCLI.cpp:476-491, 706-719 |
+| repeat | repeater, sensor | yes | on / off | CommonCLI.cpp:533-536, 731-732; sensor forwarding `SensorMesh.cpp:387-388` |
 | allow.read.only | room | yes | on / off | CommonCLI.cpp:452-455, 700-701 |
-| flood.max, flood.max.advert, flood.max.unscoped | repeater, room | yes | 0-64 | CommonCLI.cpp:547-573, 737-742 |
-| owner.info | repeater, room | yes | 1-119 bytes; `\|` is the firmware's newline | CommonCLI.cpp:574-583, 743-752 |
-| loop.detect | repeater, room | yes | off / minimal / moderate / strict | CommonCLI.cpp:584-603, 753-762 |
-| af | repeater, room | yes | 0-9, ≤ 3 decimals; readback within 0.0005 | CommonRadioPrefs.cpp:81-95 |
-| rxdelay | repeater, room | yes | 0-20 | CommonRadioPrefs.cpp:164-177 |
-| txdelay, direct.txdelay | repeater, room | yes | 0-2 | CommonRadioPrefs.cpp:217-245 |
-| agc.reset.interval | repeater, room | yes | 0-1020, multiple of 4 | CommonRadioPrefs.cpp:179-189 |
-| path.hash.mode | repeater, room | yes | 0-2 | CommonRadioPrefs.cpp:191-205 |
-| cad | repeater, room | yes | on / off | CommonRadioPrefs.cpp:128-136 |
-| role, public.key, radio, freq, tx, dutycycle | repeater, room | no | read-only `get` | CommonCLI.cpp:763-767; CommonRadioPrefs.cpp:48-103, 153-156 |
-| ver, board, clock, power | repeater, room | no | read-only commands | CommonCLI.cpp:225-228, 291-307 |
+| flood.max, flood.max.advert, flood.max.unscoped | all | yes | 0-64 | CommonCLI.cpp:547-573, 737-742 |
+| owner.info | all | yes | 1-119 bytes; `\|` is the firmware's newline | CommonCLI.cpp:574-583, 743-752 |
+| loop.detect | all | yes | off / minimal / moderate / strict | CommonCLI.cpp:584-603, 753-762 |
+| af | all | yes | 0-9, ≤ 3 decimals; readback within 0.0005 | CommonRadioPrefs.cpp:81-95 |
+| rxdelay | all | yes | 0-20 | CommonRadioPrefs.cpp:164-177 |
+| txdelay, direct.txdelay | all | yes | 0-2 | CommonRadioPrefs.cpp:217-245 |
+| agc.reset.interval | all | yes | 0-1020, multiple of 4 | CommonRadioPrefs.cpp:179-189 |
+| path.hash.mode | all | yes | 0-2 | CommonRadioPrefs.cpp:191-205 |
+| cad | all | yes | on / off | CommonRadioPrefs.cpp:128-136 |
+| lat, lon | all | yes | ±90 / ±180, ≤ 6 decimals; stored as double but printed through float `ftoa`, so readback is within 3e-5° | CommonCLI.cpp:537-546, 733-736; TxtDataHelpers.cpp:54-135 |
+| tx | all | yes, **strand risk** | -9 to 22 dBm (the firmware has no bound, `int8_t` via `atoi`, CommonCLI.h:34, 125); applies immediately | CommonRadioPrefs.cpp:153-162 |
+| radio | all | yes, **strand risk** | `freq,bw,sf,cr`; must stay in the node's currently reported band, and uses MeshBridge's local modem limits (62.5/125/250/500 kHz, SF 7-12, CR 5-8). Readback is of the stored preferences: the change **applies only when the node next reboots** (`OK - reboot to apply`), which MeshBridge never triggers; the response's `pending` field says so | CommonRadioPrefs.cpp:48-74; Utils.h:82 |
+| role, public.key, freq, dutycycle | all | no | read-only `get`; `set freq` is serial-console only (`sender_timestamp == 0`) | CommonCLI.cpp:604-607, 763-767; CommonRadioPrefs.cpp:76-103 |
+| ver, board, clock, power | all | no | read-only commands | CommonCLI.cpp:225-228, 291-307 |
 | neighbors | repeater | no | read-only command | CommonCLI.cpp:241-242 |
 
 Never sent:
 
-- **Secrets:** `password`, `guest.password`, `ro.password`, `prv.key`, `bridge.secret`.
-- **Destructive or disruptive:** `reboot`, `poweroff`, `erase`, `clkreboot`, `start ota`, `clear stats`, `log erase`, `setperm`, `neighbor.remove`, `region*`, `tempradio`.
-- **Remote RF changes:** `set radio`, `set freq`, `set tx`. They can strand a remote node, need a reboot to apply (CommonRadioPrefs.cpp:69), have no transmit power bound (157-162) and raise regulatory concerns.
-- **Location:** `set lat`/`set lon`. Precise location is privacy-sensitive, and `ftoa` formatting does not round-trip exactly.
+- **Password reads:** `get guest.password` and `get ro.password` return plaintext (CommonCLI.cpp:720-723), and `get prv.key` is serial-only (724-728). Passwords are write-only through `RemotePassword` (below); `prv.key` and `bridge.secret` are never sent.
+- **Destructive or disruptive:** `reboot`, `poweroff`, `erase`, `clkreboot`, `start ota`, `clear stats`, `log erase`, `setperm`, `neighbor.remove`, `region*`. `tempradio` (CommonCLI.cpp:254-268) switches the radio immediately for a timeout, so the node goes silent on the current parameters with nothing to verify over RF until it reverts.
 - **Not audited:** `int.thresh`, `multi.acks`, `radio.rxgain`, `adc.multiplier`, `powersaving`, `sensor set`, `gps*`, `bridge.*`.
+
+### Remote passwords
+
+`RemotePassword` changes one login password over the current connection's **admin** session. The CLI gates also apply: a known firmware level and a non-legacy login.
+
+| Kind | CLI line | Roles (login handler that uses it) | Confirmation |
+|---|---|---|---|
+| `admin` | `password <new>` (CommonCLI.cpp:269-280) | repeater `MyMesh.cpp:115`, room `347`, sensor `SensorMesh.cpp:447` | The firmware echoes `password now: <new>` (278-279). MeshBridge compares it in memory and discards it. |
+| `guest` | `set guest.password <new>` (492-501) | repeater 119, room 350 (read-write), sensor 451 | `OK` reply (500) |
+| `read-only` | `set ro.password [<new>]` (502-511) | repeater 117, sensor 449. The room server has none, so this kind is refused there. | `OK` reply (510) |
+
+Rules:
+
+- Passwords are 1-15 UTF-8 bytes with no control characters or surrounding spaces. Fifteen bytes is the login truncation limit (`BaseChatMesh.cpp:629, 633`); the buffers are 16 bytes (`CommonCLI.h:32, 40-41`).
+- Only `read-only` may be empty, which disables read-only logins (504-508). An empty `guest` password is refused because a repeater would then admit blank logins as guest (`simple_repeater/MyMesh.cpp:105-120`).
+- The firmware rejects a password equal to one of the node's other passwords (`Error, must differ…`), and MeshBridge reports that as a rejection.
+- Passwords are **never read back**: `get guest.password` and `get ro.password` would disclose them (720-723). Guest and read-only changes are therefore confirmed only by the firmware's `OK`; a fresh login is the independent check.
+- `RemotePasswordRequest` redacts the password in `String`, `GoString` and `MarshalJSON`. MeshBridge clears the byte buffers it owns, never stores CLI replies in history and never logs them. Go strings supplied by callers cannot be wiped.
 
 ## MeshBridge API (protocol layer)
 
@@ -252,7 +271,9 @@ All methods are on `*meshcore.Client`. Nil changes read; writes require `confirm
 - `RemoteTelemetry(RemoteRequest)`
 - `RemoteSettings()` (package function, allowlist)
 - `RemoteGet(RemoteGetRequest)`
-- `RemoteSet(RemoteSetRequest)`
+- `RemoteSet(RemoteSetRequest)` (with `AcceptStrandRisk` for strand-risk settings)
+- `RemotePassword(RemotePasswordRequest)`
+- `SelfTelemetry()`
 
 `SimulateWithRemoteNodes()` provides a deterministic companion with simulated remote nodes:
 

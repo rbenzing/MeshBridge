@@ -107,6 +107,7 @@ type Capabilities struct {
 	RemoteStatus    bool `json:"remoteStatus"`
 	RemoteTelemetry bool `json:"remoteTelemetry"`
 	RemoteCLI       bool `json:"remoteCli"`
+	SelfTelemetry   bool `json:"selfTelemetry"`
 }
 
 func CapabilitiesFor(v byte) Capabilities {
@@ -118,6 +119,9 @@ func CapabilitiesFor(v byte) Capabilities {
 	c.RemoteLogin, c.RemoteStatus, c.RemoteCLI = true, true, true
 	c.CustomVars = v >= 5
 	c.AdvertPath, c.Storage, c.TelemetryEnv, c.RemoteTelemetry = v >= 6, v >= 6, v >= 6, v >= 6
+	// The 4-byte self request first ships in companion-v1.7.0 (code 5, shared with
+	// releases lacking it), so it is enabled from v6 like remote telemetry.
+	c.SelfTelemetry = v >= 6
 	c.Tuning = v >= 7
 	c.Stats, c.AutoAdd, c.RepeatFreqs, c.ClientRepeat = v >= 9, v >= 9, v >= 9, v >= 9
 	c.AutoAddMaxHops, c.PathHashMode = v >= 10, v >= 10

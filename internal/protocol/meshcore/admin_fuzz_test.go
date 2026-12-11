@@ -79,6 +79,9 @@ func FuzzRemoteCLIValues(f *testing.F) {
 	f.Add("af", "1.25")
 	f.Add("owner.info", "a|b")
 	f.Add("advert.interval", "180")
+	f.Add("radio", "918.25,125,9,5")
+	f.Add("lat", "-45.123456")
+	f.Add("tx", "-9")
 	f.Fuzz(func(t *testing.T, name, value string) {
 		for _, role := range []string{RoleRepeater, RoleRoom} {
 			spec, ok := remoteSpec(name, role)

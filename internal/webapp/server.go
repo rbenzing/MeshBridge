@@ -387,7 +387,7 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 // (meshcore remoteOpWait); every other route keeps the server's default.
 var LongRoutes = map[string]bool{
 	"meshcore/remote/login": true, "meshcore/remote/status": true, "meshcore/remote/telemetry": true,
-	"meshcore/remote/get": true, "meshcore/remote/set": true,
+	"meshcore/remote/get": true, "meshcore/remote/set": true, "meshcore/remote/password": true,
 	// Meshtastic settings writes wait for the radio to reboot and reconnect
 	// (session.DefaultRebootWait); backup and restore read every section.
 	"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
@@ -469,6 +469,7 @@ func registerMeshCoreAdmin(api *http.ServeMux, h *radios.Hub, radio func(*http.R
 		return h.CoreRadioOptions(radio(r), &v)
 	})
 	getRoute(api, "meshcore/diagnostics", func(r *http.Request) (mc.Diagnostics, error) { return h.CoreDiagnostics(radio(r)) })
+	getRoute(api, "meshcore/telemetry", func(r *http.Request) (mc.Telemetry, error) { return h.CoreSelfTelemetry(radio(r)) })
 	postRoute(api, "meshcore/advert", func(r *http.Request, v mc.AdvertRequest) (okResult, error) { return ok(h.CoreSendAdvert(radio(r), v)) })
 	getRoute(api, "meshcore/contact", func(r *http.Request) (mc.ContactDetail, error) { return h.CoreContactDetail(radio(r), q(r, "key")) })
 	postRoute(api, "meshcore/contact/operation", func(r *http.Request, v mc.ContactOperation) (mc.ContactDetail, error) {
@@ -500,6 +501,9 @@ func registerMeshCoreAdmin(api *http.ServeMux, h *radios.Hub, radio func(*http.R
 	})
 	postRoute(api, "meshcore/remote/set", func(r *http.Request, v mc.RemoteSetRequest) (mc.RemoteValue, error) {
 		return h.CoreRemoteSet(radio(r), v)
+	})
+	postRoute(api, "meshcore/remote/password", func(r *http.Request, v mc.RemotePasswordRequest) (okResult, error) {
+		return ok(h.CoreRemotePassword(radio(r), v))
 	})
 }
 

@@ -491,19 +491,35 @@ func (c *Client) rememberNetworkChannel(index byte, p []byte) {
 	}
 	c.s.Self.Network = networkproof.Digest(c.networkKey, "meshcore", parts...)
 }
+// markTerminal ends the session state. It runs before a fatal result is
+// delivered, so no caller can observe Ready (or a network proof) after an
+// operation reported that the reply stream is no longer trustworthy.
+func (c *Client) markTerminal(terminal error) {
+	c.mu.Lock()
+	c.s.Ready = false
+	c.s.Connected = false
+	c.s.Self.Network = ""
+	if terminal != nil && !errors.Is(terminal, errClosed) && c.s.Error == "" {
+		c.s.Error = terminal.Error()
+	}
+	c.mu.Unlock()
+	c.Close()
+}
 func (c *Client) run() {
 	var terminal error
 	defer func() {
-		c.mu.Lock()
-		c.s.Ready = false
-		c.s.Connected = false
-		if terminal != nil && !errors.Is(terminal, errClosed) {
-			c.s.Error = terminal.Error()
-		}
-		c.mu.Unlock()
-		c.Close()
+		c.markTerminal(terminal)
 		close(c.done)
 	}()
+	// deliver marks the session terminal before a fatal result reaches the caller.
+	deliver := func(fatal bool, e error, send func()) bool {
+		if fatal {
+			terminal = e
+			c.markTerminal(e)
+		}
+		send()
+		return fatal
+	}
 	if terminal = c.initialize(); terminal != nil {
 		return
 	}
@@ -525,37 +541,27 @@ func (c *Client) run() {
 			}
 		case r := <-c.contactRequests:
 			v, e, fatal := c.executeContact(r)
-			r.result <- contactResult{v, e}
-			if fatal {
-				terminal = e
+			if deliver(fatal, e, func() { r.result <- contactResult{v, e} }) {
 				return
 			}
 		case r := <-c.settings:
 			v, e, fatal := c.executeDevice(r)
-			r.result <- deviceResult{v, e}
-			if fatal {
-				terminal = e
+			if deliver(fatal, e, func() { r.result <- deviceResult{v, e} }) {
 				return
 			}
 		case r := <-c.channels:
 			info, e, fatal := c.executeChannel(r)
-			r.result <- channelResult{info, e}
-			if fatal {
-				terminal = e
+			if deliver(fatal, e, func() { r.result <- channelResult{info, e} }) {
 				return
 			}
 		case r := <-c.req:
 			e, fatal := c.send(r)
-			r.result <- e
-			if fatal {
-				terminal = e
+			if deliver(fatal, e, func() { r.result <- e }) {
 				return
 			}
 		case r := <-c.ops:
 			v, e, fatal := r.fn()
-			r.result <- opResult{v, e}
-			if fatal {
-				terminal = e
+			if deliver(fatal, e, func() { r.result <- opResult{v, e} }) {
 				return
 			}
 		case <-tick.C:

@@ -85,3 +85,13 @@ func (m *Manager) CoreRemoteGet(r mc.RemoteGetRequest) (mc.RemoteValue, error) {
 func (m *Manager) CoreRemoteSet(r mc.RemoteSetRequest) (mc.RemoteValue, error) {
 	return coreCall(m, func(c *mc.Client) (mc.RemoteValue, error) { return c.RemoteSet(r) })
 }
+func (m *Manager) CoreSelfTelemetry() (mc.Telemetry, error) {
+	return coreCall(m, func(c *mc.Client) (mc.Telemetry, error) { return c.SelfTelemetry() })
+}
+
+// CoreRemotePassword passes the new password straight to the protocol client;
+// it is never stored or recorded as an event here.
+func (m *Manager) CoreRemotePassword(r mc.RemotePasswordRequest) error {
+	_, err := coreCall(m, func(c *mc.Client) (struct{}, error) { return struct{}{}, c.RemotePassword(r) })
+	return err
+}

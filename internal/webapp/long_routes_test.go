@@ -36,7 +36,7 @@ func TestLongRoutesAreRemoteOnly(t *testing.T) {
 			t.Fatal("unexpected long route", path)
 		}
 	}
-	if len(LongRoutes) != 5+len(meshtastic) || LongRouteTimeout <= 150*time.Second {
+	if len(LongRoutes) != 6+len(meshtastic) || LongRouteTimeout <= 150*time.Second {
 		t.Fatal("long route bound must exceed the protocol's 150 s operation bound")
 	}
 	if LongRouteTimeout <= session.DefaultRebootWait+2*time.Minute/10 {

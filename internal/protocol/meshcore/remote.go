@@ -72,8 +72,9 @@ func roleName(t byte) string {
 }
 
 // Remote firmware levels audited at the pin (FIRMWARE_VER_LEVEL:
-// simple_repeater/MyMesh.cpp:54 = 2, simple_room_server/MyMesh.cpp:15 = 1).
-var knownRemoteLevel = map[string]byte{RoleRepeater: 2, RoleRoom: 1}
+// simple_repeater/MyMesh.cpp:54 = 2, simple_room_server/MyMesh.cpp:15 = 1,
+// simple_sensor/SensorMesh.cpp:52 = 1).
+var knownRemoteLevel = map[string]byte{RoleRepeater: 2, RoleRoom: 1, RoleSensor: 1}
 
 // RemoteSession is the result of a successful login during this connection.
 // It is held in memory only and discarded on logout or disconnect.
@@ -131,20 +132,24 @@ func remoteCapabilities(caps Capabilities, role string, s *RemoteSession) Remote
 		// ServerStats gained noise_floor in room-server-v1.9.0, the first release
 		// reporting FIRMWARE_VER_LEVEL; older layouts are not decoded.
 		r.Status = caps.RemoteStatus && s.FirmwareLevel != nil
-	case RoleSensor:
-		r.Reason = "sensor status and CLI were not audited at the pin"
 	}
-	if role == RoleRepeater || role == RoleRoom {
-		switch {
-		case s.Legacy || s.FirmwareLevel == nil:
-			r.Reason = "legacy login reply; remote CLI disabled"
-		case *s.FirmwareLevel > knownRemoteLevel[role]:
-			r.Reason = "remote firmware level newer than the pin; remote CLI disabled"
-		case !s.Admin:
-			r.Reason = "remote CLI requires an admin login"
-		default:
-			r.CLI = caps.RemoteCLI
-		}
+	// Repeater, room server and sensor all dispatch admin CLI_DATA to CommonCLI
+	// (simple_repeater/MyMesh.cpp:830,1421; simple_room_server/MyMesh.cpp:476-482;
+	// simple_sensor/SensorMesh.cpp:731,757-768,608).
+	switch {
+	case s.Legacy || s.FirmwareLevel == nil:
+		r.Reason = "legacy login reply; remote CLI disabled"
+	case *s.FirmwareLevel > knownRemoteLevel[role]:
+		r.Reason = "remote firmware level newer than the pin; remote CLI disabled"
+	case !s.Admin:
+		r.Reason = "remote CLI requires an admin login"
+	default:
+		r.CLI = caps.RemoteCLI
+	}
+	if role == RoleSensor && r.Reason == "" {
+		// SensorMesh::handleRequest answers telemetry, min/max/avg, ACL and
+		// subscriptions only; REQ_TYPE_GET_STATUS gets no reply (SensorMesh.cpp:205-319, 707-708).
+		r.Reason = "sensor firmware does not answer status requests"
 	}
 	return r
 }
@@ -219,6 +224,9 @@ type remoteWait struct {
 	frame  []byte
 	text   string
 	done   bool
+	// acceptErr: a RESP_CODE_ERR reply ends the wait as a rejection (requests
+	// answered directly by a push, not via RESP_CODE_SENT).
+	acceptErr bool
 }
 
 func (c *Client) offerRemote(p []byte) {
@@ -261,6 +269,9 @@ func (c *Client) awaitRemote(timeout time.Duration, cli bool) (error, bool) {
 				}
 			}
 		case p := <-c.frames:
+			if p[0] == respErr && c.wait.acceptErr {
+				return rejected("request", p), false
+			}
 			if p[0] < 0x80 {
 				return errors.New("unsolicited response; reconnect"), true
 			}
@@ -541,24 +552,31 @@ type RemoteSettingSpec struct {
 	Name     string   `json:"name"`
 	Roles    []string `json:"roles"`
 	Writable bool     `json:"writable"`
-	Kind     string   `json:"kind"` // query, text, enum, onoff, int, decimal
+	Kind     string   `json:"kind"` // query, text, enum, onoff, int, decimal, coordinate, radio
 	Options  []string `json:"options,omitempty"`
 	Min      float64  `json:"min,omitempty"`
 	Max      float64  `json:"max,omitempty"`
 	Step     float64  `json:"step,omitempty"`
 	Zero     bool     `json:"zeroAllowed,omitempty"`
-	Source   string   `json:"source"`
-	get      string
+	// StrandRisk settings can make the node unreachable over RF; a set needs
+	// RemoteSetRequest.AcceptStrandRisk. Pending describes a deferred effect.
+	StrandRisk bool   `json:"strandRisk,omitempty"`
+	Pending    string `json:"pending,omitempty"`
+	Source     string `json:"source"`
+	get        string
 }
 
-var both = []string{RoleRepeater, RoleRoom}
+// Repeater, room server and sensor share CommonCLI (see remoteCapabilities).
+var both = []string{RoleRepeater, RoleRoom, RoleSensor}
+
+const radioPending = "stored now; applies when the node next reboots (CommonRadioPrefs.cpp:69)"
 
 var remoteSpecs = []RemoteSettingSpec{
 	{Name: "name", Roles: both, Writable: true, Kind: "text", Max: 31, Source: "CommonCLI.cpp:525-532,729-730"},
 	{Name: "advert.interval", Roles: both, Writable: true, Kind: "int", Min: 60, Max: 240, Step: 2, Zero: true, Source: "CommonCLI.cpp:466-475,704-705"},
 	{Name: "flood.advert.interval", Roles: both, Writable: true, Kind: "int", Min: 3, Max: 168, Step: 1, Zero: true, Source: "CommonCLI.cpp:456-465,702-703"},
 	{Name: "advert.loc", Roles: both, Writable: true, Kind: "enum", Options: []string{"none", "share", "prefs"}, Source: "CommonCLI.cpp:476-491,706-719"},
-	{Name: "repeat", Roles: []string{RoleRepeater}, Writable: true, Kind: "onoff", Source: "CommonCLI.cpp:533-536,731-732"},
+	{Name: "repeat", Roles: []string{RoleRepeater, RoleSensor}, Writable: true, Kind: "onoff", Source: "CommonCLI.cpp:533-536,731-732"},
 	{Name: "allow.read.only", Roles: []string{RoleRoom}, Writable: true, Kind: "onoff", Source: "CommonCLI.cpp:452-455,700-701"},
 	{Name: "flood.max", Roles: both, Writable: true, Kind: "int", Min: 0, Max: 64, Step: 1, Source: "CommonCLI.cpp:565-573,741-742"},
 	{Name: "flood.max.advert", Roles: both, Writable: true, Kind: "int", Min: 0, Max: 64, Step: 1, Source: "CommonCLI.cpp:556-564,737-738"},
@@ -574,9 +592,11 @@ var remoteSpecs = []RemoteSettingSpec{
 	{Name: "cad", Roles: both, Writable: true, Kind: "onoff", Source: "CommonRadioPrefs.cpp:128-136"},
 	{Name: "role", Roles: both, Kind: "query", Source: "CommonCLI.cpp:766-767"},
 	{Name: "public.key", Roles: both, Kind: "query", Source: "CommonCLI.cpp:763-765"},
-	{Name: "radio", Roles: both, Kind: "query", Source: "CommonRadioPrefs.cpp:48-54"},
+	{Name: "lat", Roles: both, Writable: true, Kind: "coordinate", Max: 90, Source: "CommonCLI.cpp:537-541,733-734"},
+	{Name: "lon", Roles: both, Writable: true, Kind: "coordinate", Max: 180, Source: "CommonCLI.cpp:542-546,735-736"},
+	{Name: "radio", Roles: both, Writable: true, Kind: "radio", StrandRisk: true, Pending: radioPending, Source: "CommonRadioPrefs.cpp:48-74"},
 	{Name: "freq", Roles: both, Kind: "query", Source: "CommonRadioPrefs.cpp:76-79"},
-	{Name: "tx", Roles: both, Kind: "query", Source: "CommonRadioPrefs.cpp:153-156"},
+	{Name: "tx", Roles: both, Writable: true, Kind: "int", Min: -9, Max: 22, Step: 1, StrandRisk: true, Source: "CommonRadioPrefs.cpp:153-162"},
 	{Name: "dutycycle", Roles: both, Kind: "query", Source: "CommonRadioPrefs.cpp:97-103"},
 	{Name: "ver", Roles: both, Kind: "query", Source: "CommonCLI.cpp:291-292", get: "ver"},
 	{Name: "board", Roles: both, Kind: "query", Source: "CommonCLI.cpp:293-294", get: "board"},
@@ -641,7 +661,10 @@ func (s RemoteSettingSpec) validValue(v string) (string, error) {
 		}
 		return v, nil
 	case "int":
-		n, ok := parseInt(v)
+		n, ok := parseInt(strings.TrimPrefix(v, "-"))
+		if strings.HasPrefix(v, "-") {
+			n, ok = -n, ok && s.Min < 0 && n != 0
+		}
 		if !ok || (!(s.Zero && n == 0) && (float64(n) < s.Min || float64(n) > s.Max || n%int(s.Step) != 0)) {
 			return "", bad
 		}
@@ -652,8 +675,73 @@ func (s RemoteSettingSpec) validValue(v string) (string, error) {
 			return "", bad
 		}
 		return v, nil
+	case "coordinate":
+		f, ok := parseCoordinate(v)
+		if !ok || f < -s.Max || f > s.Max {
+			return "", bad
+		}
+		return v, nil
+	case "radio":
+		rf, ok := parseRemoteRadio(v)
+		if !ok || remoteModemCheck(rf) != nil {
+			return "", bad
+		}
+		return v, nil
 	}
 	return "", errors.New("setting is read-only")
+}
+
+// parseCoordinate accepts a signed decimal with up to three integer and six
+// fraction digits (the precision MeshBridge uses for advertised positions).
+func parseCoordinate(v string) (float64, bool) {
+	neg := strings.HasPrefix(v, "-")
+	whole, frac, dot := strings.Cut(strings.TrimPrefix(v, "-"), ".")
+	if _, digits := parseInt(whole); !digits || len(whole) > 3 || (dot && (frac == "" || len(frac) > 6)) {
+		return 0, false
+	}
+	f, ok := parseFirmwareFloat(strings.TrimPrefix(v, "-"))
+	if !ok {
+		return 0, false
+	}
+	if neg {
+		f = -f
+	}
+	return f, true
+}
+
+// parseRemoteRadio parses "freq MHz,bandwidth kHz,sf,cr" as written by "get radio"
+// (ftoa/ftoa3, CommonRadioPrefs.cpp:48-54) and read by "set radio" (55-74,
+// comma separated per Utils.h:82).
+func parseRemoteRadio(v string) (RFSettings, bool) {
+	parts := strings.Split(v, ",")
+	if len(parts) != 4 {
+		return RFSettings{}, false
+	}
+	f, ok1 := parseFirmwareFloat(parts[0])
+	bw, ok2 := parseFirmwareFloat(parts[1])
+	sf, ok3 := parseInt(parts[2])
+	cr, ok4 := parseInt(parts[3])
+	if !ok1 || !ok2 || !ok3 || !ok4 || sf > 255 || cr > 255 || f <= 0 || f > 2500 || bw <= 0 || bw > 500 {
+		return RFSettings{}, false
+	}
+	return RFSettings{FrequencyKHz: uint32(f*1000 + 0.5), BandwidthHz: uint32(bw*1000 + 0.5), SF: byte(sf), CR: byte(cr)}, true
+}
+
+// remoteModemCheck applies MeshBridge's conservative local modem limits
+// (rf.go) to a remote node: a supported band, standard bandwidth, SF 7-12, CR 5-8.
+func remoteModemCheck(r RFSettings) error {
+	if rfBand(r) == 0 {
+		return errors.New("unsupported band")
+	}
+	switch r.BandwidthHz {
+	case 62500, 125000, 250000, 500000:
+	default:
+		return errors.New("unsupported bandwidth")
+	}
+	if r.SF < 7 || r.SF > 12 || r.CR < 5 || r.CR > 8 {
+		return errors.New("unsupported spreading factor or coding rate")
+	}
+	return nil
 }
 
 func parseInt(v string) (int, bool) {
@@ -694,10 +782,22 @@ func parseDecimal(v string) (float64, bool) {
 
 // sameValue compares a canonical desired value to a readback.
 func (s RemoteSettingSpec) sameValue(want, got string) bool {
-	if s.Kind == "decimal" {
+	switch s.Kind {
+	case "decimal":
 		a, ok1 := parseDecimal(want)
 		b, ok2 := parseFirmwareFloat(got)
 		return ok1 && ok2 && a-b < 0.0005 && b-a < 0.0005
+	case "coordinate":
+		// Stored as double, printed via float ftoa with 7 truncated digits
+		// (CommonCLI.cpp:733-736, TxtDataHelpers.cpp:54-135): allow float32 error.
+		a, ok1 := parseCoordinate(want)
+		b, ok2 := parseFirmwareFloat(got)
+		return ok1 && ok2 && a-b < 3e-5 && b-a < 3e-5
+	case "radio":
+		a, ok1 := parseRemoteRadio(want)
+		b, ok2 := parseRemoteRadio(got)
+		return ok1 && ok2 && a.SF == b.SF && a.CR == b.CR && a.BandwidthHz == b.BandwidthHz &&
+			a.FrequencyKHz-b.FrequencyKHz+1 <= 2 // within 1 kHz of float32 rounding
 	}
 	return want == got
 }
@@ -746,11 +846,15 @@ type RemoteSetRequest struct {
 	Expected string `json:"expected"`
 	Value    string `json:"value"`
 	Confirm  bool   `json:"confirm"`
+	// AcceptStrandRisk is the operator's explicit acknowledgement for settings
+	// marked StrandRisk (remote radio and TX power).
+	AcceptStrandRisk bool `json:"acceptStrandRisk,omitempty"`
 }
 type RemoteValue struct {
-	Key   string `json:"key"`
-	Name  string `json:"name"`
-	Value string `json:"value"`
+	Key     string `json:"key"`
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Pending string `json:"pending,omitempty"`
 }
 
 // cliCommand builds CMD_SEND_TXT_MSG with TXT_TYPE_CLI_DATA (MyMesh.cpp:1121-1166).
@@ -785,6 +889,7 @@ func (c *Client) remoteCLI(k []byte, text string) (string, error, bool) {
 	if e != nil {
 		return "", e, false
 	}
+	defer clear(cmd) // may carry a password (RemotePassword)
 	w := &remoteWait{prefix: k[:6], nonce: nonce}
 	if e, fatal := c.sendRemote(cmd, w, nil, true); e != nil {
 		return "", e, fatal
@@ -841,7 +946,7 @@ func (c *Client) RemoteGet(r RemoteGetRequest) (RemoteValue, error) {
 			return RemoteValue{}, e, fatal
 		}
 		v, e, fatal := c.readValue(k, spec)
-		return RemoteValue{r.Key, r.Name, v}, e, fatal
+		return RemoteValue{Key: r.Key, Name: r.Name, Value: v}, e, fatal
 	})
 }
 
@@ -859,6 +964,9 @@ func (c *Client) RemoteSet(r RemoteSetRequest) (RemoteValue, error) {
 		if !spec.Writable {
 			return RemoteValue{}, errors.New("setting is read-only"), false
 		}
+		if spec.StrandRisk && !r.AcceptStrandRisk {
+			return RemoteValue{}, errors.New("this change can make the node unreachable over RF; explicit strand-risk acknowledgement required"), false
+		}
 		want, e := spec.validValue(r.Value)
 		if e != nil {
 			return RemoteValue{}, e, false
@@ -867,23 +975,152 @@ func (c *Client) RemoteSet(r RemoteSetRequest) (RemoteValue, error) {
 		if e != nil {
 			return RemoteValue{}, e, fatal
 		}
+		value := func(v string) RemoteValue { return RemoteValue{Key: r.Key, Name: r.Name, Value: v} }
 		if cur != r.Expected {
-			return RemoteValue{r.Key, r.Name, cur}, errors.New("remote setting changed; refresh before editing"), false
+			return value(cur), errors.New("remote setting changed; refresh before editing"), false
+		}
+		if spec.Kind == "radio" {
+			// Value check against what the node reports: stay in its current band.
+			now, ok := parseRemoteRadio(cur)
+			next, _ := parseRemoteRadio(want)
+			if !ok || rfBand(now) == 0 || rfBand(now) != rfBand(next) {
+				return value(cur), errors.New("remote radio change must stay within the node's current supported band"), false
+			}
+			if now.modemEqual(next) {
+				return value(cur), errors.New("remote radio settings unchanged"), false
+			}
 		}
 		reply, e, fatal := c.remoteCLI(k, "set "+spec.Name+" "+want)
 		if e != nil {
 			return RemoteValue{}, e, fatal
 		}
 		if !strings.HasPrefix(reply, "OK") {
-			return RemoteValue{r.Key, r.Name, cur}, errors.New("remote node rejected the setting"), false
+			return value(cur), errors.New("remote node rejected the setting"), false
 		}
 		got, e, fatal := c.readValue(k, spec)
 		if e != nil {
 			return RemoteValue{}, fmt.Errorf("setting accepted but readback failed; verify before retry: %w", e), fatal
 		}
 		if !spec.sameValue(want, got) {
-			return RemoteValue{r.Key, r.Name, got}, errors.New("remote readback mismatch; verify before retry"), false
+			return value(got), errors.New("remote readback mismatch; verify before retry"), false
 		}
-		return RemoteValue{r.Key, r.Name, got}, nil, false
+		out := value(got)
+		out.Pending = spec.Pending
+		return out, nil, false
 	})
+}
+
+// RemotePasswordRequest changes one of a node's login passwords. The password
+// is never logged, persisted, returned or read back from the node; String,
+// GoString and MarshalJSON redact it.
+type RemotePasswordRequest struct {
+	Identity string `json:"identity"`
+	Key      string `json:"key"`
+	Kind     string `json:"kind"` // admin, guest or read-only
+	Password string `json:"password"`
+	Confirm  bool   `json:"confirm"`
+}
+
+func (r RemotePasswordRequest) String() string {
+	return fmt.Sprintf("{Identity:%s Key:%s Kind:%s Password:[redacted] Confirm:%t}", r.Identity, r.Key, r.Kind, r.Confirm)
+}
+func (r RemotePasswordRequest) GoString() string { return r.String() }
+func (r RemotePasswordRequest) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Identity string `json:"identity"`
+		Key      string `json:"key"`
+		Kind     string `json:"kind"`
+		Confirm  bool   `json:"confirm"`
+	}{r.Identity, r.Key, r.Kind, r.Confirm})
+}
+
+// passwordKinds maps a password kind to the roles whose login handler uses it:
+// admin (all: repeater MyMesh.cpp:115, room 347, sensor SensorMesh.cpp:447);
+// guest (repeater 119, room 350 as read-write, sensor 451 with blank = disabled);
+// read-only (repeater 117, sensor 449; the room server has none).
+var passwordKinds = map[string][]string{
+	"admin":     {RoleRepeater, RoleRoom, RoleSensor},
+	"guest":     {RoleRepeater, RoleRoom, RoleSensor},
+	"read-only": {RoleRepeater, RoleSensor},
+}
+
+// passwordCommand builds the CLI line (CommonCLI.cpp:269-280, 492-511). Only a
+// read-only password may be empty (it disables read-only logins, 504-508); an
+// empty guest password would admit blank logins on repeaters (MyMesh.cpp:119).
+func passwordCommand(kind string, pw []byte) (string, error) {
+	if len(pw) > maxPasswordBytes || !utf8.Valid(pw) || (len(pw) == 0 && kind != "read-only") || strings.TrimSpace(string(pw)) != string(pw) {
+		return "", errors.New("password must be 1-15 UTF-8 bytes without surrounding spaces (read-only may be empty to disable)")
+	}
+	for _, r := range string(pw) {
+		if r < 0x20 || r == 0x7f {
+			return "", errors.New("password must not contain control characters")
+		}
+	}
+	switch kind {
+	case "admin":
+		return "password " + string(pw), nil
+	case "guest":
+		return "set guest.password " + string(pw), nil
+	case "read-only":
+		if len(pw) == 0 {
+			return "set ro.password", nil
+		}
+		return "set ro.password " + string(pw), nil
+	}
+	return "", errors.New("unknown password kind")
+}
+
+// RemotePassword sets a password over a current admin session. Verification
+// never reads a password back (get guest.password/ro.password would disclose
+// it, CommonCLI.cpp:720-723): the admin change is confirmed by the firmware's
+// echo "password now: <new>" (278-279), compared in memory and discarded; the
+// guest and read-only changes are confirmed by the "OK" reply (500, 510).
+func (c *Client) RemotePassword(r RemotePasswordRequest) error {
+	pw := []byte(r.Password)
+	_, err := runOp(c, remoteOpWait, func() (struct{}, error, bool) {
+		defer clear(pw)
+		roles, ok := passwordKinds[r.Kind]
+		if !r.Confirm || !ok {
+			return struct{}{}, errors.New("unconfirmed or unknown password change"), false
+		}
+		k, v, caps, e, fatal := c.remoteTarget(RemoteRequest{r.Identity, r.Key})
+		if e != nil {
+			return struct{}{}, e, fatal
+		}
+		role := roleName(v.Role)
+		s, ok := c.session(r.Key)
+		if !ok || s.Role != role {
+			return struct{}{}, errors.New("login to this node first"), false
+		}
+		if rc := remoteCapabilities(caps, role, &s); !rc.CLI {
+			return struct{}{}, errors.New("remote CLI unavailable: " + rc.Reason), false
+		}
+		allowed := false
+		for _, x := range roles {
+			allowed = allowed || x == role
+		}
+		if !allowed {
+			return struct{}{}, errors.New("this password kind is not used by this node type"), false
+		}
+		line, e := passwordCommand(r.Kind, pw)
+		if e != nil {
+			return struct{}{}, e, false
+		}
+		reply, e, fatal := c.remoteCLI(k, line)
+		if e != nil {
+			return struct{}{}, e, fatal
+		}
+		if strings.HasPrefix(reply, "Error") {
+			return struct{}{}, errors.New("remote node rejected the password (it must differ from the node's other passwords)"), false
+		}
+		if r.Kind == "admin" {
+			if reply != "password now: "+string(pw) {
+				return struct{}{}, errors.New("remote node did not confirm the admin password; log in again to verify"), false
+			}
+		} else if reply != "OK" {
+			return struct{}{}, errors.New("remote node rejected the password (it must differ from the node's other passwords)"), false
+		}
+		return struct{}{}, nil, false
+	})
+	return err
 }

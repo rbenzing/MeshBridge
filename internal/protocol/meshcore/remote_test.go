@@ -164,7 +164,8 @@ func TestRemoteCapabilityMatrix(t *testing.T) {
 		{14, RoleRepeater, &RemoteSession{FirmwareLevel: lvl(2)}, [5]bool{true, true, true, false, true}},
 		{14, RoleRoom, &RemoteSession{Admin: true, FirmwareLevel: lvl(1)}, [5]bool{true, true, true, true, true}},
 		{14, RoleRoom, &RemoteSession{Legacy: true}, [5]bool{true, false, true, false, true}},
-		{14, RoleSensor, &RemoteSession{Admin: true, FirmwareLevel: lvl(1)}, [5]bool{true, false, true, false, true}},
+		// Sensors: CommonCLI over admin CLI_DATA, but no status reply (SensorMesh.cpp:205-319).
+		{14, RoleSensor, &RemoteSession{Admin: true, FirmwareLevel: lvl(1)}, [5]bool{true, false, true, true, true}},
 		{14, RoleChat, nil, [5]bool{false, false, true, false, false}},
 		{14, RoleUnknown, nil, [5]bool{}},
 		{5, RoleRepeater, admin, [5]bool{true, true, false, true, true}},
@@ -297,8 +298,8 @@ func TestRemoteRolesAndLegacy(t *testing.T) {
 	if _, e := c.RemoteStatus(RemoteRequest{id, sensorKey}); e == nil {
 		t.Fatal("sensor status not audited")
 	}
-	if _, e := c.RemoteGet(RemoteGetRequest{id, sensorKey, "name"}); e == nil {
-		t.Fatal("sensor CLI not audited")
+	if v, e := c.RemoteGet(RemoteGetRequest{id, sensorKey, "name"}); e != nil || v.Value != "Sim sensor" {
+		t.Fatal("sensor CLI", v, e)
 	}
 	if tm, e := c.RemoteTelemetry(RemoteRequest{id, sensorKey}); e != nil || len(tm.Records) == 0 {
 		t.Fatal(tm, e)

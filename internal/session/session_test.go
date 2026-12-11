@@ -39,7 +39,8 @@ func TestMeshtasticSimulator(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	s := m.Snapshot(0)
-	if !s.Ready || len(s.Nodes) != 2 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
+	// Simulated nodes: local, Demo peer, Chatty peer and Offline node.
+	if !s.Ready || len(s.Nodes) != 4 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
 		t.Fatalf("%+v", s)
 	}
 	if e := m.Send([]byte("raw")); e == nil {
@@ -50,7 +51,7 @@ func TestMeshtasticSimulator(t *testing.T) {
 	}
 	until = time.Now().Add(time.Second)
 	for time.Now().Before(until) {
-		if len(m.Snapshot(0).Messages) == 2 {
+		if len(m.Snapshot(0).Messages) == 3 { // sent, echo and the Chatty peer channel text
 			return
 		}
 		time.Sleep(time.Millisecond)

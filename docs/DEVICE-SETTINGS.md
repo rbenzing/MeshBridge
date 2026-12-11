@@ -64,3 +64,25 @@ Interrupted transactions: only `commit_edit_settings` or a restart closes a firm
 | `GET/POST /api/meshtastic/display[/set]`, `GET/POST /api/meshtastic/config[/set]` | as before; `confirmReboot` only when the plan reboots | as before, after verification |
 
 `expected` must hold the current value of every changed non-secret field (stale protection); secret fields (channel PSK, Wi-Fi passphrase, MQTT password, Bluetooth PIN) are written only with `allowSecrets: true`. Bytes are base64, enums are names (numbers accepted), integers must be integral. Field paths, bounds and editability are in `docs/MESHTASTIC-CONFIG-MATRIX.md` (125 editable fields). Owner names: `section: "owner"`, fields `long_name` (1–39 bytes) and `short_name` (1–4 bytes); firmware rejects whitespace-only names. Writes are long routes (`webapp.LongRoutes`, 160 s bound). The simulator reproduces the table, commit reboots, PhoneAPI resynchronisation, open transactions and the passkey rule (checked only for remote requests); it is not firmware validation.
+
+## Simulated Meshtastic radio (test target for QA)
+
+`kind: "simulator", protocol: "meshtastic"` connects to `internal/protocol/meshtastic/simulator.go`. A non-empty `address` selects a persistent simulated radio (settings survive reconnects); an empty address gives a fresh one. It is deterministic: every response is triggered by a client action, never by wall-clock randomness. It is not firmware validation.
+
+| Node | ID | Behaviour |
+|---|---|---|
+| Simulated Heltec (local) | `!12345678` | firmware 2.7.26.54e0d8d-sim, HELTEC_V3; channel 0 "Demo" (one-byte key) |
+| Demo peer | `!87654321` | reachable; position reported in sync |
+| Chatty peer | `!13572468` | reachable; talks on channels and sends unsolicited direct messages |
+| Offline node | `!0badc0de` | listed in the node database but unreachable |
+
+Text traffic, following firmware v2.7.26 semantics (`src/mesh/ReliableRouter.cpp`, `NextHopRouter.cpp`, `MeshModule.cpp`):
+
+| Client sends | Simulator answers, in order |
+|---|---|
+| direct text to Demo peer or Chatty peer (MeshBridge sets `want_ack`) | ROUTING_APP `Routing{error_reason: NONE}` from the destination, `request_id` = packet id, same channel (destination ACK, ReliableRouter.cpp:96-111, packet built by MeshModule.cpp:48-74); then direct text `Echo: <text>` from that node |
+| direct text to Offline node or any other node | ROUTING_APP `Routing{error_reason: MAX_RETRANSMIT}` (5) from the local node, `request_id` = packet id (sent after NUM_RELIABLE_RETX = 3 attempts fail, NextHopRouter.cpp:280-285, NextHopRouter.h:93); no echo |
+| channel (broadcast) text on channel c | no ACK (broadcasts are not acknowledged); direct text `Echo: <text>` from Demo peer; channel text `Chatty peer heard: <text>` from Chatty peer to `!ffffffff` on channel c |
+| every 4th text on one connection (`SimUnsolicitedEvery`) | additionally a direct text `Unsolicited #n from Chatty peer` |
+
+Reply packet ids are the request id + 1 (echo), + 2 (channel text) and + 3 (unsolicited). The session labels a destination ACK `radio routing acknowledgment` and a NAK `routing error <code>` (MAX_RETRANSMIT is `routing error 5`); broadcasts stay `submitted to transport`. Settings administration, reboots after commit and the passkey rule are described above.

@@ -18,6 +18,13 @@ import (
 const (
 	simLocal = 0x12345678
 	simPeer  = 0x87654321
+	// SimChatty is a reachable simulated node that talks on the channel and
+	// sends unsolicited direct messages; SimOffline is listed but unreachable.
+	SimChatty  = 0x13572468
+	SimOffline = 0x0badc0de
+	// SimUnsolicitedEvery is how many client texts on one connection trigger
+	// one unsolicited direct message from SimChatty.
+	SimUnsolicitedEvery = 4
 	// SimulatorFirmware is the firmware version the simulator reports.
 	SimulatorFirmware = "2.7.26.54e0d8d-sim"
 )
@@ -166,6 +173,7 @@ func (d *SimDevice) serve(b net.Conn) {
 	// Like the firmware PhoneAPI, nothing is sent to a client before it asks
 	// for the configuration (want_config_id); requests are still processed.
 	synced := false
+	texts := 0 // client texts on this connection (deterministic traffic triggers)
 	send := func(m *pb.FromRadio) {
 		if f, e := Frame(mustMarshal(m)); e == nil && synced {
 			_, _ = b.Write(f)
@@ -191,7 +199,7 @@ func (d *SimDevice) serve(b net.Conn) {
 				synced = true
 				d.sync(v.WantConfigId, send)
 			case *pb.ToRadio_Packet:
-				d.packet(v.Packet, send)
+				d.packet(v.Packet, send, &texts)
 			}
 		})
 	}
@@ -278,6 +286,10 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simPeer,
 		User:     &pb.User{LongName: "Demo peer", ShortName: "PEER"},
 		Position: &pb.Position{LatitudeI: &lat, LongitudeI: &lon}}}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimChatty,
+		User: &pb.User{Id: "!13572468", LongName: "Chatty peer", ShortName: "CHAT"}}}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimOffline,
+		User: &pb.User{Id: "!0badc0de", LongName: "Offline node", ShortName: "OFFL"}}}})
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Metadata{Metadata: &pb.DeviceMetadata{FirmwareVersion: SimulatorFirmware, HwModel: r.owner.HwModel}}})
 	for _, ch := range r.channels {
 		if ch.GetRole() != pb.Channel_DISABLED {
@@ -290,7 +302,7 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_ConfigCompleteId{ConfigCompleteId: nonce}})
 }
 
-func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio)) {
+func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio), texts *int) {
 	local := d.opts.NodeNum
 	dd := pkt.GetDecoded()
 	reply := func(port pb.PortNum, payload []byte) {
@@ -299,8 +311,7 @@ func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio)) {
 	}
 	switch dd.GetPortnum() {
 	case pb.PortNum_TEXT_MESSAGE_APP:
-		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: simPeer, To: local, Id: pkt.GetId() + 1,
-			PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: pb.PortNum_TEXT_MESSAGE_APP, Payload: append([]byte("Echo: "), dd.GetPayload()...)}}}}})
+		d.text(pkt, local, send, texts)
 	case pb.PortNum_ADMIN_APP:
 		if pkt.GetTo() != local {
 			return
@@ -489,4 +500,56 @@ func (r *simRadio) apply(a *pb.AdminMessage) (string, []byte, pb.Routing_Error) 
 		return "owner", before, pb.Routing_NONE
 	}
 	return "", nil, pb.Routing_BAD_REQUEST
+}
+
+func simText(from, to, id, channel uint32, text string) *pb.FromRadio {
+	return &pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: from, To: to, Id: id, Channel: channel,
+		PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: pb.PortNum_TEXT_MESSAGE_APP, Payload: []byte(text)}}}}}
+}
+
+// simRouting is the routing packet firmware delivers to the phone for an
+// ACK or NAK: portnum ROUTING_APP, Routing.error_reason, request_id = the
+// original packet id, on the original channel (MeshModule.cpp:48-74).
+func simRouting(from, to, requestID, channel uint32, reason pb.Routing_Error) *pb.FromRadio {
+	return &pb.FromRadio{PayloadVariant: &pb.FromRadio_Packet{Packet: &pb.MeshPacket{From: from, To: to, Channel: channel, Priority: pb.MeshPacket_ACK,
+		PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{Portnum: pb.PortNum_ROUTING_APP, RequestId: requestID,
+			Payload: mustMarshal(&pb.Routing{Variant: &pb.Routing_ErrorReason{ErrorReason: reason}})}}}}}
+}
+
+// text answers a client text deterministically (firmware v2.7.26 semantics):
+//   - direct with want_ack to a reachable node (Demo peer, Chatty peer): the
+//     destination's ReliableRouter::sniffReceived returns an ACK, Routing
+//     error_reason NONE from the destination (ReliableRouter.cpp:96-111),
+//     followed by an "Echo: <text>" direct reply from that node;
+//   - direct to any other node (Offline node or unknown): no node answers, so
+//     after NUM_RELIABLE_RETX attempts the local node's
+//     NextHopRouter::doRetransmissions returns MAX_RETRANSMIT from the local
+//     node (NextHopRouter.cpp:280-285, NextHopRouter.h:93);
+//   - broadcast on channel c: the "Echo: <text>" direct reply from Demo peer
+//     and one channel text "Chatty peer heard: <text>" on channel c;
+//   - every SimUnsolicitedEvery-th text on a connection: an unsolicited direct
+//     message "Unsolicited #n from Chatty peer".
+//
+// Reply packet ids are the request id + 1, + 2 and + 3.
+func (d *SimDevice) text(pkt *pb.MeshPacket, local uint32, send func(*pb.FromRadio), texts *int) {
+	id, to, ch := pkt.GetId(), pkt.GetTo(), pkt.GetChannel()
+	payload := string(pkt.GetDecoded().GetPayload())
+	*texts++
+	switch {
+	case to == Broadcast:
+		send(simText(simPeer, local, id+1, 0, "Echo: "+payload))
+		send(simText(SimChatty, Broadcast, id+2, ch, "Chatty peer heard: "+payload))
+	case to == simPeer || to == SimChatty:
+		if pkt.GetWantAck() {
+			send(simRouting(to, local, id, ch, pb.Routing_NONE))
+		}
+		send(simText(to, local, id+1, 0, "Echo: "+payload))
+	default:
+		if pkt.GetWantAck() {
+			send(simRouting(local, local, id, ch, pb.Routing_MAX_RETRANSMIT))
+		}
+	}
+	if *texts%SimUnsolicitedEvery == 0 {
+		send(simText(SimChatty, local, id+3, 0, fmt.Sprintf("Unsolicited #%d from Chatty peer", *texts/SimUnsolicitedEvery)))
+	}
 }

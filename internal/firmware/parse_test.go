@@ -117,7 +117,7 @@ func TestPartitionTableRoundTripAndErrors(t *testing.T) {
 // tools/partitions/boot_app0.bin (commit 5e19e086c43d0fa5e5a596497ff8f11a0a43f6c2),
 // which both Meshtastic and MeshCore factory images write at 0xE000:
 // ota_seq 1, label and state 0xFF, crc 0x4743989a.
-var bootApp0 = append(append(append([]byte{0x01, 0, 0, 0}, bytes.Repeat([]byte{0xFF}, 24)...)), 0x9a, 0x98, 0x43, 0x47)
+var bootApp0 = append(append([]byte{0x01, 0, 0, 0}, bytes.Repeat([]byte{0xFF}, 24)...), 0x9a, 0x98, 0x43, 0x47)
 
 func TestOTADataMatchesUpstreamVectorAndSelection(t *testing.T) {
 	if !bytes.Equal(firmwaresim.OTAEntry(1), bootApp0) {

@@ -248,10 +248,16 @@ func (r *ROM) Write(p []byte) (int, error) {
 		return 0, io.ErrClosedPipe
 	}
 	r.tick(time.Now())
-	if !r.download || r.silent || r.hostBaud != r.chipBaud {
+	if !r.download || r.hostBaud != r.chipBaud {
 		return len(p), nil // the application or a mismatched baud ignores loader traffic
 	}
 	for _, f := range r.dec.feed(p) {
+		if r.silent { // powered off: the host's command is lost
+			if len(f) >= 2 {
+				r.ops = append(r.ops, f[1])
+			}
+			continue
+		}
 		r.handle(f)
 		if r.dropped {
 			break
@@ -284,9 +290,14 @@ func (r *ROM) Flush() error {
 	return nil
 }
 
+// Close implements firmware.Port. The lines freeze, so a boot that was
+// waiting for its strapping sample completes now.
 func (r *ROM) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.pendingBoot {
+		r.tick(r.enRose.Add(enDelay))
+	}
 	r.closed = true
 	return nil
 }

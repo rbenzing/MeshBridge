@@ -59,6 +59,9 @@ func (v *UF2Volume) Data(name string) []byte {
 // Accepted returns how many blocks of the volume's family were accepted.
 func (v *UF2Volume) Accepted() int { v.mu.Lock(); defer v.mu.Unlock(); return v.accepted }
 
+// Detach removes the volume, as unplugging or a bootloader reset does.
+func (v *UF2Volume) Detach() { v.mu.Lock(); v.present = false; v.mu.Unlock() }
+
 // Present reports whether the volume is still attached.
 func (v *UF2Volume) Present() bool { v.mu.Lock(); defer v.mu.Unlock(); return v.present }
 

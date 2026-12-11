@@ -261,7 +261,7 @@ func (m *Manager) invalidateAllNetwork(g uint64) {
 }
 
 // resync requests the configuration again on the same link (want_config_id
-// with a fresh nonce, PhoneAPI.cpp:181-189) and returns the NodeInfo records
+// with a fresh nonce, PhoneAPI.cpp:185-189) and returns the NodeInfo records
 // it reported. Outstanding revisions become stale (the nonce changes). The
 // caller holds displayMu.
 func (m *Manager) resync(g uint64) (map[uint32]*pb.NodeInfo, error) {

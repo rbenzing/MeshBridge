@@ -100,7 +100,7 @@ var regionTable = func() []RegionInfo {
 			t[i].Note = "2.4 GHz needs an SX128x radio; firmware reverts the region to UNSET on other chips (RadioInterface.cpp:477-489) and MeshBridge cannot verify the chip"
 		case "UNSET":
 			t[i].Settable = false
-			t[i].Note = "factory state: the radio does not transmit until a region is set"
+			t[i].Note = "factory state: the radio neither transmits nor receives until a region is set (RadioLibInterface.cpp:154-166, 548-552)"
 		}
 	}
 	return t

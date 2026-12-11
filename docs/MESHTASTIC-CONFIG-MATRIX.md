@@ -691,6 +691,6 @@ Firmware region table (firmware v2.7.26 src/mesh/RadioInterface.cpp:37-219 (regi
 | NP_865 | 25 | 865–868 | 100 | 30 | 12 | true | yes |  |
 | BR_902 | 26 | 902–907.5 | 100 | 30 | 22 | true | yes |  |
 | LORA_24 | 13 | 2400–2483.5 | 100 | 10 | 334 | true | no | 2.4 GHz needs an SX128x radio; firmware reverts the region to UNSET on other chips (RadioInterface.cpp:477-489) and MeshBridge cannot verify the chip |
-| UNSET | 0 | 902–928 | 100 | 30 | 104 | true | no | factory state: the radio does not transmit until a region is set |
+| UNSET | 0 | 902–928 | 100 | 30 | 104 | true | no | factory state: the radio neither transmits nor receives until a region is set (RadioLibInterface.cpp:154-166, 548-552) |
 
 Schema region codes without a row (ITU1_2M, ITU2_2M, EU_866, EU_874, EU_917, EU_N_868, ITU3_2M) are refused: firmware v2.7.26 would use the UNSET row (902–928 MHz).

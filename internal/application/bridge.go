@@ -40,6 +40,9 @@ var routes = map[string]string{
 	// MeshCore remote-node administration (long routes: see webapp.LongRoutes).
 	"meshcore/remote/capabilities": "GET", "meshcore/remote/sessions": "GET", "meshcore/remote/settings": "GET", "meshcore/remote/login": "POST",
 	"meshcore/remote/logout": "POST", "meshcore/remote/status": "POST", "meshcore/remote/telemetry": "POST", "meshcore/remote/get": "POST", "meshcore/remote/set": "POST",
+	// Meshtastic settings administration (writes are long routes).
+	"meshtastic/sections": "GET", "meshtastic/section": "GET", "meshtastic/channels": "GET", "meshtastic/section/set": "POST",
+	"meshtastic/backup": "POST", "meshtastic/restore": "POST",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.
@@ -64,7 +67,7 @@ func (b *Bridge) Request(route, radio, body string) (string, error) {
 		return "", errors.New("request too large")
 	}
 	path, query, _ := strings.Cut(route, "?")
-	if path != "settings/restore" && len(body) > 16384 {
+	if path != "settings/restore" && path != "meshtastic/restore" && len(body) > 16384 {
 		return "", errors.New("request too large")
 	}
 	method, ok := routes[path]

@@ -194,6 +194,11 @@ type Update struct {
 	RoutingFrom     uint32
 	RoutingTo       uint32
 	RoutingChannel  uint32
+	// RebootCount (MyNodeInfo.reboot_count) lets a client tell that the radio
+	// restarted; Firmware and HardwareModel come from DeviceMetadata.
+	RebootCount   uint32
+	Firmware      string
+	HardwareModel string
 }
 
 func applyUser(u *pb.User, n *Node) {
@@ -228,7 +233,7 @@ func Decode(p []byte) (Update, error) {
 	}
 	switch v := fr.PayloadVariant.(type) {
 	case *pb.FromRadio_MyInfo:
-		return Update{Type: "local", Local: v.MyInfo.GetMyNodeNum()}, nil
+		return Update{Type: "local", Local: v.MyInfo.GetMyNodeNum(), RebootCount: v.MyInfo.GetRebootCount()}, nil
 	case *pb.FromRadio_NodeInfo:
 		ni := v.NodeInfo
 		n := Node{ID: ni.GetNum()}
@@ -272,7 +277,8 @@ func Decode(p []byte) (Update, error) {
 		}
 		return Update{Type: "config-9", ConfigSection: configSection("module", v.ModuleConfig)}, nil
 	case *pb.FromRadio_Metadata:
-		return Update{Type: "config-13"}, nil
+		md := v.Metadata
+		return Update{Type: "config-13", Firmware: md.GetFirmwareVersion(), HardwareModel: md.GetHwModel().String()}, nil
 	case *pb.FromRadio_Packet:
 		return decodePacket(v.Packet)
 	}

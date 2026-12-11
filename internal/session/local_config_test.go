@@ -1,27 +1,14 @@
 package session
 
 import (
-	"context"
-	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
-	"github.com/rbenzing/meshbridge/internal/transport"
 	"testing"
-	"time"
+
+	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
 )
 
 func TestLocalConfigRoundTrip(t *testing.T) {
-	m := new(Manager)
-	defer m.Disconnect()
-	connect := func() {
-		t.Helper()
-		if e := m.Connect(context.Background(), transport.Spec{Kind: "simulator", Protocol: "meshtastic"}); e != nil {
-			t.Fatal(e)
-		}
-		until := time.Now().Add(time.Second)
-		for !m.Snapshot(0).Ready && time.Now().Before(until) {
-			time.Sleep(time.Millisecond)
-		}
-	}
-	connect()
+	r := newSimRadio(t)
+	m := r.m
 	for _, tc := range []struct {
 		section, name string
 		value         uint32
@@ -30,7 +17,7 @@ func TestLocalConfigRoundTrip(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		edit := mt.LocalConfigEdit{Local: before.Local, Section: tc.section, Revision: before.Revision, Confirm: true, Changes: map[string]uint32{tc.name: tc.value}}
+		edit := mt.LocalConfigEdit{Local: before.Local, Section: tc.section, Revision: before.Revision, Confirm: true, ConfirmReboot: true, Changes: map[string]uint32{tc.name: tc.value}}
 		wrong := edit
 		wrong.Local++
 		if _, e = m.LocalConfig(tc.section, &wrong); e == nil {
@@ -50,29 +37,29 @@ func TestLocalConfigRoundTrip(t *testing.T) {
 			}
 		}
 		if _, e = m.LocalConfig(tc.section, &edit); e == nil {
-			t.Fatal("stale edit")
+			t.Fatal("revision from before the reboot accepted")
 		}
-		if e = m.Disconnect(); e != nil {
-			t.Fatal(e)
-		}
-		connect()
-		if _, e = m.LocalConfig(tc.section, &edit); e == nil {
-			t.Fatal("old session accepted")
-		}
+	}
+	if reboots, commits := r.dev.Stats(); reboots != 3 || commits != 3 {
+		t.Fatalf("reboots %d commits %d", reboots, commits)
+	}
+	if rep, e := m.ConfigurationReport(); e != nil || rep.Firmware != mt.SimulatorFirmware || rep.Model != "HELTEC_V3" {
+		t.Fatalf("%+v %v", rep, e)
 	}
 }
-func TestLocalConfigWrongVariant(t *testing.T) {
+
+func TestLocalConfigWrongSection(t *testing.T) {
 	m := &Manager{local: 1, generation: 2}
-	p := &displayPending{id: 3, local: 1, generation: 2, variant: 2, result: make(chan displayResult, 1)}
+	p := &displayPending{id: 3, local: 1, generation: 2, section: "config.position", result: make(chan displayResult, 1)}
 	m.displayPending = p
-	for _, cfg := range [][]byte{{0x0a, 0}, {0x2a, 0}} {
-		m.receiveDisplayLocked(mt.Update{AdminDisplay: &mt.AdminDisplayReply{RequestID: 3, From: 1, To: 1, Config: cfg}})
+	for _, s := range []string{"config.device", "config.display", "owner"} {
+		m.receiveDisplayLocked(mt.Update{AdminDisplay: &mt.AdminDisplayReply{RequestID: 3, From: 1, To: 1, Section: s, Config: []byte{0x12, 0}}})
 		if len(p.result) != 0 {
-			t.Fatal("wrong variant accepted")
+			t.Fatal("reply for another section accepted", s)
 		}
 	}
-	m.receiveDisplayLocked(mt.Update{AdminDisplay: &mt.AdminDisplayReply{RequestID: 3, From: 1, To: 1, Config: []byte{0x12, 0}}})
+	m.receiveDisplayLocked(mt.Update{AdminDisplay: &mt.AdminDisplayReply{RequestID: 3, From: 1, To: 1, Section: "config.position", Config: []byte{0x12, 0}}})
 	if len(p.result) != 1 {
-		t.Fatal("right variant rejected")
+		t.Fatal("right section rejected")
 	}
 }

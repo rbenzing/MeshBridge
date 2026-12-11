@@ -37,7 +37,7 @@ func TestExtendedLocalBackup(t *testing.T) {
 			}
 		}
 	}
-	call("connect", map[string]string{"kind": "simulator", "protocol": "meshtastic"}, nil)
+	call("connect", map[string]any{"kind": "simulator", "protocol": "meshtastic", "address": "extended-local-backup", "auto": true}, nil)
 	deadline := time.Now().Add(time.Second)
 	for {
 		var s struct{ Ready bool }
@@ -59,7 +59,7 @@ func TestExtendedLocalBackup(t *testing.T) {
 	}{{"device", "nodeInfoInterval", 7200}, {"position", "gpsInterval", 300}, {"power", "minimumWake", 20}} {
 		var cfg mt.LocalConfig
 		call("meshtastic/config?section="+tc.section, nil, &cfg)
-		call("meshtastic/config/set", mt.LocalConfigEdit{Local: cfg.Local, Section: tc.section, Revision: cfg.Revision, Confirm: true, Changes: map[string]uint32{tc.name: tc.value}}, nil)
+		call("meshtastic/config/set", mt.LocalConfigEdit{Local: cfg.Local, Section: tc.section, Revision: cfg.Revision, Confirm: true, ConfirmReboot: true, Changes: map[string]uint32{tc.name: tc.value}}, nil)
 	}
 	var preview radios.SettingsPreview
 	r := radios.SettingsRestoreRequest{Bundle: bundle.Bundle, Passphrase: pass}
@@ -75,6 +75,7 @@ func TestExtendedLocalBackup(t *testing.T) {
 		write.Section = section
 		write.Revision = preview.Revision
 		write.Confirm = true
+		write.ConfirmReboot = true
 		var result radios.SettingsPreview
 		call("settings/restore", write, &result)
 		if result.Applied != section {

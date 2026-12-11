@@ -1,82 +1,78 @@
 package session
 
 import (
-	"crypto/subtle"
-	"encoding/binary"
 	"errors"
-	"fmt"
-	"github.com/rbenzing/meshbridge/internal/networkproof"
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
-	"slices"
 )
 
-// Share the display exchange lock: a single correlated admin transaction may
-// be in flight for the local radio. Never expose raw config or session keys.
+// LocalConfig reads (edit == nil) or edits the legacy device/position/power
+// view. An edit commits through the reboot-verified path. Never expose raw
+// config or session keys.
 func (m *Manager) LocalConfig(section string, edit *mt.LocalConfigEdit) (mt.LocalConfig, error) {
-	variant, e := mt.LocalConfigVariant(section)
+	if edit == nil {
+		return m.readLocalConfig(section)
+	}
+	t, e := m.CommitLocalConfig(section, *edit)
+	if e != nil {
+		return mt.LocalConfig{}, e
+	}
+	if e = m.AwaitMeshtasticReboot(t, nil); e != nil {
+		return mt.LocalConfig{}, e
+	}
+	return m.VerifyLocalConfig(section, t)
+}
+
+func legacySection(section string) (string, error) {
+	if _, e := mt.LocalConfigVariant(section); e != nil {
+		return "", e
+	}
+	return "config." + section, nil
+}
+
+func (m *Manager) readLocalConfig(section string) (mt.LocalConfig, error) {
+	id, e := legacySection(section)
 	if e != nil {
 		return mt.LocalConfig{}, e
 	}
 	m.displayMu.Lock()
 	defer m.displayMu.Unlock()
-	m.mu.Lock()
-	g, local, nonce, key := m.generation, m.local, m.nonce, m.displayKey
-	valid := m.ready && m.link != nil && m.spec.Protocol == "meshtastic"
-	m.mu.Unlock()
-	if !valid || local == 0 {
-		return mt.LocalConfig{}, errors.New("Meshtastic not synchronized")
-	}
-	if edit != nil && (!edit.Confirm || edit.Local != local || edit.Section != section || edit.Revision == "") {
-		return mt.LocalConfig{}, errors.New("fresh local configuration and confirmation required")
-	}
-	read := func() (*mt.AdminDisplayReply, mt.LocalConfig, error) {
-		a, e := m.localConfigExchange(g, local, variant, nil, nil)
-		if e != nil {
-			return nil, mt.LocalConfig{}, e
-		}
-		fields, e := mt.DecodeLocalConfig(section, a.Config)
-		if e != nil {
-			clear(a.Config)
-			clear(a.Passkey)
-			return nil, mt.LocalConfig{}, e
-		}
-		rev := networkproof.Digest(key, "mt-local-"+section, binary.LittleEndian.AppendUint64(nil, g), binary.LittleEndian.AppendUint32(nil, nonce), binary.LittleEndian.AppendUint32(nil, local), a.Config)
-		return a, mt.LocalConfig{Local: local, Section: section, Revision: rev, Fields: fields}, nil
-	}
-	a, before, e := read()
+	s, e := m.adminState()
 	if e != nil {
-		return before, e
+		return mt.LocalConfig{}, e
+	}
+	a, _, e := m.readSection(s, id, false)
+	if e != nil {
+		return mt.LocalConfig{}, e
 	}
 	defer clear(a.Config)
 	defer clear(a.Passkey)
-	if edit == nil {
-		return before, nil
-	}
-	if subtle.ConstantTimeCompare([]byte(before.Revision), []byte(edit.Revision)) != 1 {
-		return before, errors.New("configuration changed or radio reconnected; refresh before editing")
-	}
-	cfg, wanted, e := mt.EditLocalConfig(section, a.Config, *edit)
+	fields, e := mt.DecodeLocalConfig(section, a.Config)
 	if e != nil {
-		return before, e
+		return mt.LocalConfig{}, e
 	}
-	defer clear(cfg)
-	if _, e = m.localConfigExchange(g, local, variant, cfg, a.Passkey); e != nil {
-		return before, fmt.Errorf("configuration write unverified; reconnect/read before retrying: %w", e)
-	}
-	after, actual, e := read()
+	return mt.LocalConfig{Local: s.local, Section: section, Revision: s.revision("mt-local-"+section, a.Config), Fields: fields}, nil
+}
+
+// CommitLocalConfig is the first step of a legacy local-config edit.
+func (m *Manager) CommitLocalConfig(section string, edit mt.LocalConfigEdit) (*MeshtasticCommit, error) {
+	id, changes, e := mt.LocalConfigChanges(section, edit)
 	if e != nil {
-		return before, fmt.Errorf("configuration write acknowledged but readback failed: %w", e)
+		return nil, e
 	}
-	defer clear(after.Config)
-	defer clear(after.Passkey)
-	if !slices.Equal(wanted, actual.Fields) {
-		return actual, errors.New("configuration readback differs from requested settings")
+	if edit.Section != section {
+		return nil, errors.New("fresh local configuration and confirmation required")
 	}
-	m.mu.Lock()
-	valid = m.generation == g && m.local == local && m.ready && m.link != nil
-	m.mu.Unlock()
-	if !valid {
-		return actual, errors.New("radio disconnected after readback")
+	g, e := m.legacyEdit(id, "mt-local-"+section, edit.Local, edit.Revision, edit.Confirm, edit.ConfirmReboot, changes)
+	if e != nil {
+		return nil, e
 	}
-	return actual, nil
+	return m.CommitMeshtastic(g)
+}
+
+// VerifyLocalConfig verifies a local-config commit and returns a fresh read.
+func (m *Manager) VerifyLocalConfig(section string, t *MeshtasticCommit) (mt.LocalConfig, error) {
+	if _, e := m.VerifyMeshtastic(t); e != nil {
+		return mt.LocalConfig{}, e
+	}
+	return m.readLocalConfig(section)
 }

@@ -33,3 +33,30 @@ GET `/api/meshcore/contacts` refreshes the local companion identity and saved co
 ## 0.6.20 — Meshtastic local configuration
 
 `GET /api/meshtastic/config?section=device|position|power` returns typed public fields, local node and revision. `POST /api/meshtastic/config/set` accepts `local`, `section`, `revision`, `confirm` and a `changes` object with allowlisted integer values (0/1 booleans). Live read and correlated ACK/readback required; no retry on ambiguous write. Device node info interval, double tap, GPS triple-click shortcut and LED heartbeat; position interval, smart broadcast and GPS interval; power shutdown delay and minimum wake are editable. Role, rebroadcast mode, position flags, GPS mode, fixed position and sleep mode are diagnostic only. Unknown wire fields are preserved in the outgoing config. Numeric ranges are conservative app constraints, not complete firmware compatibility. Wire references: https://github.com/meshtastic/protobufs/blob/master/meshtastic/config.proto and https://github.com/meshtastic/protobufs/blob/master/meshtastic/admin.proto. Simulator tests are not firmware verification.
+
+
+## 0.6.21 — Meshtastic settings through firmware transactions (reboot-verified)
+
+Every Meshtastic settings write — the generic section API and the older display and `config` routes — now runs as the firmware intends: fresh read (session passkey, local node number, revision, expected values) → `begin_edit_settings` → `set_*` → `commit_edit_settings`, each correlated with its routing ACK. In firmware v2.7.26 the commit always saves, turns Bluetooth off and reboots the radio after 7 s (`AdminModule.cpp:335-339`, `1364-1374`, `AdminModule.h:44`). Consequences:
+
+- Every write requires `"confirmReboot": true` in addition to `"confirm": true`.
+- The radio must be connected with automatic reconnect (`"auto": true`; serial, TCP, native Bluetooth or simulator). A write without it is refused, because it could never be verified.
+- The request returns only after the radio disconnected, the hub reconnected it, it reported a higher `reboot_count`, and a fresh read matched every field of the requested section. A serial link that survives the reboot is closed after 12 s to force the resynchronisation.
+- If the radio does not come back within 90 s (or reconnect is disabled meanwhile), the result is an error starting with `written, unverified: radio rebooting/unreachable`. The settings may be active; nothing is retried. Read the settings once the radio is back.
+- A NAK on the set (for example BAD_REQUEST) means nothing was committed; the firmware transaction stays open until the radio restarts.
+- mqtt and serial module writes are refused over Bluetooth: the firmware turns Bluetooth off on those sets even inside a transaction (`AdminModule.cpp:934`, `947`), so the commit could not be sent.
+- LoRa and channel writes invalidate the network proof immediately; it is recomputed after the reconnect.
+
+The firmware behaviour of a set *without* a transaction (which MeshBridge does not use) is encoded per section in `internal/protocol/meshtastic/reboot.go` with source citations and listed in `docs/MESHTASTIC-CONFIG-MATRIX.md`: always reboot (position, network, bluetooth, every module except statusmessage), reboot when listed fields change (device, power, display, lora, owner), never (security, statusmessage, channels).
+
+### Routes
+
+| Route | Body / query | Response |
+|---|---|---|
+| `GET /api/meshtastic/sections` | — | `[{id, access, note, firmware:{section, rebootWithoutTransaction, rebootFields, bluetoothDropOnSet, rebootOnCommit, citation}}]` |
+| `GET /api/meshtastic/section?section=<id>[&secrets=1]` | ids: `config.*`, `module.*`, `channel.0`–`channel.7`, `owner` | `{local, revision, section, fields:[{path, type, access, secret, redacted, set, value}], unknownFields, firmware}`; secrets redacted unless `secrets=1` |
+| `GET /api/meshtastic/channels[?secrets=1]` | — | array of 8 section reads |
+| `POST /api/meshtastic/section/set` | `{local, section, revision, expected:{path:value}, changes:{path:value}, confirm, confirmReboot, allowSecrets}` | `{section, status:"verified", rebooted, before, after}` (redacted) |
+| `GET/POST /api/meshtastic/display[/set]`, `GET/POST /api/meshtastic/config[/set]` | as before plus `confirmReboot` | as before, after verification |
+
+`expected` must hold the current value of every changed non-secret field (stale protection); secret fields (channel PSK, Wi-Fi passphrase, MQTT password, Bluetooth PIN) are written only with `allowSecrets: true`. Bytes are base64, enums are names (numbers accepted), integers must be integral. Field paths, bounds and editability are in `docs/MESHTASTIC-CONFIG-MATRIX.md` (125 editable fields). Owner names: `section: "owner"`, fields `long_name` (1–39 bytes) and `short_name` (1–4 bytes); firmware rejects whitespace-only names. Writes are long routes (`webapp.LongRoutes`, 160 s bound). The simulator reproduces commit reboots, the PhoneAPI resynchronisation and the passkey rule (checked only for remote requests); it is not firmware validation.

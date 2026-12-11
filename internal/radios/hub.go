@@ -202,8 +202,8 @@ func validate(s transport.Spec, auto bool) error {
 	if s.Kind == "tcp" && s.Protocol == "meshcore" {
 		return errors.New("MeshCore TCP not supported")
 	}
-	if auto && s.Kind != "serial" && s.Kind != "tcp" && s.Kind != transport.KindNativeBLE {
-		return errors.New("automatic reconnect supports serial, TCP and native Bluetooth only")
+	if auto && s.Kind != "serial" && s.Kind != "tcp" && s.Kind != transport.KindNativeBLE && s.Kind != "simulator" {
+		return errors.New("automatic reconnect supports serial, TCP, native Bluetooth and the simulator only")
 	}
 	return nil
 }

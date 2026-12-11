@@ -16,6 +16,8 @@ type ConfigurationReport struct {
 	Protocol   string             `json:"protocol"`
 	Scope      string             `json:"scope"`
 	Local      uint32             `json:"local,omitempty"`
+	Firmware   string             `json:"firmware,omitempty"`
+	Model      string             `json:"model,omitempty"`
 	Display    *mt.DisplayInfo    `json:"display,omitempty"`
 	Channels   []mt.ChannelInfo   `json:"channels,omitempty"`
 	Sections   []mt.ConfigSection `json:"sections,omitempty"`
@@ -35,6 +37,9 @@ func (m *Manager) ConfigurationReport() (ConfigurationReport, error) {
 			return ConfigurationReport{}, errors.New("radio identity unavailable")
 		}
 		r.Local = s.Local
+		m.mu.Lock()
+		r.Firmware, r.Model = m.mta.firmware, m.mta.model
+		m.mu.Unlock()
 		r.Display = s.Display
 		r.Channels = s.Channels
 		r.Sections = s.ConfigSections

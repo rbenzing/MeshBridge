@@ -42,24 +42,31 @@ radio yet.
   every nesting level; payloads with ambiguous encodings (duplicate fields,
   several oneof members, wrong wire types, out-of-range varints) are rejected.
 
-## Write protocol
+## Write protocol (session layer, internal/session/meshtastic_settings.go)
 
-1. Read the section (` + "`ReadSectionRequest`" + `); the correlated reply
-   (` + "`Update.AdminDisplay`" + `) carries the payload and an 8-byte session passkey
-   (firmware renews it after 150 s and rejects it after 300 s).
-2. ` + "`BeginEditRequest`" + ` (passkey) — firmware defers saving and rebooting.
-3. ` + "`EditSection`" + ` on the fresh payload, then ` + "`WriteSectionRequest`" + ` (passkey); wait
-   for the routing ACK with the same request id (a non-zero code is a NAK, e.g.
-   36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
-4. Read the section again and compare with the ` + "`EditSection`" + ` view.
-5. ` + "`CommitEditRequest`" + ` (passkey). Firmware v2.7.26 then saves, disables
-   Bluetooth and reboots after DEFAULT_REBOOT_SECONDS (7 s); reconnect and
-   verify again.
+1. Fresh read of the section (` + "`ReadSectionRequest`" + `); the correlated reply
+   (` + "`Update.AdminDisplay`" + `, matched on request id, radio and section) carries the
+   payload and an 8-byte session passkey (firmware renews it after 150 s and
+   rejects it after 300 s). Revision, local node number and the expected values
+   of every changed non-secret field must match this read.
+2. ` + "`BeginEditRequest`" + ` → ` + "`WriteSectionRequest`" + ` (` + "`EditSection`" + ` output) → ` + "`CommitEditRequest`" + `,
+   each with the passkey and each awaiting its routing ACK (a non-zero code is
+   a NAK, e.g. 36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
+3. **Every commit reboots the radio** in firmware v2.7.26 (` + "`mt.CommitCitation`" + `:
+   commit disables Bluetooth and calls saveChanges with its default
+   shouldReboot = true; it reboots after DEFAULT_REBOOT_SECONDS = 7 s). A write
+   therefore needs ` + "`confirmReboot`" + `, network proofs are invalidated at once for
+   LoRa and channel writes, and the write is reported as verified only after the
+   hub's automatic reconnect restored the session, the radio reports a higher
+   reboot count and a fresh read matches. Otherwise the result is "written,
+   unverified"; nothing is retried.
+4. mqtt and serial module sets turn Bluetooth off even inside a transaction
+   (AdminModule.cpp:934, 947), so they are refused over Bluetooth links.
 
-Without a transaction, the firmware reboots after a set according to the
-"Reboot" column below (and disables Bluetooth immediately when it will
-reboot). Locally connected clients (from = 0) are not passkey-checked by
-firmware v2.7.26; MeshBridge always echoes it, which remote admin requires.
+The "Firmware" column below gives the firmware's behaviour for a set without a
+transaction (MeshBridge never writes that way; the simulator models it).
+Locally connected clients (from = 0) are not passkey-checked by firmware
+v2.7.26; MeshBridge always echoes the passkey, which remote admin requires.
 `
 
 func cell(s string) string {
@@ -72,7 +79,7 @@ func renderConfigMatrix() string {
 	type count struct{ editable, readOnly, unsupported, secret int }
 	var rows []string
 	var total count
-	summary := []string{"| Section | Section status | Editable | Read-only | Unsupported | Secret | Reboot after set (no transaction) |", "|---|---|---|---|---|---|---|"}
+	summary := []string{"| Section | Section status | Editable | Read-only | Unsupported | Secret | Firmware v2.7.26 reboot after set outside a transaction (AdminModule.cpp) |", "|---|---|---|---|---|---|---|"}
 	for _, s := range sectionsOrder {
 		if s.kind == kindChannel && s.index != 0 {
 			continue // eight identical slots, rendered once
@@ -115,9 +122,16 @@ func renderConfigMatrix() string {
 		total.readOnly += c.readOnly
 		total.unsupported += c.unsupported
 		total.secret += c.secret
-		reboot := s.reboot
-		if reboot == "" {
-			reboot = "n/a"
+		reboot := "n/a"
+		if fe, err := FirmwareEffectOf(s.id); err == nil {
+			reboot = fe.RebootWithoutTransaction
+			if fe.RebootFields != nil {
+				reboot += " (" + strings.Join(fe.RebootFields, ", ") + ")"
+			}
+			if fe.BluetoothDropOnSet {
+				reboot += "; Bluetooth off on set"
+			}
+			reboot += "; " + fe.Citation
 		}
 		summary = append(summary, fmt.Sprintf("| [%s](#%s) | %s | %d | %d | %d | %d | %s |", id, anchor(id), s.access, c.editable, c.readOnly, c.unsupported, c.secret, reboot))
 		rows = append(rows, fmt.Sprintf("\n## %s\n", id))

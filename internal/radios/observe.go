@@ -11,7 +11,7 @@ import (
 // added sessions) in o, scoped by radio ID. Call it before radios connect.
 func (h *Hub) SetObservations(o *observe.Store) {
 	h.mu.Lock()
-	h.observations = o
+	h.obs = o
 	entries := make([]*Entry, 0, len(h.entries))
 	for _, e := range h.entries {
 		entries = append(entries, e)
@@ -30,7 +30,7 @@ func (h *Hub) SetObservations(o *observe.Store) {
 func (h *Hub) Observations() *observe.Store {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.observations
+	return h.obs
 }
 
 // Traceroute runs one Meshtastic traceroute from radio e. It transmits on

@@ -1,0 +1,19 @@
+== go test -count=1 -v -run 'TestLargeHistory' ./internal/observe   (exit = go test exit, pipefail)
+    store_test.go:412: ingested 100400 observations in 13.558s
+    store_test.go:417: nodes (401)                     401 rows    1.836ms
+    store_test.go:417: positions limit 1000           1000 rows    4.159ms
+    store_test.go:417: positions max 10000           10000 rows   39.671ms
+    store_test.go:417: positions 1 h window             61 rows    1.005ms
+    store_test.go:417: telemetry metrics                 1 rows   27.494ms
+    store_test.go:417: telemetry series 1000          1000 rows    3.391ms
+    store_test.go:417: retention enforce                 0 rows  109.614ms
+--- PASS: TestLargeHistory (13.85s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/observe	14.162s
+exit=0
+== go test -count=1 -v -run 'TestObservationTrackThroughSession' ./internal/session
+    observe_test.go:54: 3002 positions through the session in 576ms; stats {Written:3013 Dropped:0 Rejected:2 Failed:0 LastError:}
+--- PASS: TestObservationTrackThroughSession (0.64s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/session	0.946s
+exit=0

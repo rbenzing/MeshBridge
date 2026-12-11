@@ -430,12 +430,12 @@ func (s *Store) writeTx(tx *storage.Tx, b *Batch) error {
 		if e != nil {
 			return e
 		}
+		if o.Heard.After(now) {
+			o.Heard = now // a device clock ahead of ours
+		}
 		at := o.Heard
 		if at.IsZero() {
 			at = now
-		}
-		if o.Heard.After(now) {
-			o.Heard = now
 		}
 		if o.Heard.After(r.V.LastHeard) {
 			r.V.LastHeard = o.Heard.UTC()

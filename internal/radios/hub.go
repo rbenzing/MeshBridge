@@ -51,17 +51,17 @@ type Summary struct {
 	LastError string         `json:"lastError,omitempty"`
 }
 type Hub struct {
-	history      *chat.Store
-	observations *observe.Store // optional; see observe.go
-	mu           sync.Mutex
-	entries      map[string]*Entry
-	owners       map[string]string
-	ctx          context.Context
-	cancel       context.CancelFunc
-	done         chan struct{}
-	closed       bool
-	workers      sync.WaitGroup
-	dial         func(context.Context, transport.Spec) (transport.Link, error)
+	history *chat.Store
+	obs     *observe.Store // optional observation histories; see observe.go
+	mu      sync.Mutex
+	entries map[string]*Entry
+	owners  map[string]string
+	ctx     context.Context
+	cancel  context.CancelFunc
+	done    chan struct{}
+	closed  bool
+	workers sync.WaitGroup
+	dial    func(context.Context, transport.Spec) (transport.Link, error)
 }
 
 func New(initial *session.Manager) *Hub { return NewWithHistory(initial, nil) }
@@ -110,8 +110,8 @@ func (h *Hub) Add(id string) error {
 		m.SetHistory(id, h.history.Observe)
 		m.SetNetworkKey(h.history.NetworkKey())
 	}
-	if h.observations != nil {
-		m.SetObservations(id, h.observations.Ingest)
+	if h.obs != nil {
+		m.SetObservations(id, h.obs.Ingest)
 	}
 	h.entries[id] = &Entry{ID: id, Manager: m}
 	return nil

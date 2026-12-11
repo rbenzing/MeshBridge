@@ -17,6 +17,17 @@ browser host against the same databases at the same time.
 
 Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
 
+**Meshtastic settings** (Settings tab of a Meshtastic radio): a section browser over every section the radio
+reports, with typed editors from the field metadata; read-only, unsupported and secret fields are shown
+distinctly. Secrets are redacted unless a read explicitly reveals them (hide again on demand) and are edited only
+with a per-write opt-in. Each write sends the read values of the changed fields as `expected` plus the revision; the
+server plans it first, and only a write that reboots the radio asks (natively) for reboot confirmation, naming the
+reboot fields, reason, firmware citation and Bluetooth drop. Rebooting writes show progress, keep the UI usable and
+are verified after the automatic reconnect; "written, unverified" is shown as a distinct warning. Channels (8 slots)
+and owner names have their own panels. A full encrypted Meshtastic backup (secrets opt-in) previews changes, secret
+changes, skipped fields and a per-section plan, and restores one section at a time. Rebooting writes need automatic
+reconnect; a simulator keeps its settings across reconnects only when given a name in Address.
+
 **MeshCore administration** (Settings tab of a synchronized MeshCore radio): capability-gated local panels for
 tuning, automatic contact add, custom sensor variables, radio options (client repeat or path hash mode, one per
 request), read-only diagnostics, advert transmission (zero-hop/flood; adverts include location unless location
@@ -84,7 +95,10 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
   exports, tuning backup/restore) and remote administration against simulated remote nodes connected through a
   tag-gated adapter (`smoke_remote.go`): disabled reasons, over-long and bad passwords, admin login, status,
   telemetry, settings get/set with a stale-value refusal, a legacy node, and a silent node that times out.
-  Logout and local admin over that adapter hit a core defect described in `PARITY.md`. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
+  Logout and local admin over that adapter (blocked by a core defect until def9efe) are driven too. Meshtastic
+  settings: direct channel writes (no reboot prompt), a secret write with opt-in, reveal/hide secrets, a stale-value
+  refusal, rebooting position and owner writes verified after reconnect, a "written, unverified" write while the
+  named simulator is held down by the tag-gated `smoke_hold.go`, and a full backup preview and per-section restore. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
   the exported files and the prompts shown, and reopens both databases after a normal window shutdown. The smoke
   script and harness are absent from the production build (tag-gated; marker scan with positive control).
 - **Production restart** proves each reopen: a database that fails to open shows a "MeshBridge could not start"
@@ -93,6 +107,8 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
 - **Native dialogs E2E** drives the production executable through Windows UI Automation: real save dialog
   (new file, refused overwrite after the OS replace prompt, cancel), real Yes/No prompt (No keeps, Yes removes),
   real open dialog (valid backup loaded, malformed backup rejected). Needs an interactive desktop session.
+- `test/e2e_browser_chat.py` (QA browser E2E, axe-core) covers the browser host chat paths and accessibility; the
+  Playwright smoke also runs axe when `AXE_CORE` points to axe-core 4.14.1.
 - `go test ./...` in `desktop/` covers the native bindings (`native_test.go`) with injected dialogs.
 
 ## Verification status

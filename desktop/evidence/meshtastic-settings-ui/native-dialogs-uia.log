@@ -1,0 +1,12 @@
+# source commit: 5010ade7006f1a900a4cd545d0ff99ed65723073; 2026-12-11T01:06:13Z
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-native-dialogs.ps1
+Window: MeshBridge 0.6.20
+Invoke of 'Export log' was not processed; invoking again
+PASS save dialog: new file written
+PASS save dialog: existing file refused and unchanged
+PASS save dialog: cancel writes nothing
+PASS confirmation dialog: No keeps, Yes removes
+PASS open dialog: backup bundle loaded
+PASS open dialog: malformed backup rejected
+Production native dialog E2E (UI Automation): PASS
+EXIT=0

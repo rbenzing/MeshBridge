@@ -18,9 +18,6 @@ export type AdvertPosition={latE6:number;lonE6:number};
 export type RFSettings={frequencyKHz:number;bandwidthHz:number;sf:number;cr:number;power:number};
 export type DeviceSettings={self:Core['self'];clock:number;position:AdvertPosition;rf:RFSettings};
 export type ContactAdmin={identity:string;pending:{contact:Contact;revision:string}[]|null;saved:Contact[]|null};
-export type LiveDisplay={local:number;revision:string;display:DisplayInfo};
-export type ConfigField={name:string;label:string;value:number;min:number;max:number;boolean:boolean;zeroDefault:boolean;editable:boolean};
-export type LiveConfig={local:number;section:string;revision:string;fields:ConfigField[]};
 export type RestorePreview={current:unknown;desired:unknown;sections:string[];revision:string;applied?:string;channelKeyChanged?:boolean;changedKeySlots?:number[]};
 export type State={connected:boolean;spec:Spec;events:Log[];cursor:number;ready:boolean;local:number;nodes:Node[];messages:MeshMessage[];configRecords:number;display?:DisplayInfo;channels:ChannelInfo[];configSections:{kind:string;field:number}[];meshcore?:Core;historyError?:string};
 export type Target={protocol?:Protocol;identity?:string;kind?:string;address?:string;network?:string};
@@ -64,6 +61,21 @@ export const notRestorable:[string,string][]=[
  ['Settings below their minimum protocol version','They cannot be verified by readback, so they are not backed up'],
  ['Custom variables the firmware no longer reports','Shown in the preview but cannot be restored'],
 ];
+// Meshtastic settings administration (docs/DEVICE-SETTINGS.md 0.6.21, docs/CHANNELS.md).
+export type MtAccess='editable'|'read-only'|'unsupported';
+export type MtFirmware={section:string;rebootWithoutTransaction:string;rebootFields?:string[];bluetoothDropOnSet?:boolean;rebootOnCommit:boolean;citation:string};
+export type MtSectionInfo={id:string;access:MtAccess;note?:string;firmware?:MtFirmware};
+export type MtField={path:string;type:string;access:MtAccess;secret?:boolean;redacted?:boolean;set?:boolean;value:unknown};
+export type MtSection={local:number;revision:string;section:string;fields:MtField[];unknownFields:boolean;firmware?:MtFirmware};
+export type MtPlan={section:string;strategy:'direct'|'transaction';reboot:boolean;rebootFields?:string[];bluetoothDropOnSet?:boolean;reason:string;citation:string;requiresConfirmReboot:boolean;autoReconnect:boolean};
+export type MtResult={section:string;status:string;rebooted:boolean;plan:MtPlan;before:MtSection;after:MtSection};
+export type MtRestoreSection={section:string;changes:{path:string;current:unknown;desired:unknown}[]|null;secretChanges?:string[];skipped?:{path:string;reason:string}[];plan?:MtPlan};
+export type MtRestorePreview={local:number;model:string;firmware:string;secrets:boolean;revision:string;sections:MtRestoreSection[]|null;unsupported:MtSectionInfo[]|null;applied?:string;result?:MtResult};
+/** A write whose reboot/readback did not complete: the change may or may not be applied. Never success. */
+export const isUnverified=(error:string)=>error.includes('written, unverified');
+/** Integer ranges of the wire types; the server enforces the narrower MeshBridge policy bounds. */
+export const intRanges:Record<string,[number,number]>={uint32:[0,4294967295],fixed32:[0,4294967295],int32:[-2147483648,2147483647],sint32:[-2147483648,2147483647],sfixed32:[-2147483648,2147483647]};
+export function rebootPrompt(p:MtPlan,what:string){return `${what} REBOOTS the radio: ${p.reason}.${p.rebootFields?.length?` Reboot fields: ${p.rebootFields.join(', ')}.`:''} MeshBridge sends begin/set/commit; the radio restarts, Bluetooth drops${p.bluetoothDropOnSet?' (this section also turns Bluetooth off when set)':''}, and the change is verified only after the automatic reconnect. (${p.citation})`}
 export const advertWarning='Adverts include this radio’s location unless location sharing is off in the privacy policy.';
 export const repeatOrderWarning='Client repeat can only be enabled on a frequency the firmware allows. When restoring a backup, restore rf-modem before enabling client-repeat; when disabling repeat, restore client-repeat first.';
 
@@ -92,6 +104,16 @@ export function nodeID(n:number){return '!'+n.toString(16).padStart(8,'0')}
 export function parseNode(value:string){const s=value.trim().replace(/^!|^0x/i,'');if(!/^[0-9a-f]{1,8}$/i.test(s))throw Error('Invalid hexadecimal node ID');return parseInt(s,16)}
 export function sameTarget(a:Target,b:Target){return !!a.identity&&a.protocol===b.protocol&&a.identity===b.identity&&a.kind===b.kind&&a.address===b.address&&!!a.network&&a.network===b.network}
 export function targetText(t?:Target){return t?.identity?`${t.protocol} · ${t.identity} · ${t.kind}${t.address?' / '+t.address:''} · ${t.network?'network fingerprint recorded':'network unverified'}`:'No verified identity'}
+/**
+ * Visual class of a delivery status (internal/session/meshtastic_delivery.go, meshcore/acks.go, chat/store.go).
+ * An implicit relay ACK or any other unconfirmed outcome must never look delivered; failures look like errors.
+ */
+export function deliveryClass(status:string){
+ if(/^routing failed|failed|rejected/.test(status))return 'status-failed';
+ if(/unconfirmed|uncertain|implicit|ambiguous|ACK timeout|not tracked|awaiting/.test(status)&&!/^mesh acknowledged after ACK timeout$/.test(status))return 'status-unconfirmed';
+ if(status==='acknowledged by destination'||/^mesh acknowledged/.test(status))return 'status-delivered';
+ return 'status-neutral';
+}
 export const channelRoles=['Disabled','Primary','Secondary'];
 
 /** Transport kind of the Go-native (OS) Bluetooth LE central. */

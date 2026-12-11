@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef,useCallback,FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,nativeBLE,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
+import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,nativeBLE,deliveryClass,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
 import {Run,Field,Check,Records,Item,Status,usePoll} from './ui';
 import {SettingsView} from './settings';
 import {BleScan,BleProblemNote} from './ble';
@@ -66,7 +66,7 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
   }catch(e){if(mounted.current&&g===generation.current&&id===requestId.current)setPollError(message(e))}
  },[radio]);
  usePoll(poll,600);
- const autoKinds=['serial','tcp',nativeBLE];
+ const autoKinds=['serial','tcp',nativeBLE,'simulator'];
  const kind=(v:string)=>{setSpec(s=>({...s,kind:v,protocol:v===nativeBLE&&s.protocol==='raw'?'meshtastic':s.protocol,address:v===s.kind?s.address:''}));if(!autoKinds.includes(v))setAuto(false)};
  const change=(v:Partial<Spec>)=>setSpec(s=>({...s,...v}));
  const current=state?.spec?.protocol||spec.protocol;
@@ -87,10 +87,10 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
    </div>
    <form onSubmit={e=>{e.preventDefault();connect()}}>
     <Field label="Transport"><select value={spec.kind} disabled={busy||connectionLocked} onChange={e=>kind(e.target.value)}><option value="simulator">Simulator</option><option value="serial">USB / COM</option><option value="tcp">TCP</option><option value={nativeBLE}>Bluetooth (native)</option></select></Field>
-    <Field label={ble?'Bluetooth address (identifier)':'Address'}><input value={spec.address} list={ble?undefined:'ports'} disabled={busy||connectionLocked||spec.kind==='simulator'} onChange={e=>change({address:e.target.value})} placeholder={ble?'Select a scan result':'COM5 or host:4403'}/><datalist id="ports">{ports.map(p=><option key={p.address} value={p.address}>{p.name}{p.vid?` [${p.vid}:${p.pid}]`:''}</option>)}</datalist></Field>
+    <Field label={ble?'Bluetooth address (identifier)':'Address'}><input value={spec.address} list={ble?undefined:'ports'} disabled={busy||connectionLocked} onChange={e=>change({address:e.target.value})} placeholder={ble?'Select a scan result':spec.kind==='simulator'?'Optional name: keeps settings across reconnects':'COM5 or host:4403'}/><datalist id="ports">{ports.map(p=><option key={p.address} value={p.address}>{p.name}{p.vid?` [${p.vid}:${p.pid}]`:''}</option>)}</datalist></Field>
     <Field label={ble?'Firmware':'Protocol'}><select value={spec.protocol} disabled={busy||connectionLocked} onChange={e=>change({protocol:e.target.value as Spec['protocol']})}>{!ble&&<option value="raw">Raw console</option>}<option value="meshtastic">Meshtastic</option><option value="meshcore">MeshCore companion</option></select></Field>
     {!ble&&<Field label="Baud"><select value={spec.baud} disabled={busy||connectionLocked||spec.kind!=='serial'} onChange={e=>change({baud:Number(e.target.value)})}>{[9600,19200,38400,57600,115200,230400].map(v=><option key={v} value={v}>{v}</option>)}</select></Field>}
-    <Check label="Auto reconnect (USB/TCP/Bluetooth)" value={auto} onChange={setAuto} disabled={busy||connectionLocked||!autoKinds.includes(spec.kind)}/>
+    <Check label="Auto reconnect" value={auto} onChange={setAuto} disabled={busy||connectionLocked||!autoKinds.includes(spec.kind)}/>
     {!ble&&<button type="button" disabled={busy||connectionLocked} onClick={()=>run(async()=>{const p=await api<Port[]>('devices',radio);setPorts(p??[]);kind('serial');if(p?.length===1)change({address:p[0].address});if(!p?.length)throw Error('No serial ports found')})}>Scan ports</button>}
     <button disabled={busy||connectionLocked||(ble&&(scanning||!spec.address))}>Connect</button>
     <button type="button" disabled={busy} onClick={()=>run(async()=>{await api('disconnect',radio,{});await poll();await refresh()})}>Disconnect</button>
@@ -117,7 +117,7 @@ function Console({radio,logs,clear,enabled,run,busy}:{radio:string;logs:Log[];cl
   <h2 id="console-title">Raw console</h2>
   <div className="toolbar"><Check label="Hex view" value={hex} onChange={setHex}/><button onClick={clear}>Clear view</button><button disabled={busy} onClick={()=>run(async()=>{setStatus('');setStatus(await save('console',output)?'Console log exported':'Export cancelled')})}>Export log</button></div>
   <Status>{status}</Status>
-  <pre ref={ref} tabIndex={0} aria-label="Radio console">{output}</pre>
+  <pre ref={ref} tabIndex={0} role="log" aria-label="Radio console">{output}</pre>
   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('send',radio,{text:text+(newline?(hexSend?' 0a':'\n'):''),hex:hexSend});setText('')})}}>
    <Field label="Input"><textarea rows={3} maxLength={4096} value={text} onChange={e=>setText(e.target.value)}/></Field>
    <Check label="Hex input" value={hexSend} onChange={setHexSend}/><Check label="Append LF" value={newline} onChange={setNewline}/>
@@ -131,7 +131,7 @@ function MeshChat({radio,state,run,busy}:{radio:string;state:State;run:Run;busy:
  return <section aria-labelledby="mesh-title">
   <h2 id="mesh-title">Meshtastic chat</h2>
   <Status>{state.ready?'Synchronized':'Not synchronized'} · Local {nodeID(state.local)} · {state.configRecords} configuration records received</Status>
-  <Records label="Messages">{(state.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} {nodeID(m.from)} → {nodeID(m.to)} · {m.status} · ch {m.channel}<p>{m.text}</p></Item>)}</Records>
+  <Records label="Messages">{(state.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} {nodeID(m.from)} → {nodeID(m.to)} · <span className={deliveryClass(m.status)}>{m.status}</span> · ch {m.channel}<p>{m.text}</p></Item>)}</Records>
   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('chat',radio,{to:parseNode(to),channel,text});setText('')})}}>
    <Field label="Destination"><input value={to} placeholder="Node ID in hex" onChange={e=>setTo(e.target.value)}/></Field>
    <Field label="Channel"><input type="number" min={0} max={7} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>
@@ -150,7 +150,7 @@ function CoreChat({radio,core,run,busy}:{radio:string;core:Core;run:Run;busy:boo
   <h2 id="core-title">MeshCore companion</h2>
   <Status>{core.ready?'Synchronized':core.connected?'Synchronizing':'Disconnected'}{core.error?` · ${core.error}`:''}</Status>
   <p>{core.device.model} {core.device.firmware} · {core.self.name} · {core.self.frequency} MHz · SF {core.self.sf} · {core.batteryMV?`${core.batteryMV} mV`:'Battery pending'}</p>
-  <Records label="MeshCore messages">{(core.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} · {m.peer||`Channel ${m.channel}`} · {m.status}{m.snr!=null&&` · SNR ${m.snr}`}<p>{m.text}</p></Item>)}</Records>
+  <Records label="MeshCore messages">{(core.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} · {m.peer||`Channel ${m.channel}`} · <span className={deliveryClass(m.status)}>{m.status}</span>{m.snr!=null&&` · SNR ${m.snr}`}<p>{m.text}</p></Item>)}</Records>
   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('meshcore/chat',radio,{peer:direct?selected:'',channel:direct?null:channel,text});setText('')})}}>
    <Check label="Direct contact" value={direct} onChange={setDirect}/>
    {direct?<Field label="Contact"><select value={selected} onChange={e=>setPeer(e.target.value)}>{contacts.map(c=><option key={c.key} value={c.key}>{c.name||'Unnamed'} · {c.key.slice(0,12)}</option>)}</select></Field>:<Field label="Channel"><input type="number" min={0} max={Math.max(0,core.device.maxChannels-1)} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>}
@@ -163,7 +163,7 @@ function CoreChat({radio,core,run,busy}:{radio:string;core:Core;run:Run;busy:boo
 }
 
 function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
- const [data,setData]=useState<History>(),[q,setQ]=useState(''),[conversation,setConversation]=useState(''),[current,setCurrent]=useState(true),[before,setBefore]=useState(0),[revision,setRevision]=useState(0),[direct,setDirect]=useState(false),[peer,setPeer]=useState(''),[channel,setChannel]=useState(0),[text,setText]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState('');
+ const [data,setData]=useState<History>(),[q,setQ]=useState(''),[conversation,setConversation]=useState(''),[current,setCurrent]=useState(true),[before,setBefore]=useState(0),[revision,setRevision]=useState(0),[direct,setDirect]=useState(false),[peer,setPeer]=useState(''),[channel,setChannel]=useState(0),[text,setText]=useState(''),[error,setError]=useState(''),[formError,setFormError]=useState(''),[status,setStatus]=useState('');
  const mounted=useRef(true),epoch=useRef(0);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const poll=useCallback(async()=>{
@@ -175,21 +175,23 @@ function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
   }catch(e){if(mounted.current&&g===epoch.current){setData(undefined);setError(message(e))}}
  },[q,conversation,current,before,radio,revision]);
  usePoll(poll,1500);
- const action=(path:string,body:unknown,prompt='',queued=false)=>run(async()=>{if(prompt&&!await ask(prompt))return;epoch.current++;await api('history/'+path,radio,body);epoch.current++;if(queued)setText('');setBefore(0);setRevision(v=>v+1)});
+ const action=(path:string,body:unknown,prompt='',queued=false)=>run(async()=>{if(prompt&&!await ask(prompt))return;epoch.current++;await api('history/'+path,radio,body);epoch.current++;if(queued){setText('');setFormError('')}setBefore(0);setRevision(v=>v+1)});
  const target=data?.target,core=target?.protocol==='meshcore';
- const submit=(e:FormEvent)=>{e.preventDefault();if(!target?.identity)return;try{const to=target.protocol==='meshtastic'?(direct?parseNode(peer):0xffffffff):0;action('queue',{target,to,peer:direct&&core?peer.trim():'',channel:direct&&core?null:channel,text},'',true)}catch(e){setError(message(e))}};
+ const submit=(e:FormEvent)=>{e.preventDefault();if(!target?.identity)return;try{const to=target.protocol==='meshtastic'?(direct?parseNode(peer):0xffffffff):0;action('queue',{target,to,peer:direct&&core?peer.trim():'',channel:direct&&core?null:channel,text},'',true)}catch(e){setFormError(message(e))}};
  const reset=(f:()=>void)=>{epoch.current++;f();setBefore(0)};
  return <section aria-labelledby="history-title">
   <h2 id="history-title">Persistent chat &amp; outbox</h2>
   <Status>{targetText(target)} · {data?.ready?'connected and synchronized':'offline / not synchronized'}</Status>
   <p className="error" role="alert">{error}</p>
-  <form onSubmit={submit}>
+  {/* Composer validation errors persist (and are announced) until the user edits the composer or a send succeeds. */}
+  <form onSubmit={submit} onInput={()=>setFormError('')} onChange={()=>setFormError('')}>
    <Check label="Direct message" value={direct} onChange={setDirect}/>
    {direct&&<Field label="Node ID or full contact key"><input maxLength={64} value={peer} onChange={e=>setPeer(e.target.value)}/></Field>}
    {!(direct&&core)&&<Field label="Channel"><input type="number" min={0} max={core?255:7} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>}
    <Field label="Message"><input required maxLength={core?133:200} value={text} onChange={e=>setText(e.target.value)}/></Field>
    <button disabled={busy||!target?.identity||!target?.network}>Save to outbox</button>
   </form>
+  <p className="error" role="alert">{formError}</p>
   <p className="muted">Outbox entries never transmit automatically. Reconnect to the recorded radio, verify its channel settings, then release an entry explicitly. Native notifications are opt-in and contain no message text.</p>
   <div className="toolbar">
    <Field label="Search"><input type="search" maxLength={200} placeholder="Text or delivery state" value={q} onChange={e=>{const v=e.target.value;reset(()=>setQ(v))}}/></Field>
@@ -200,7 +202,7 @@ function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
   </div>
   <Status>{data?.unread??0} unread in this radio session · {data?.records?.length??0} records on page{status?` · ${status}`:''}</Status>
   <Records label="Saved messages">{(data?.records??[]).map(m=><Item key={m.id}>
-   <div className="history-meta">{new Date(m.created).toLocaleString()} · {m.outgoing?'Outgoing':'Incoming'}{m.unread&&' · UNREAD'} · {m.conversation}{!m.outgoing&&m.sender?` · from ${m.sender}`:''} · {m.status}</div>
+   <div className="history-meta">{new Date(m.created).toLocaleString()} · {m.outgoing?'Outgoing':'Incoming'}{m.unread&&' · UNREAD'} · {m.conversation}{!m.outgoing&&m.sender?` · from ${m.sender}`:''} · <span className={deliveryClass(m.status)}>{m.status}</span></div>
    <small>{targetText(m.target)}</small><p>{m.text}</p>
    {m.status==='queued'&&<button disabled={busy||!data?.ready||!target||!sameTarget(target,m.target)} onClick={()=>action('dispatch',{id:m.id},'Transmit this queued message using the recorded radio? Verify its current channel settings first.')}>Release to radio</button>}
    {!['dispatching','submitting'].includes(m.status)&&<button disabled={busy} onClick={()=>action('delete',{id:m.id},'Delete this local record? This cannot retract a transmitted message.')}>{m.status==='queued'?'Cancel draft':'Delete local record'}</button>}

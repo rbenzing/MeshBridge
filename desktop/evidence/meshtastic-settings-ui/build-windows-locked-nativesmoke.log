@@ -1,0 +1,101 @@
+# source commit: 5010ade7006f1a900a4cd545d0ff99ed65723073; 2026-12-11T01:06:13Z
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build-windows.ps1 -Locked -NativeSmoke
+
+added 12 packages in 1s
+
+> meshbridge-desktop@0.6.20 build
+> tsc --noEmit && node build.mjs
+
+all modules verified
+ok  	github.com/rbenzing/meshbridge/desktop	0.758s
+Wails CLI v2.14.0
+
+
+# Build Options
+
+Platform(s)        | windows/amd64                                                                
+Compiler           | C:\Users\<user>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
+Skip Bindings      | false                                                                        
+Build Mode         | production                                                                   
+Devtools           | false                                                                        
+Frontend Directory | C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\frontend 
+Obfuscated         | false                                                                        
+Install Scope      | machine                                                                      
+Skip Frontend      | true                                                                         
+Compress           | false                                                                        
+Package            | true                                                                         
+Clean Bin Dir      | false                                                                        
+LDFlags            |                                                                              
+Tags               | []                                                                           
+Race Detector      | false                                                                        
+
+
+# Building target: windows/amd64
+
+  • Generating bindings: Done.
+  • Generating application assets: Done.
+  • Compiling application: Done.
+ INFO  Wails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags native_webview2loader`, but keep in mind this will be deprecated in the near future.
+Built 'C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\build\bin\MeshBridge-desktop.exe' in 3.098s.
+
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project:
+https://github.com/sponsors/leaanthony
+Production executable smoke-string check: PASS (none of 6 markers present)
+Wails CLI v2.14.0
+
+
+# Build Options
+
+Platform(s)        | windows/amd64                                                                
+Compiler           | C:\Users\<user>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe
+Skip Bindings      | true                                                                         
+Build Mode         | production                                                                   
+Devtools           | false                                                                        
+Frontend Directory | C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\frontend 
+Obfuscated         | false                                                                        
+Install Scope      | machine                                                                      
+Skip Frontend      | true                                                                         
+Compress           | false                                                                        
+Package            | true                                                                         
+Clean Bin Dir      | false                                                                        
+LDFlags            |                                                                              
+Tags               | [meshbridge_native_smoke]                                                    
+Race Detector      | false                                                                        
+Output File        | MeshBridge-native-smoke.exe                                                  
+
+
+# Building target: windows/amd64
+
+  • Generating application assets: Done.
+  • Compiling application: Done.
+ INFO  Wails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags meshbridge_native_smoke,native_webview2loader`, but keep in mind this will be deprecated in the near future.
+Built 'C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\build\bin\MeshBridge-native-smoke.exe' in 1.485s.
+
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project:
+https://github.com/sponsors/leaanthony
+remote simulator next: GET ble/next?radio=remote&lease=bd2c8e620fa7a95908b5def0fb10b03c: 503 Application closed
+2026/12/10 20:07:36 [WebView2] Environment created successfully
+native smoke step: [version]
+native smoke step: [raw console]
+native smoke step: [console export via native save dialog]
+native smoke step: [second radio and profile]
+native smoke step: [meshtastic chat]
+native smoke step: [history, search and export]
+native smoke step: [offline outbox and explicit release]
+native smoke step: [meshtastic settings: direct channel write and secrets]
+native smoke step: [meshtastic settings: stale value refused]
+native smoke step: [meshtastic settings: rebooting writes]
+native smoke step: [meshtastic settings: written, unverified (radio held down after reboot)]
+native smoke step: [meshtastic full backup and restore]
+native smoke step: [meshcore radio]
+native smoke step: [meshcore device administration]
+native smoke step: [meshcore contact approval]
+native smoke step: [meshcore channel administration]
+native smoke step: [meshcore local administration]
+native smoke step: [meshcore encrypted backup and restore]
+native smoke step: [meshcore remote administration (simulated remote nodes)]
+native smoke step: [remove radio with native confirmation]
+native smoke step: [native Bluetooth scan controls (no device required)]
+native smoke step: [radio isolation]
+Native WebView2 React/Go binding, native dialog path and SQLite restart smoke: PASS
+EXIT=0

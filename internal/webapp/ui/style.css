@@ -3,3 +3,8 @@
 .record{padding:9px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#messages{max-height:30vh;overflow:auto;margin-bottom:14px}#nodes{max-height:35vh;overflow:auto}#mesh h2:not(:first-child){margin-top:24px}
 [hidden]{display:none!important}#coreMessages{max-height:30vh;overflow:auto;margin-bottom:14px}#coreContacts{max-height:35vh;overflow:auto}#core h2:not(:first-child){margin-top:24px}
 #historyRecords{max-height:55vh;overflow:auto;margin:12px 0}.history-record small{color:#aebfd2;overflow-wrap:anywhere}.history-record p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.history-record button{margin:5px 8px 0 0}.history-meta{font-size:.9rem;color:var(--accent)}#historyError,#archiveStatus{color:#ffb6a9}
+
+/* Delivery states: never style an unconfirmed (e.g. implicit relay) ACK like a confirmed delivery. */
+.record.status-delivered{border-left:4px solid #8be3a0}
+.record.status-unconfirmed{border-left:4px dashed #f3d48a;font-style:italic}
+.record.status-failed{border-left:4px solid #ffb6a9;color:#ffb6a9}

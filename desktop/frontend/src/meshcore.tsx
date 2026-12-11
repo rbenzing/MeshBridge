@@ -1,6 +1,6 @@
-import React,{useState,useEffect,useRef,useCallback} from 'react';
+import React,{useState,useEffect,useCallback} from 'react';
 import {api,save,ask,message,contactRoles,remoteRoles,maxRemotePasswordBytes,utf8Bytes,remoteTimeoutSeconds,remoteError,advertWarning,repeatOrderWarning,Core,CoreCapabilities,CoreTuning,AutoAdd,CustomVar,RadioOptions,Diagnostics,ContactDetail,RemoteCapabilities,RemoteSession,RemoteSetting,RemoteValue,RemoteTelemetry} from './api';
-import {Run,Field,Check,Records,Item,Status} from './ui';
+import {Run,Field,Check,Records,Item,Status,useMounted,useLongOp} from './ui';
 
 type Props={radio:string;core:Core;run:Run;busy:boolean};
 type Gate={ok:boolean;reason:string};
@@ -11,7 +11,6 @@ function gate(caps:CoreCapabilities,ok:boolean,min:number):Gate{
  return {ok,reason:ok?'':`Requires companion protocol v${min} or newer (this radio reports v${caps.version}).`};
 }
 function Disabled({g}:{g:Gate}){return g.ok?null:<p className="muted" role="note">{g.reason}</p>}
-function useMounted(){const m=useRef(true);useEffect(()=>{m.current=true;return()=>{m.current=false}},[]);return m}
 
 /** Capability-gated local MeshCore administration. Every write sends identity, the previously read value and confirm. */
 export function CoreAdmin({radio,core,run,busy}:Props){
@@ -132,24 +131,12 @@ function ContactPanel({radio,core,run,busy,caps}:AdminProps){
  </section>;
 }
 
-/** Long remote operation state, kept local so the rest of the UI stays usable while it runs. */
-function useRemoteOp(){
- const mounted=useMounted();const [pending,setPending]=useState<{label:string;started:number}>(),[now,setNow]=useState(0),[error,setError]=useState('');
- useEffect(()=>{if(!pending)return;const t=setInterval(()=>setNow(Date.now()),500);return()=>clearInterval(t)},[pending]);
- const start=useCallback(async(label:string,task:()=>Promise<void>)=>{
-  setError('');setPending({label,started:Date.now()});setNow(Date.now());
-  try{await task()}catch(e){if(mounted.current)setError(remoteError(message(e)))}finally{if(mounted.current)setPending(undefined)}
- },[mounted]);
- const elapsed=pending?Math.max(0,Math.round((now-pending.started)/1000)):0;
- return {pending,elapsed,error,setError,start};
-}
-
 /** Remote administration of saved repeaters, room servers and sensors. Passwords are never stored or shown. */
 export function RemoteAdmin({radio,core}:{radio:string;core:Core}){
  const targets=(core.contacts??[]).filter(c=>remoteRoles.includes(c.role));
  const [key,setKey]=useState(''),[caps,setCaps]=useState<RemoteCapabilities>(),[sessions,setSessions]=useState<RemoteSession[]>(),[password,setPassword]=useState(''),[result,setResult]=useState('');
  const [statusData,setStatusData]=useState<Record<string,unknown>>(),[telemetry,setTelemetry]=useState<RemoteTelemetry>(),[specs,setSpecs]=useState<RemoteSetting[]>(),[setting,setSetting]=useState(''),[got,setGot]=useState<RemoteValue>(),[value,setValue]=useState('');
- const op=useRemoteOp();const setError=op.setError;const mounted=useMounted();
+ const op=useLongOp(remoteError);const setError=op.setError;const mounted=useMounted();
  const selected=targets.some(t=>t.key===key)?key:targets[0]?.key||'';const target=targets.find(t=>t.key===selected);
  const identity=core.self.key;
  const refresh=useCallback(async()=>{if(!selected)return;const [c,s]=await Promise.all([api<RemoteCapabilities>('meshcore/remote/capabilities?key='+encodeURIComponent(selected),radio),api<RemoteSession[]>('meshcore/remote/sessions',radio)]);if(mounted.current){setCaps(c);setSessions(s??[])}},[selected,radio,mounted]);

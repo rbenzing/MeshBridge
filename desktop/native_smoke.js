@@ -62,7 +62,8 @@
   await fill('New radio ID','second');await click('Add radio');
   await wait('second radio',()=>field('Active radio')?.value==='second');
   await wait('isolated console',()=>document.querySelector('[aria-label="Radio console"]')&&!consoleText().includes('native-raw-smoke'));
-  await fill('Protocol','meshtastic');await fill('Profile name','native-smoke-profile');await click('Save profile');
+  await fill('Protocol','meshtastic');await fill('Address','smoke-mt');await setCheck('Auto reconnect',true);
+  await fill('Profile name','native-smoke-profile');await click('Save profile');
   await wait('profile saved',()=>field('Saved profile')?.value==='native-smoke-profile');
 
   step('meshtastic chat');
@@ -71,6 +72,12 @@
   await waitIn('Meshtastic chat','Demo peer');
   await fill('Message','native-chat-smoke',section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
   await waitIn('Meshtastic chat','Echo: native-chat-smoke');
+  // Delivery outcomes from the simulator's routing: destination ACK, implicit relay ACK (unconfirmed), routing failure.
+  for (const [dest,text,cls] of [['87654321','acknowledged by destination','status-delivered'],['0d15ea5e','relayed (implicit acknowledgment; delivery unconfirmed)','status-unconfirmed'],['0badc0de','routing failed: MAX_RETRANSMIT','status-failed']]) {
+   await fill('Destination',dest,section('Meshtastic chat'));await fill('Message','dlv-'+dest,section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
+   await wait('delivery '+dest,()=>[...section('Meshtastic chat').querySelectorAll('[role=listitem]')].some(r=>r.textContent.includes('dlv-'+dest)&&r.querySelector('.'+cls)?.textContent===text),30000);
+  }
+  await fill('Destination','ffffffff',section('Meshtastic chat'));
 
   step('history, search and export');
   await tab('History & outbox');
@@ -90,33 +97,68 @@
   if(contains(history,'Echo: native-offline-draft')||!button('Release to radio'))throw Error('Declined release still transmitted');
   await click('Release to radio');await waitIn(history,'Echo: native-offline-draft');
 
-  step('meshtastic settings');
+  step('meshtastic settings: direct channel write and secrets');
   await tab('Settings');
+  const mts='Meshtastic settings',lastPrompt=()=>window.go.main.SmokeControl.LastPrompt();
   await waitIn('Channel configuration (read only)','Primary');
-  await click('Read live display settings');await waitIn('Local display administration','Live settings read');
-  await fill('Carousel (seconds; 0 = off)',45);await click('Apply and verify');
-  await waitIn('Local display administration','Verified display settings');
-  const config='Device, position and power configuration';
-  await click('Read live configuration');await waitIn(config,'Live configuration read');
-  await fill('Node info interval (seconds; 0 = default)',7200);await setCheck('Double tap as button',true);
-  await click('Apply changes and verify');await waitIn(config,'Verified configuration');
-  for (const [name,label] of [['position','Position interval (seconds; 0 = default)'],['power','Minimum wake (seconds; 0 = default)']]) {
-   await fill('Section',name);await click('Read live configuration');await waitIn(config,'Live configuration read');
-   await wait('field '+label,()=>field(label));
-  }
-  await click('Export reported settings (redacted)');await waitIn('Configuration report','Configuration report exported');
+  // Direct write: rename the primary channel (firmware saves channels without a reboot).
+  await fill('Settings section','channel.0');await click('Read channel.0');await waitIn(mts,'Section read');
+  await fill('settings.name','smoke-ch',section(mts));
+  await click('Apply channel.0 and verify');await waitIn(mts,'Verified channel.0 (no reboot)');
+  if((await lastPrompt()).includes('REBOOTS'))throw Error('Direct channel write asked for a reboot');
+  // Enabling a secondary channel with a key needs the explicit per-write secret opt-in.
+  await fill('Settings section','channel.1');await click('Read channel.1');await waitIn(mts,'Section read');
+  await fill('settings.name','smoke-ch1',section(mts));await fill('role','SECONDARY',section(mts));
+  await setCheck('Edit secrets in this write',true,section(mts));await fill('New settings.psk (base64)','AAECAwQFBgcICQoLDA0ODw==',section(mts));
+  await click('Apply channel.1 and verify');await wait('channel.1 verified',()=>contains(mts,'Verified channel.1 (no reboot)')&&contains(mts,'redacted (set)'),60000);
+  if(!(await lastPrompt()).includes('secret'))throw Error('Secret write not named in the confirmation');
+  if(section(mts).textContent.includes('AAECAwQFBgcICQoLDA0ODw'))throw Error('Written secret shown after the write');
+  await fill('Settings section','channel.0');await setCheck('Reveal secrets on the next read',true,section(mts));
+  await click('Read channel.0');await waitIn(mts,'secrets revealed');await waitIn(mts,'AQ==');
+  await click('Hide secrets');await wait('secret hidden',()=>!contains(mts,'AQ==')&&contains(mts,'redacted (set)'));
+  await click('Read all channels');await wait('channel list',()=>section('Channels')?.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch'));
 
-  step('meshtastic encrypted backup and restore');
-  const backup='Encrypted local settings backup';
-  await fill('Backup passphrase (16–1024 bytes)',passphrase);
-  await setCheck('Include supported Meshtastic device, position and power settings',true);
-  await click('Export encrypted backup');await waitIn(backup,'Encrypted backup exported');
-  await fill('Carousel (seconds; 0 = off)',30);await click('Apply and verify');
-  await waitIn('Local display administration','Verified display settings');
-  await click('Open encrypted backup…');await waitIn(backup,'Encrypted backup loaded');
-  await fill('Backup passphrase (16–1024 bytes)',passphrase);await click('Preview restore');
-  await waitIn(backup,'Review differences before restoring.');
-  await click('Restore display');await waitIn(backup,'Verified display');
+  step('meshtastic settings: stale value refused');
+  await fill('Settings section','config.lora');await click('Read config.lora');await waitIn(mts,'Section read');
+  const lora=JSON.parse(await window.go.main.Desktop.Request('meshtastic/section?section=config.lora','second',''));
+  const hop=lora.fields.find(f=>f.path==='hop_limit').value;
+  await window.go.main.Desktop.Request('meshtastic/section/set','second',JSON.stringify({local:lora.local,section:'config.lora',revision:lora.revision,expected:{hop_limit:hop},changes:{hop_limit:hop===4?5:4},confirm:true}));
+  await fill('hop_limit',hop===6?7:6,section(mts));await click('Apply config.lora and verify');
+  await wait('stale refused',()=>contains(mts,'refresh before editing')||contains(mts,'changed since it was read'),60000);
+
+  step('meshtastic settings: rebooting writes');
+  await fill('Settings section','config.position');await click('Read config.position');await waitIn(mts,'Section read');
+  await fill('position_broadcast_secs',900,section(mts));await click('Apply config.position and verify');
+  await wait('rebooting write verified',()=>contains(mts,'Verified config.position after reboot and reconnect'),120000);
+  if(!(await lastPrompt()).includes('REBOOTS'))throw Error('Rebooting write did not name the reboot');
+  await click('Read owner',section('Owner'));await waitIn('Owner','Section read');
+  await fill('long_name','Smoke Owner',section('Owner'));await click('Apply owner and verify',section('Owner'));
+  await wait('owner verified',()=>contains('Owner','Verified owner after reboot and reconnect'),120000);
+
+  step('meshtastic settings: written, unverified (radio held down after reboot)');
+  await waitIn('Channel configuration (read only)','Primary');
+  await click('Read config.position');await waitIn(mts,'Section read');
+  await fill('position_broadcast_secs',1200,section(mts));
+  await window.go.main.SmokeControl.HoldMeshtasticSimulator('smoke-mt');
+  await click('Apply config.position and verify');
+  await wait('progress',()=>section(mts)?.querySelector('progress[aria-label="Settings write progress"]'));
+  if(!button('Console',document.querySelector('nav[aria-label="Radio views"]')))throw Error('UI blocked during a rebooting write');
+  await wait('written, unverified',()=>section(mts)?.querySelector('.warning')?.textContent.includes('written, unverified'),150000);
+  if(contains(mts,'Verified config.position'))throw Error('Unverified write rendered as success');
+  if(!await window.go.main.SmokeControl.ReleaseMeshtasticSimulator())throw Error('Simulator hold never engaged');
+  await wait('reconnected after hold',()=>document.querySelector('#status')?.textContent==='Connected'&&contains('Channel configuration (read only)','Primary'),60000);
+
+  step('meshtastic full backup and restore');
+  const mtb='Full Meshtastic settings backup';
+  await fill('Full backup passphrase (16–1024 bytes)',passphrase);await click('Export full backup');await waitIn(mtb,'Full Meshtastic backup exported');
+  await fill('Settings section','config.lora');await click('Read config.lora');await waitIn(mts,'Section read');
+  await fill('hop_limit',2,section(mts));await click('Apply config.lora and verify');await waitIn(mts,'Verified config.lora (no reboot)');
+  await click('Open full backup…');await waitIn(mtb,'Backup loaded');
+  await fill('Full backup passphrase (16–1024 bytes)',passphrase);await click('Preview full restore');
+  await wait('full preview',()=>contains(mtb,'Review the differences')&&contains(mtb,'hop_limit: 2 →'),60000);
+  await wait('skipped secret listed',()=>section(mtb)?.querySelector('[aria-label="Skipped fields"]')?.textContent.includes('settings.psk'));
+  await click('Restore config.lora');await wait('restored',()=>contains(mtb,'Verified config.lora'),60000);
+  await click('Export reported settings (redacted)');await waitIn('Configuration report','Configuration report exported');
 
   step('meshcore radio');
   await fill('New radio ID','third');await click('Add radio');
@@ -187,6 +229,7 @@
   await waitIn('Remote administration','No saved repeater, room server or sensor contacts');
 
   step('meshcore encrypted backup and restore');
+  const backup='Encrypted local settings backup';
   await fill('Backup passphrase (16–1024 bytes)',passphrase);
   await setCheck('Include all channel slots and secrets',true);
   await click('Export encrypted backup');await waitIn(backup,'Encrypted backup exported');
@@ -227,8 +270,10 @@
   await fill('New value for advert.interval',180);await click('Set and verify',section(remote));
   await wait('stale remote value refused',()=>contains(remote,'remote setting changed; refresh before editing'),60000);
   await wait('session listed',()=>section(remote).querySelector('[aria-label="Remote sessions"]')?.textContent.includes('Sim repeater'));
-  // Log out is not driven here: over the test's browser-BLE lease it deadlocks in the core (see smoke_remote_test.go).
-  if(!button('Log out',section(remote)))throw Error('Log out not offered for an active session');
+  await click('Log out',section(remote));await wait('logout',()=>contains(remote,'Logged out')&&contains(remote,'Disabled: login required'),60000);
+  // Local administration over the same browser-BLE lease (blocked by a core deadlock before def9efe).
+  await click('Read diagnostics');await wait('lease diagnostics',()=>section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'),30000);
+  await click('Read tuning');await waitIn('Tuning','Tuning read');
   await fill('Remote node',node('77'));await waitIn(remote,'Disabled: login required');
   await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
   await wait('legacy reason',()=>contains(remote,'Disabled: legacy login reply; remote CLI disabled'),60000);
@@ -263,7 +308,7 @@
    if(button('Cancel scan'))throw Error('Cancel offered after the scan ended');
   }
   await fill('Bluetooth address (identifier)','AA:BB:CC:DD:EE:FF');await fill('Firmware','meshcore');
-  await fill('Profile name','native-ble-profile');await setCheck('Auto reconnect (USB/TCP/Bluetooth)',true);await click('Save profile');
+  await fill('Profile name','native-ble-profile');await setCheck('Auto reconnect',true);await click('Save profile');
   await wait('BLE profile saved',()=>field('Saved profile')?.value==='native-ble-profile');
 
   await scripted('DeclineNext');await click('Remove radio');await sleep(600);
@@ -277,7 +322,7 @@
   window.runtime.EventsEmit('meshbridge:native-smoke-result','PASS');
  } catch(e) {
   const radios=await window.go?.main?.Desktop?.Request('radios','default','').catch(x=>String(x));
-  const remotePanel=section('Remote administration')?.textContent??'(none)';
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; radios: ${radios}`);
+  const remotePanel=section('Remote administration')?.textContent??'(none)';const mtPanel=(section('Meshtastic settings')?.textContent??'(none)').slice(-900);
+  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; radios: ${radios}`);
  } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);}
 })();

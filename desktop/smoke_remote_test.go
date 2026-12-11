@@ -60,11 +60,9 @@ func TestRemoteSimSynchronizes(t *testing.T) {
 		{"meshcore/remote/telemetry", body(``)},
 		{"meshcore/remote/get", body(`,"name":"advert.interval"`)},
 		{"meshcore/remote/set", body(`,"name":"advert.interval","expected":"120","value":"240","confirm":true`)},
-		// Not exercised here: meshcore/remote/logout and every local admin route. Over a
-		// browser-BLE lease they deadlock (radios.coreLocked holds Entry.mu for the whole
-		// operation while ble/next needs Entry.BLE(), which takes the same lock), so the
-		// command never leaves and the session times out. Reported to the coordinator;
-		// covered by internal/application/meshcore_admin_test.go on a direct link.
+		// Local admin and logout over the lease (deadlocked before the core fix in def9efe).
+		{"meshcore/diagnostics", ""},
+		{"meshcore/remote/logout", body(``)},
 	} {
 		out, err := d.Request(step.route, "remote", step.body)
 		if err != nil {

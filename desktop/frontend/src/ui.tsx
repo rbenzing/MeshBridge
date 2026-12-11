@@ -1,4 +1,4 @@
-import React,{useEffect,ReactNode} from 'react';
+import React,{useEffect,useRef,useState,useCallback,ReactNode} from 'react';
 
 /** Runs one user action at a time; errors are reported in the shared alert region. */
 export type Run=(task:()=>Promise<void>)=>void;
@@ -21,3 +21,21 @@ export function usePoll(task:()=>Promise<void>,ms:number){
   return()=>{active=false;clearTimeout(timer)};
  },[task,ms]);
 }
+
+export function useMounted(){const m=useRef(true);useEffect(()=>{m.current=true;return()=>{m.current=false}},[]);return m}
+
+/**
+ * A long operation (remote node or rebooting settings write, up to 160 s) kept local to its panel, so the rest
+ * of the UI stays usable. Errors are passed through `format` and shown in the panel, never as success.
+ */
+export function useLongOp(format:(error:string)=>string=identity){
+ const mounted=useMounted();const [pending,setPending]=useState<{label:string;started:number}>(),[now,setNow]=useState(0),[error,setError]=useState('');
+ useEffect(()=>{if(!pending)return;const t=setInterval(()=>setNow(Date.now()),500);return()=>clearInterval(t)},[pending]);
+ const start=useCallback(async(label:string,task:()=>Promise<void>)=>{
+  setError('');setPending({label,started:Date.now()});setNow(Date.now());
+  try{await task()}catch(e){if(mounted.current)setError(format(e instanceof Error?e.message:String(e)))}finally{if(mounted.current)setPending(undefined)}
+ },[mounted,format]);
+ const elapsed=pending?Math.max(0,Math.round((now-pending.started)/1000)):0;
+ return {pending,elapsed,error,setError,start};
+}
+const identity=(e:string)=>e;

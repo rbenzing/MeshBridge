@@ -37,9 +37,11 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `notifications` (GET/POST) | yes | yes (`notifications/set`) | Code; native notification display is owned by the notifications engineer |
 | `history`, `history/queue`, `history/dispatch`, `history/read`, `history/delete` | yes | yes | queue/dispatch/read/search: NS, NS-Go; delete: Code; PW (queue/release) |
 | `settings/report` | yes | yes | NS (exported file checked by NS-Go) |
-| `settings/backup`, `settings/restore` (preview + apply) | yes | yes | NS, NS-Go (Meshtastic display + extended; MeshCore name + all channels) |
-| `meshtastic/display`, `meshtastic/display/set` | yes | yes | NS, NS-Go |
-| `meshtastic/config`, `meshtastic/config/set` (device/position/power) | yes | yes | NS (write device, read position/power), NS-Go |
+| `settings/backup`, `settings/restore` (preview + apply) | MeshCore | MeshCore | NS, NS-Go (name, tuning, all channels); Meshtastic uses the full backup below |
+| `meshtastic/display[/set]`, `meshtastic/config[/set]` (legacy) | no (replaced) | no (replaced) | Both UIs now use the section API; legacy routes stay for API clients |
+| `meshtastic/sections`, `meshtastic/section[?secrets=1]`, `meshtastic/channels` | yes | yes | NS, PW-host, NS-Go (redaction) |
+| `meshtastic/section/plan` then `meshtastic/section/set` (expected, revision, confirm; confirmReboot only when the plan reboots; allowSecrets per write) | yes | yes | Direct (channel rename, no reboot prompt): NS, PW-host. Rebooting (position, owner) with reconnect: NS, PW-host. Stale value refused: NS, PW-host. Secret write with opt-in: NS. "Written, unverified": NS only (simulator held down by the tag-gated `smoke_hold.go`) |
+| `meshtastic/backup`, `meshtastic/restore` (preview; per-section apply with its plan) | download / upload | native save / open dialogs | NS, PW-host (preview with changes and skipped secrets, direct restore); secrets opt-in: Code |
 | `meshcore/device`, `meshcore/device/set` (name/clock/position/policy/RF modem/RF power) | yes | yes | NS, NS-Go (name, position, power, policy); clock: NS; RF modem: Code |
 | `meshcore/contacts`, `meshcore/contacts/set` (approve/dismiss/remove) | yes | yes | approve + declined remove: NS, NS-Go; dismiss/accepted remove: Code |
 | `meshcore/channel`, `meshcore/channel/set` (read/write/delete) | yes | yes | read/write: NS, NS-Go; delete: Code |
@@ -81,8 +83,9 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Meshtastic chat, nodes with SNR/position/battery/voltage/utilization | yes | yes | NS (echo, "Demo peer" node) |
 | Meshtastic channel configuration (read only) with role names | yes | yes | NS ("Primary") |
 | Meshtastic received configuration sections, OLED diagnostics | yes | yes | Code (rendered with state) |
-| Meshtastic display read / edit / verify | yes | yes | NS, NS-Go |
-| Meshtastic device/position/power read / edit / verify | yes | yes | NS, NS-Go |
+| Meshtastic section browser: typed editors (bool, enum name, integers within the wire-type range, string, base64 bytes); read-only, unsupported and secret fields shown distinctly; secrets revealed only per read and hidden on demand, edited only with a per-write opt-in | yes | yes | NS, PW-host; enum value lists and policy bounds are not in the API (see gaps) |
+| Meshtastic reboot confirmation naming reboot fields, reason, citation and Bluetooth drop; progress during the write; "written, unverified" as a distinct warning; mqtt/serial over Bluetooth refusal shown | yes | yes | NS (reboot, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
+| Meshtastic channels (8 slots, role, name, key) and owner (long/short name, reboot noted) | yes | yes | NS, PW-host |
 | MeshCore companion chat (channel/direct), contacts list | yes | yes | NS (channel); Code (direct) |
 | MeshCore device: read, rename, clock sync | yes | yes | NS, NS-Go |
 | MeshCore advertised position | yes | yes | NS, NS-Go |
@@ -123,12 +126,31 @@ The built-in `simulator` transport has no remote nodes. The native smoke therefo
 from production) that carries the companion stream over the existing browser-Bluetooth lease routes
 (`connect` kind `ble`, `ble/next`, `ble/push`) of a second in-process API handler. No production hook is added.
 
-**Core defect found (not fixed here; Go core is outside this ticket):** on a browser-Bluetooth lease radio,
-every MeshCore *local* administration route and `meshcore/remote/logout` time out ("MeshCore response timeout")
-and the session drops. `radios.coreLocked` holds `Entry.mu` for the whole protocol operation, while the
-`ble/next` handler needs `Entry.BLE()`, which takes the same lock, so the command is never handed to the GATT
-writer. Remote routes use `coreRemote` (lock not held) and work. Suggested fix: in
-`internal/radios/meshcore_admin.go`, snapshot `e.Manager` under the lock and run the operation without it (as
-`coreRemote` does), or have `Entry.BLE()` use a separate lock. Native Bluetooth (`ble-native`), USB and the
-simulator are not affected. Regression check: `go test -tags meshbridge_native_smoke ./...` in `desktop/`
-(`TestRemoteSimSynchronizes`) can add logout once the core is fixed.
+**Core defect (fixed on main in def9efe):** on a browser-Bluetooth lease radio, local admin routes and remote logout used to deadlock (`Entry.mu` held across the device round trip while `ble/next` needed it). The native smoke and `TestRemoteSimSynchronizes` now drive logout, diagnostics and tuning over the lease.
+## Meshtastic settings: test paths and remaining gaps
+
+- The native smoke connects the Meshtastic radio to a *named* simulator with automatic reconnect, so settings survive
+  the simulated reboot. For "written, unverified" it calls the tag-gated `SmokeControl.HoldMeshtasticSimulator`
+  (`desktop/smoke_hold.go`): after the radio reboots, a test-only poller takes the simulator's single connection
+  through the exported `meshtastic.SimulateAt`, so the hub cannot reconnect within 90 s; the UI must show the
+  warning, never success, and the radio reconnects after the hold is released. Not available to the Playwright
+  host test (no test hook in the console host).
+- **API gap (core):** section reads carry only the wire type. Enum value lists and MeshBridge policy bounds
+  (e.g. `hop_limit` 1–7, name byte limits) live in `internal/protocol/meshtastic/settings_rules.go` and the matrix
+  doc but are not returned, so the UIs offer a text field for enum names and the wire-type range for integers; the
+  server enforces the real bounds and its error is shown. Suggested: add `options` and `min`/`max`/`maxBytes` to
+  `FieldValue`.
+- **Behaviour to confirm (core):** enabling a DISABLED channel slot (role SECONDARY) without a PSK change is refused
+  as a secret edit ("explicit secret edit opt-in required"); with the per-write secret opt-in and a key it succeeds.
+  The UI asks for the opt-in; the smoke enables channel 1 with a key.
+- `section/plan` parses the full edit, so a change set containing a secret needs `allowSecrets` on the plan request as
+  well; both UIs send it.
+
+## Accessibility checks
+
+- QA D1 fixed: every element with `aria-label` has a role (`log` for the console and message streams, `region` for
+  history, scan results, diagnostics, remote data, sessions, channel slots and restore previews; React lists use
+  `list`/`listitem`). `test/e2e_browser_chat.py` (axe-core 4.14.1) passes all 9 scenarios; the Playwright smoke
+  runs axe on the React console view and the browser host MeshCore and Meshtastic views when `AXE_CORE` is set.
+- QA D2 fixed: composer validation errors stay in the alert region until the user edits the composer or a send
+  succeeds (browser `#historyError`; React composer alert).

@@ -1,7 +1,8 @@
-import React,{useState} from 'react';
-import {api,save,ask,openBackup,channelRoles,notRestorable,repeatOrderWarning,Protocol,State,Core,CoreChannel,DeviceSettings,DevicePolicy,RFSettings,ContactAdmin,LiveDisplay,LiveConfig,RestorePreview} from './api';
+import React,{useState,useRef} from 'react';
+import {api,save,ask,openBackup,channelRoles,notRestorable,repeatOrderWarning,Protocol,State,Core,CoreChannel,DeviceSettings,DevicePolicy,RFSettings,ContactAdmin,RestorePreview} from './api';
 import {Run,Field,Check,Records,Item,Status} from './ui';
 import {CoreAdmin,RemoteAdmin} from './meshcore';
+import {MeshtasticAdmin} from './meshtastic';
 
 type Props={radio:string;run:Run;busy:boolean};
 
@@ -9,12 +10,15 @@ type Props={radio:string;run:Run;busy:boolean};
 export function SettingsView({radio,state,protocol,run,busy}:Props&{state?:State;protocol:Protocol}){
  const ready=!!state?.ready&&protocol!=='raw';
  const core=protocol==='meshcore'?state?.meshcore:undefined;
+ const meshtasticSeen=useRef(false);
+ if(protocol!=='meshtastic')meshtasticSeen.current=false;else if(ready)meshtasticSeen.current=true;
  return <>
-  {ready&&state&&protocol==='meshtastic'?<MeshtasticSettings radio={radio} state={state} run={run} busy={busy}/>
+  {/* Meshtastic stays mounted while a rebooting write waits for the radio to come back (not ready meanwhile). */}
+  {protocol==='meshtastic'&&state&&(ready||state.connected||meshtasticSeen.current)?<MeshtasticSettings radio={radio} state={state} run={run} busy={busy}/>
    :ready&&core?<CoreSettings radio={radio} core={core} run={run} busy={busy}/>
    :<section><h2>Radio settings</h2><p>Connect and synchronize a Meshtastic or MeshCore radio to read or change its settings.</p></section>}
   <ReportPanel radio={radio} ready={ready} run={run} busy={busy}/>
-  <BackupPanel key={radio+protocol+String(ready)} radio={radio} ready={ready} meshtastic={protocol==='meshtastic'} maxChannels={core?.device.maxChannels} run={run} busy={busy}/>
+  {protocol==='meshcore'&&<BackupPanel key={radio+protocol+String(ready)} radio={radio} ready={ready} maxChannels={core?.device.maxChannels} run={run} busy={busy}/>}
  </>;
 }
 
@@ -36,66 +40,8 @@ function MeshtasticSettings({radio,state,run,busy}:Props&{state:State}){
    <h3>OLED diagnostics (reported settings)</h3>
    <p>{d?`OLED type ${d.oled} · timeout ${d.screenOnSeconds}s (0 = firmware default) · carousel ${d.carouselSeconds}s · flipped ${d.flip} · mode ${d.mode} · motion wake ${d.wakeOnMotion}`:'No display settings reported'}</p>
   </section>
-  <DisplayPanel key={'display'+radio+state.local} radio={radio} local={state.local} run={run} busy={busy}/>
-  <LocalConfigPanel key={'config'+radio+state.local} radio={radio} local={state.local} run={run} busy={busy}/>
+  <MeshtasticAdmin key={'mt-admin'+radio} radio={radio} run={run} busy={busy}/>
  </>;
-}
-
-function DisplayPanel({radio,local,run,busy}:Props&{local:number}){
- const [data,setData]=useState<LiveDisplay>(),[seconds,setSeconds]=useState(0),[flip,setFlip]=useState(false),[carousel,setCarousel]=useState(0),[bold,setBold]=useState(false),[wake,setWake]=useState(false),[status,setStatus]=useState('');
- const valid=data?.local===local;
- function act(write:boolean){
-  const old=data;if(write&&(!old||!valid))return;
-  run(async()=>{
-   if(write&&!await ask('Change the local radio display settings? The radio may reboot.'))return;
-   setData(undefined);setStatus('');
-   const v=write?await api<LiveDisplay>('meshtastic/display/set',radio,{local:old!.local,revision:old!.revision,confirm:true,screenOnSeconds:seconds,flip,carouselSeconds:carousel,bold,wakeOnMotion:wake}):await api<LiveDisplay>('meshtastic/display',radio);
-   setData(v);setSeconds(v.display.screenOnSeconds);setFlip(v.display.flip);setCarousel(v.display.carouselSeconds);setBold(v.display.bold);setWake(v.display.wakeOnMotion);
-   setStatus(write?'Verified display settings':'Live settings read');
-  });
- }
- return <section aria-labelledby="display-title"><h2 id="display-title">Local display administration</h2>
-  <form onSubmit={e=>{e.preventDefault();act(true)}}>
-   <button type="button" disabled={busy} onClick={()=>act(false)}>Read live display settings</button>
-   <Field label="Screen timeout (seconds)"><input type="number" min={0} max={4294967295} step={1} required value={seconds} disabled={busy||!valid} onChange={e=>setSeconds(Number(e.target.value))}/></Field>
-   <Field label="Carousel (seconds; 0 = off)"><input type="number" min={0} max={900} step={1} required value={carousel} disabled={busy||!valid} onChange={e=>setCarousel(Number(e.target.value))}/></Field>
-   <Check label="Flip display" value={flip} onChange={setFlip} disabled={busy||!valid}/>
-   <Check label="Bold heading" value={bold} onChange={setBold} disabled={busy||!valid}/>
-   <Check label="Wake on motion (supported hardware)" value={wake} onChange={setWake} disabled={busy||!valid}/>
-   <button disabled={busy||!valid}>Apply and verify</button>
-  </form>
-  <Status>{status}{status&&' · '}0 = firmware default; 4294967295 = always on</Status>
- </section>;
-}
-
-function LocalConfigPanel({radio,local,run,busy}:Props&{local:number}){
- const [section,setSection]=useState('device'),[live,setLive]=useState<LiveConfig>(),[values,setValues]=useState<Record<string,number>>({}),[status,setStatus]=useState('');
- const valid=live?.local===local&&live?.section===section;
- function act(write:boolean){
-  const old=live;const changes:Record<string,number>={};
-  if(write){
-   if(!old||!valid)return;
-   for(const f of old.fields)if(f.editable&&values[f.name]!==f.value)changes[f.name]=values[f.name];
-   if(!Object.keys(changes).length){setStatus('No changes');return}
-  }
-  run(async()=>{
-   if(write&&!await ask(`Change local ${section} settings? Position updates may be shared over the mesh and power settings may shut down the radio.`))return;
-   setLive(undefined);setStatus('');
-   const v=write?await api<LiveConfig>('meshtastic/config/set',radio,{local:old!.local,revision:old!.revision,section,confirm:true,changes}):await api<LiveConfig>('meshtastic/config?section='+section,radio);
-   setLive(v);setValues(Object.fromEntries(v.fields.map(f=>[f.name,f.value])));setStatus(write?'Verified configuration':'Live configuration read');
-  });
- }
- return <section aria-labelledby="config-title"><h2 id="config-title">Device, position and power configuration</h2>
-  <form onSubmit={e=>{e.preventDefault();act(true)}}>
-   <Field label="Section"><select disabled={busy} value={section} onChange={e=>{setSection(e.target.value);setLive(undefined);setStatus('')}}><option value="device">Device</option><option value="position">Position</option><option value="power">Power</option></select></Field>
-   <button type="button" disabled={busy} onClick={()=>act(false)}>Read live configuration</button>
-   {valid&&live?.fields.map(f=>f.boolean
-    ?<Check key={f.name} label={f.label} value={values[f.name]===1} disabled={busy||!f.editable} onChange={v=>setValues({...values,[f.name]:Number(v)})}/>
-    :<Field key={f.name} label={f.label}><input type="number" min={f.zeroDefault?0:f.min} max={f.editable?f.max:4294967295} step={1} required value={values[f.name]} disabled={busy||!f.editable} onChange={e=>setValues({...values,[f.name]:Number(e.target.value)})}/></Field>)}
-   <button disabled={busy||!valid}>Apply changes and verify</button>
-  </form>
-  <Status>{status}</Status>
- </section>;
 }
 
 function CoreSettings({radio,core,run,busy}:Props&{core:Core}){
@@ -233,13 +179,13 @@ function ChannelSettings({radio,core,run,busy}:Props&{core:Core}){
 
 const restorePrompt=(section:string)=>`Restore ${section} to this radio? This may replace a channel key or delete an empty-backed slot, restart the radio, or change location sharing. For RF changes confirm the settings are authorized for your location and board/antenna. Reconnect after modem changes.`;
 
-function BackupPanel({radio,ready,maxChannels,meshtastic,run,busy}:Props&{ready:boolean;maxChannels?:number;meshtastic:boolean}){
- const [password,setPassword]=useState(''),[channel,setChannel]=useState(''),[allChannels,setAllChannels]=useState(false),[extended,setExtended]=useState(false),[bundle,setBundle]=useState(''),[preview,setPreview]=useState<RestorePreview>(),[status,setStatus]=useState('');
+/** MeshCore encrypted local settings backup (Meshtastic uses the full backup in meshtastic.tsx). */
+function BackupPanel({radio,ready,maxChannels,run,busy}:Props&{ready:boolean;maxChannels?:number}){
+ const [password,setPassword]=useState(''),[channel,setChannel]=useState(''),[allChannels,setAllChannels]=useState(false),[bundle,setBundle]=useState(''),[preview,setPreview]=useState<RestorePreview>(),[status,setStatus]=useState('');
  const core=maxChannels!==undefined&&maxChannels>0;
  function passphrase(){const n=new TextEncoder().encode(password).length;if(n<16||n>1024)throw Error('Use a passphrase of 16–1024 bytes');return password}
  function create(){run(async()=>{
-  const body:{passphrase:string;channel?:number;allChannels?:boolean;extended?:boolean}={passphrase:passphrase()};
-  if(meshtastic&&extended)body.extended=true;
+  const body:{passphrase:string;channel?:number;allChannels?:boolean}={passphrase:passphrase()};
   if(core&&allChannels){if(!await ask('Include every channel secret in the encrypted backup? Keep the file and passphrase separate.'))return;body.allChannels=true}
   else if(core&&channel!==''){const n=Number(channel);if(!Number.isInteger(n)||n<0||n>=maxChannels!||n>=64)throw Error('Invalid channel slot');if(!await ask('Include this channel secret in the encrypted backup? Keep the file and passphrase separate.'))return;body.channel=n}
   const v=await api('settings/backup',radio,body);
@@ -262,7 +208,6 @@ function BackupPanel({radio,ready,maxChannels,meshtastic,run,busy}:Props&{ready:
    <Field label="Backup passphrase (16–1024 bytes)"><input type="password" autoComplete="new-password" maxLength={1024} value={password} disabled={busy||!ready} onChange={e=>setPassword(e.target.value)}/></Field>
    {core&&<Field label="Include MeshCore channel slot (optional; blank = exclude)"><input type="number" min={0} max={Math.min(63,maxChannels!-1)} step={1} placeholder="No channel" value={channel} disabled={busy||!ready||allChannels} onChange={e=>setChannel(e.target.value)}/></Field>}
    {core&&<Check label="Include all channel slots and secrets" value={allChannels} onChange={setAllChannels} disabled={busy||!ready}/>}
-   {meshtastic&&<Check label="Include supported Meshtastic device, position and power settings" value={extended} onChange={setExtended} disabled={busy||!ready}/>}
    <button disabled={busy||!ready} onClick={create}>Export encrypted backup</button>
   </div>
   <div className="toolbar">
@@ -273,9 +218,9 @@ function BackupPanel({radio,ready,maxChannels,meshtastic,run,busy}:Props&{ready:
    <pre tabIndex={0} aria-label="Restore differences">{JSON.stringify({current:preview.current,desired:preview.desired,channelKeyChanged:!!preview.channelKeyChanged,changedKeySlots:preview.changedKeySlots},null,2)}</pre>
    <h3>Restorable sections that differ</h3>
    {preview.sections.length?<div className="toolbar">{preview.sections.map(section=><button key={section} disabled={busy||!ready} onClick={()=>apply(section)}>Restore {section}</button>)}</div>:<p>None: the supported settings already match.</p>}
-   {!meshtastic&&<p className="muted">Restore order: {repeatOrderWarning} Restore each section separately and preview again in between.</p>}
+   {<p className="muted">Restore order: {repeatOrderWarning} Restore each section separately and preview again in between.</p>}
   </>}
-  {!meshtastic&&<details><summary>Not restorable from a backup</summary><Records label="Settings that are not restorable">{notRestorable.map(([what,why])=><Item key={what}>{what}: {why}</Item>)}</Records></details>}
+  {<details><summary>Not restorable from a backup</summary><Records label="Settings that are not restorable">{notRestorable.map(([what,why])=><Item key={what}>{what}: {why}</Item>)}</Records></details>}
   <Status>{status}</Status>
  </section>;
 }

@@ -66,7 +66,7 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
   }catch(e){if(mounted.current&&g===generation.current&&id===requestId.current)setPollError(message(e))}
  },[radio]);
  usePoll(poll,600);
- const autoKinds=['serial','tcp',nativeBLE];
+ const autoKinds=['serial','tcp',nativeBLE,'simulator'];
  const kind=(v:string)=>{setSpec(s=>({...s,kind:v,protocol:v===nativeBLE&&s.protocol==='raw'?'meshtastic':s.protocol,address:v===s.kind?s.address:''}));if(!autoKinds.includes(v))setAuto(false)};
  const change=(v:Partial<Spec>)=>setSpec(s=>({...s,...v}));
  const current=state?.spec?.protocol||spec.protocol;
@@ -87,10 +87,10 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
    </div>
    <form onSubmit={e=>{e.preventDefault();connect()}}>
     <Field label="Transport"><select value={spec.kind} disabled={busy||connectionLocked} onChange={e=>kind(e.target.value)}><option value="simulator">Simulator</option><option value="serial">USB / COM</option><option value="tcp">TCP</option><option value={nativeBLE}>Bluetooth (native)</option></select></Field>
-    <Field label={ble?'Bluetooth address (identifier)':'Address'}><input value={spec.address} list={ble?undefined:'ports'} disabled={busy||connectionLocked||spec.kind==='simulator'} onChange={e=>change({address:e.target.value})} placeholder={ble?'Select a scan result':'COM5 or host:4403'}/><datalist id="ports">{ports.map(p=><option key={p.address} value={p.address}>{p.name}{p.vid?` [${p.vid}:${p.pid}]`:''}</option>)}</datalist></Field>
+    <Field label={ble?'Bluetooth address (identifier)':'Address'}><input value={spec.address} list={ble?undefined:'ports'} disabled={busy||connectionLocked} onChange={e=>change({address:e.target.value})} placeholder={ble?'Select a scan result':spec.kind==='simulator'?'Optional name: keeps settings across reconnects':'COM5 or host:4403'}/><datalist id="ports">{ports.map(p=><option key={p.address} value={p.address}>{p.name}{p.vid?` [${p.vid}:${p.pid}]`:''}</option>)}</datalist></Field>
     <Field label={ble?'Firmware':'Protocol'}><select value={spec.protocol} disabled={busy||connectionLocked} onChange={e=>change({protocol:e.target.value as Spec['protocol']})}>{!ble&&<option value="raw">Raw console</option>}<option value="meshtastic">Meshtastic</option><option value="meshcore">MeshCore companion</option></select></Field>
     {!ble&&<Field label="Baud"><select value={spec.baud} disabled={busy||connectionLocked||spec.kind!=='serial'} onChange={e=>change({baud:Number(e.target.value)})}>{[9600,19200,38400,57600,115200,230400].map(v=><option key={v} value={v}>{v}</option>)}</select></Field>}
-    <Check label="Auto reconnect (USB/TCP/Bluetooth)" value={auto} onChange={setAuto} disabled={busy||connectionLocked||!autoKinds.includes(spec.kind)}/>
+    <Check label="Auto reconnect" value={auto} onChange={setAuto} disabled={busy||connectionLocked||!autoKinds.includes(spec.kind)}/>
     {!ble&&<button type="button" disabled={busy||connectionLocked} onClick={()=>run(async()=>{const p=await api<Port[]>('devices',radio);setPorts(p??[]);kind('serial');if(p?.length===1)change({address:p[0].address});if(!p?.length)throw Error('No serial ports found')})}>Scan ports</button>}
     <button disabled={busy||connectionLocked||(ble&&(scanning||!spec.address))}>Connect</button>
     <button type="button" disabled={busy} onClick={()=>run(async()=>{await api('disconnect',radio,{});await poll();await refresh()})}>Disconnect</button>

@@ -43,3 +43,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;backgr
 .remote-reason{color:#c5ac78}
 section progress{width:100%;max-width:420px;accent-color:var(--accent)}
 details summary{cursor:pointer;margin:10px 0}
+.warning{border:1px solid #e0b452;border-radius:5px;padding:8px 12px;margin:10px 0;color:#f3d48a}
+.warning p{margin:4px 0 0;color:var(--text)}
+.mt-fields{display:grid;gap:8px;width:100%}
+.field-row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:4px 0;border-bottom:1px solid var(--line)}
+.field-type{color:var(--muted);font-size:.8rem}
+.field-read-only,.field-unsupported{color:var(--muted)}
+.field-unsupported span:first-child::after{content:" (not editable in MeshBridge)"}
+.field-secret code{color:#f3d48a}

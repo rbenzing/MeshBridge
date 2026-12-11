@@ -80,7 +80,10 @@ func (s *smokeDialogs) dialogs() nativeDialogs {
 }
 
 // SmokeControl scripts the answer to the next OS prompt.
-type SmokeControl struct{ s *smokeDialogs }
+type SmokeControl struct {
+	s    *smokeDialogs
+	hold simulatorHold
+}
 
 func (c *SmokeControl) set(flag *bool) { c.s.mu.Lock(); *flag = true; c.s.mu.Unlock() }
 
@@ -92,6 +95,16 @@ func (c *SmokeControl) CancelNext() { c.set(&c.s.cancelNext) }
 
 // ReuseNext makes the next save dialog return the previously saved (existing) file.
 func (c *SmokeControl) ReuseNext() { c.set(&c.s.reuseNext) }
+
+// LastPrompt returns the text of the most recent native confirmation.
+func (c *SmokeControl) LastPrompt() string {
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+	if len(c.s.prompts) == 0 {
+		return ""
+	}
+	return c.s.prompts[len(c.s.prompts)-1]
+}
 
 // This entire file is excluded from normal releases. Always use fresh simulator
 // databases, not a user's real radios, profiles, or chat history.
@@ -197,13 +210,19 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	if e != nil || !strings.Contains(history, "Echo: native-chat-smoke") || !strings.Contains(history, "native-offline-draft") {
 		return fmt.Errorf("chat evidence missing: %v", e)
 	}
-	display, e := d.Request("meshtastic/display", "second", "")
-	if e != nil || !strings.Contains(display, `"carouselSeconds":45`) {
-		return fmt.Errorf("display write evidence missing: %v %s", e, display)
+	// Meshtastic settings written through the section editor (named simulator keeps them across reboots).
+	for route, want := range map[string]string{
+		"meshtastic/section?section=channel.0":       `"value":"smoke-ch"`,
+		"meshtastic/section?section=channel.1":       `"value":"smoke-ch1"`,
+		"meshtastic/section?section=owner":           `"value":"Smoke Owner"`,
+		"meshtastic/section?section=config.position": `"path":"position_broadcast_secs"`,
+	} {
+		if got, err := d.Request(route, "second", ""); err != nil || !strings.Contains(got, want) {
+			return fmt.Errorf("Meshtastic settings evidence %s missing %s: %v %.400s", route, want, err, got)
+		}
 	}
-	config, e := d.Request("meshtastic/config?section=device", "second", "")
-	if e != nil || !strings.Contains(config, `"name":"nodeInfoInterval"`) || !strings.Contains(config, `"value":7200`) {
-		return fmt.Errorf("device config write evidence missing: %v %s", e, config)
+	if got, err := d.Request("meshtastic/section?section=channel.1", "second", ""); err != nil || strings.Contains(got, "AAECAwQFBgcICQoLDA0ODw") || !strings.Contains(got, `"redacted":true`) {
+		return fmt.Errorf("channel key not redacted by default: %v", err)
 	}
 	device, e := d.Request("meshcore/device", "third", "")
 	for _, want := range []string{`"name":"Native smoke core"`, `"power":14`, `"latE6":12500000`, `"lonE6":-45250000`, `"manualContacts":1`} {
@@ -265,7 +284,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	s.mu.Lock()
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
-	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "Restore display", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning"} {
+	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "REBOOTS the radio", "Restore config.lora", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning"} {
 		if !strings.Contains(prompts, want) {
 			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
 		}

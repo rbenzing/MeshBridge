@@ -1,0 +1,19 @@
+=== RUN   TestWindowsNativeNotificationE2E
+    notify_windows_e2e_test.go:358: opt-out (default): arrivals on both radios produce no OS notification and no icon
+    notify_windows_e2e_test.go:371: opt-in: icon registered with the shell; earlier arrivals are not replayed
+    notify_windows_e2e_test.go:383: all-radio unread: one arrival on each radio is reported as a content-free count
+    notify_windows_e2e_test.go:398: OS notification 25774 from "application.test.exe": ["MeshBridge" "4 new mesh message(s). Open MeshBridge to view."]
+    notify_windows_e2e_test.go:404: opt-out: disabling removes icon, window and the delivered notifications; later arrivals are silent
+    notify_windows_e2e_test.go:418: shutdown: application Close removes the icon and the delivered notification
+--- PASS: TestWindowsNativeNotificationE2E (32.32s)
+=== RUN   TestWindowsNativeNotificationProcessExit
+=== RUN   TestWindowsNativeNotificationProcessExit/close
+    notify_windows_e2e_test.go:513: close exit: shell reports no icon; notification withdrawn 6 s after exit
+=== RUN   TestWindowsNativeNotificationProcessExit/abrupt
+    notify_windows_e2e_test.go:513: abrupt exit: shell reports no icon; notification withdrawn 6 s after exit
+--- PASS: TestWindowsNativeNotificationProcessExit (18.47s)
+    --- PASS: TestWindowsNativeNotificationProcessExit/close (9.20s)
+    --- PASS: TestWindowsNativeNotificationProcessExit/abrupt (9.28s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/application	51.594s
+exit 0 (MESHBRIDGE_WINDOWS_NOTIFY_E2E=1 go test -count=1 -v -run TestWindowsNative ./internal/application/) at 66dd5cb + test fix

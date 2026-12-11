@@ -703,9 +703,6 @@ func TestPrivilegedOperations(t *testing.T) {
 }
 
 func TestCapabilities(t *testing.T) {
-	if !strings.HasPrefix(mt.SimulatorFirmware, MeshtasticValidatedFirmware+".") {
-		t.Fatal("validated Meshtastic release differs from the simulated firmware pin")
-	}
 	h := New(nil)
 	t.Cleanup(h.Close)
 	e, _ := h.Get("")
@@ -718,7 +715,7 @@ func TestCapabilities(t *testing.T) {
 	if c, err = h.Capabilities(e, ""); err != nil {
 		t.Fatal(err)
 	}
-	if c.Protocol != "meshtastic" || !c.Ready || !c.Firmware.InRange || c.Firmware.Validated.Min != MeshtasticValidatedFirmware || c.Firmware.Reported != mt.SimulatorFirmware {
+	if c.Protocol != "meshtastic" || !c.Ready || !c.Firmware.InRange || c.Firmware.Validated.Min != mt.ValidatedFirmware().Min || c.Firmware.Reported != mt.SimulatorFirmware {
 		t.Fatalf("%+v", c.Firmware)
 	}
 	items := map[string]Capability{}
@@ -726,7 +723,7 @@ func TestCapabilities(t *testing.T) {
 	for _, a := range c.Areas {
 		for _, it := range a.Items {
 			items[it.ID] = it
-			if a.ID != "backup" {
+			if a.ID != "backup" && a.ID != "maintenance" && a.ID != "remote-admin" {
 				sections++
 			}
 		}
@@ -746,12 +743,26 @@ func TestCapabilities(t *testing.T) {
 	if _, err = h.Capabilities(e, simRepeaterKey); err == nil {
 		t.Fatal("remote capabilities on Meshtastic")
 	}
-	if r, ok := release("v2.7.26.54e0d8d-sim"); !ok || r != "2.7.26" {
-		t.Fatal(r)
+	for _, id := range []string{"meshtastic.remove-node", "meshtastic.set-fixed-position", "meshtastic.reboot", "meshtastic.factory-reset-device", "meshtastic.remote-reboot"} {
+		if it, ok := items[id]; !ok || !it.Write || it.Unavailable != "" {
+			t.Fatalf("%s: %+v", id, it)
+		}
 	}
-	for _, bad := range []string{"", "2.7", "x.y.z", "2.7.x"} {
-		if _, ok := release(bad); ok {
-			t.Fatal(bad)
+	if it := items["meshtastic.factory-reset-device"]; it.Risk != approval.Destructive || strings.Join(it.Requires, ",") != "approval,typedAcknowledgement" {
+		t.Fatalf("%+v", it)
+	}
+	// Firmware outside the validated range: reported from the device state,
+	// and every write is unavailable with the session's reason.
+	h2, e2 := meshtasticHub(t, mt.NewSimDevice(mt.SimOptions{Firmware: "2.6.11.abc"}), serialSpec, true)
+	c2, err := h2.Capabilities(e2, "")
+	if err != nil || c2.Firmware.InRange || c2.Firmware.Reported != "2.6.11.abc" || !strings.Contains(c2.Firmware.Note, "outside the validated range") {
+		t.Fatalf("%+v %v", c2.Firmware, err)
+	}
+	for _, a := range c2.Areas {
+		for _, it := range a.Items {
+			if it.Write {
+				t.Fatalf("%s writable on unvalidated firmware", it.ID)
+			}
 		}
 	}
 

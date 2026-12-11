@@ -57,6 +57,12 @@ var routes = map[string]string{
 	"admin/plan": "POST", "admin/execute": "POST",
 	// Hardware diagnostics (docs/DIAGNOSTICS.md); none writes to a radio.
 	"diagnostics/codes": "GET", "diagnostics/decode": "POST", "diagnostics/capture": "POST", "diagnostics/environment": "POST", "diagnostics/report": "POST",
+	// Meshtastic maintenance (write-class operations; the others use admin/*)
+	// and remote node administration (long routes).
+	"meshtastic/device-state": "GET", "meshtastic/operation": "POST",
+	"meshtastic/remote/state": "POST", "meshtastic/remote/section": "POST", "meshtastic/remote/plan": "POST", "meshtastic/remote/set": "POST",
+	// MeshCore maintenance outside the approval routes.
+	"meshcore/device-pin": "POST", "meshcore/remote/clear-stats": "POST", "meshcore/identity/export": "POST", "meshcore/reconnect-check": "GET",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.

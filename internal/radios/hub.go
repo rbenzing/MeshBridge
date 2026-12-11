@@ -47,6 +47,9 @@ type Entry struct {
 	// connection state (audit.go). Both are guarded by mu.
 	epoch     uint64
 	inventory string
+	// coreCheck is the MeshCore reconnect expectation and last check
+	// (meshcore_operations.go), guarded by mu.
+	coreCheck CoreReconnectStatus
 }
 type Summary struct {
 	ID        string         `json:"id"`
@@ -84,6 +87,14 @@ func NewWithHistory(initial *session.Manager, history *chat.Store) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{history: history, entries: map[string]*Entry{"default": {ID: "default", Manager: initial}}, owners: map[string]string{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), dial: transport.Open,
 		approvals: approval.New(), ops: map[string]AdminOperation{}}
+	if err := h.registerMeshtasticOperations(); err != nil {
+		panic("radios: built-in operation registration: " + err.Error()) // a programming error, caught by tests
+	}
+	for _, op := range coreOperations() {
+		if err := h.RegisterOperation(op); err != nil {
+			panic("radios: built-in operation registration: " + err.Error())
+		}
+	}
 	if history != nil {
 		initial.SetHistory("default", history.Observe)
 		initial.SetNetworkKey(history.NetworkKey())
@@ -355,9 +366,14 @@ func (h *Hub) loop() {
 						e.lastError = ""
 					}
 					report, due := h.inventoryDue(e, s)
+					check := s.Ready && s.Spec.Protocol == "meshcore" && e.coreCheck.Pending != nil
 					e.mu.Unlock()
 					if due {
 						h.recordInventory(report)
+					}
+					if check {
+						h.workers.Add(1)
+						go func(e *Entry) { defer h.workers.Done(); h.checkCoreReconnect(e) }(e)
 					}
 					continue
 				}

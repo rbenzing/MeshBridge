@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/rbenzing/meshbridge/internal/storage"
 	"github.com/rbenzing/meshbridge/internal/transport"
 	"io"
@@ -24,7 +25,7 @@ type Profiles struct {
 	items  map[string]Profile
 	db     *storage.DB
 	crypto *profileCipher
-	lock   string
+	lock   *storage.Lock
 	closed bool
 }
 
@@ -52,10 +53,11 @@ func OpenProfilesSQLite(legacy string) (*Profiles, error) {
 	if e := os.MkdirAll(filepath.Dir(legacy), 0700); e != nil {
 		return nil, e
 	}
-	p.lock = legacy + ".sqlite3.lock"
-	if e := os.Mkdir(p.lock, 0700); e != nil {
-		return nil, e
+	l, e := storage.AcquireLock(legacy + ".sqlite3.lock")
+	if e != nil {
+		return nil, fmt.Errorf("profiles lock: %w", e)
 	}
+	p.lock = l
 	ok := false
 	defer func() {
 		if !ok {
@@ -111,8 +113,8 @@ func (p *Profiles) Close() error {
 	if p.db != nil {
 		e = p.db.Close()
 	}
-	if p.lock != "" {
-		e = errors.Join(e, os.Remove(p.lock))
+	if p.lock != nil {
+		e = errors.Join(e, p.lock.Release())
 	}
 	return e
 }

@@ -1,9 +1,11 @@
 package application
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 )
 
 const MaxExportSize = 8 * 1024 * 1024
@@ -22,6 +24,18 @@ func ExportFormat(kind, contents string) (filename, pattern string, err error) {
 		return "meshbridge-settings-report.json", "*.json", nil
 	case "history":
 		return "meshbridge-history.json", "*.json", nil
+	case "audit-json":
+		return "meshbridge-audit.json", "*.json", nil
+	case "audit-csv":
+		return "meshbridge-audit.csv", "*.csv", nil
+	case "meshcore-identity":
+		// The sealed key from meshcore/identity/export (base64 text); it opens
+		// only with the passphrase it was sealed with.
+		text := strings.TrimSpace(contents)
+		if b, err := base64.StdEncoding.Strict().DecodeString(text); err != nil || len(b) == 0 || len(text) > 4096 {
+			return "", "", errors.New("identity key export must be the sealed key from MeshBridge")
+		}
+		return "meshcore-identity.mbid", "*.mbid", nil
 	default:
 		return "", "", errors.New("unsupported export type")
 	}

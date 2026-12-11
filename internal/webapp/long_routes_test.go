@@ -31,7 +31,9 @@ func TestLongRoutesAreRemoteOnly(t *testing.T) {
 		// A traceroute waits for a reply relayed across the mesh.
 		"observe/traceroute": true,
 		// A privileged operation (reboot, reset) waits for the radio to return.
-		"admin/execute": true}
+		"admin/execute": true,
+		// Meshtastic remote administration waits for replies over the mesh.
+		"meshtastic/remote/state": true, "meshtastic/remote/section": true, "meshtastic/remote/plan": true, "meshtastic/remote/set": true}
 	for path := range LongRoutes {
 		if meshtastic[path] {
 			continue
@@ -40,7 +42,7 @@ func TestLongRoutesAreRemoteOnly(t *testing.T) {
 			t.Fatal("unexpected long route", path)
 		}
 	}
-	if len(LongRoutes) != 6+len(meshtastic) || LongRouteTimeout <= 150*time.Second {
+	if len(LongRoutes) != 7+len(meshtastic) || LongRouteTimeout <= 150*time.Second {
 		t.Fatal("long route bound must exceed the protocol's 150 s operation bound")
 	}
 	if LongRouteTimeout <= session.TracerouteTimeout {

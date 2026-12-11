@@ -57,6 +57,13 @@ type AdminOperation struct {
 	// Target optionally names the receipt target (a partition, a slot) from
 	// the parameters. It must not return identifiers or secret values.
 	Target func(json.RawMessage) string
+	// Subject optionally names another node the operation addresses (a
+	// remote node); receipts keep it encrypted and return it only on request.
+	Subject func(json.RawMessage) string
+	// Describe optionally describes a successful result for the receipt;
+	// a non-empty Outcome there replaces "verified" (for example "unverified"
+	// for a command whose effect cannot be read back).
+	Describe func(any) audit.Final
 }
 
 // OperationContext is what an operation's functions receive. None of them is
@@ -78,6 +85,9 @@ var builtinOperations = map[string]bool{
 	"settings.restore": true, "meshcore.channel.set": true, "meshcore.device.set": true, "meshcore.contacts.set": true,
 	"meshcore.tuning.set": true, "meshcore.autoadd.set": true, "meshcore.customvar.set": true, "meshcore.radio-options.set": true,
 	"meshcore.advert": true, "meshcore.contact.operation": true, "meshcore.remote.set": true, "meshcore.remote.password": true,
+	"meshtastic.remote.set": true, "meshtastic.remove-node": true, "meshtastic.set-favorite-node": true, "meshtastic.remove-favorite-node": true,
+	"meshtastic.set-ignored-node": true, "meshtastic.remove-ignored-node": true, "meshtastic.set-fixed-position": true, "meshtastic.remove-fixed-position": true,
+	"meshcore.device-pin": true, "meshcore.remote.clear-stats": true, "meshcore.identity-export": true, "meshcore.reconnect-check": true,
 }
 
 // RegisterOperation adds op to the registry. It refuses incomplete or
@@ -212,6 +222,9 @@ func (h *Hub) ExecuteOperation(e *Entry, id string, params json.RawMessage, toke
 		target = op.Target(p)
 	}
 	b := audit.Begin{Protocol: op.Protocol, Operation: op.ID, Target: target, Risk: string(op.Risk), Approved: token != ""}
+	if op.Subject != nil {
+		b.Subject = op.Subject(p)
+	}
 	if acknowledgement != "" {
 		b.Acknowledged = []string{"typedAcknowledgement"}
 	}
@@ -224,5 +237,5 @@ func (h *Hub) ExecuteOperation(e *Entry, id string, params json.RawMessage, toke
 			return nil, err
 		}
 		return op.Execute(ctx, p)
-	}, nil)
+	}, op.Describe)
 }

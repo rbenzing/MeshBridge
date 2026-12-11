@@ -194,7 +194,7 @@ func classify(err error, protocol string) (audit.Outcome, string) {
 			return audit.Unverified, "unverified"
 		case strings.Contains(msg, "reports a different"):
 			return audit.Failed, "readback-mismatch"
-		case strings.Contains(msg, "not written"), strings.Contains(msg, "not committed"):
+		case strings.Contains(msg, "not written"), strings.Contains(msg, "not committed"), strings.Contains(msg, "not executed"):
 			return audit.Failed, "radio-rejected"
 		}
 		if r, ok := match(msg, refusalRules); ok {
@@ -242,7 +242,11 @@ func audited[T any](h *Hub, e *Entry, b audit.Begin, run func() (T, error), desc
 	if opErr == nil && describe != nil {
 		f = describe(v)
 	}
-	f.Outcome, f.ErrorClass = classify(opErr, b.Protocol)
+	// A successful call is verified unless describe says otherwise (for
+	// example a command whose effect cannot be read back).
+	if opErr != nil || f.Outcome == "" {
+		f.Outcome, f.ErrorClass = classify(opErr, b.Protocol)
+	}
 	if ferr := store.Finish(id, f); ferr != nil {
 		return v, &ReceiptError{Receipt: id, Outcome: f.Outcome, Op: opErr, Err: ferr}
 	}

@@ -14,7 +14,7 @@ Every administrative action has a risk class:
 | `disruptive` | Drops the link or restarts the radio on purpose (reboot, shutdown). | A server-issued approval from the plan step. |
 | `destructive` | Loses data or identity (factory reset, node database reset, identity key import, firmware flash or erase). | A server-issued approval **and** the typed acknowledgement text the plan response defines. |
 
-Every existing administrative route is `write`. No disruptive or destructive operation is registered yet: the device reboot/factory reset and firmware flashing work of other packages registers through the mechanism below.
+Settings and node-database routes are `write`. The disruptive and destructive operations are registered at hub creation (section 8) and run only through `admin/plan` and `admin/execute`. A fourth receipt risk, `secret`, marks an operation that releases secret material (the sealed MeshCore identity key export); it needs no approval token but the confirm flag and a passphrase.
 
 ### Approvals
 
@@ -84,6 +84,8 @@ Every administrative write made through the hub records a receipt. A **pending**
 | `unverified` | Something may have reached the radio but the result is unknown (lost acknowledgement, the radio did not return after a restart, link dropped mid-operation). |
 | `refused` | Rejected before anything was written: validation, confirmation, stale state, identity, availability, approval, or the receipt itself. |
 | `failed` | The radio rejected the write, or the readback differs from the request. |
+
+A successful call can still be recorded as `unverified` when its effect cannot be read back: class `pending-reconnect` (a MeshCore reboot, factory reset or identity import ended the session; the next connection's `meshcore.reconnect-check` receipt records the check) and `not-confirmable` (MeshCore remote reboot, a statistics reset without the exact firmware confirmation).
 
 `errorClass` is one of `confirmation`, `stale`, `identity`, `unavailable`, `unsupported`, `validation`, `approval`, `audit`, `radio-rejected`, `readback-mismatch`, `unverified`, `refresh-failed` (written and verified, but the read that refreshes the response failed) and `unclassified`. Error text is never stored (it can contain identifiers).
 
@@ -220,7 +222,7 @@ The capability document for the selected radio, built from the Meshtastic sectio
 }
 ```
 
-- `firmware.basis` is `firmware-release` for Meshtastic (validated release 2.7.26; `inRange` compares major.minor.patch) and `companion-protocol-version` for MeshCore (the audited `FIRMWARE_VER_CODE` range). Meshtastic writes are not gated by version: outside the range `note` says so.
+- `firmware.basis` is `firmware-release` for Meshtastic and `companion-protocol-version` for MeshCore (the audited `FIRMWARE_VER_CODE` range). For Meshtastic the values come from the session's `MeshtasticDeviceState` (`mt.ValidatedFirmware`, `mt.CheckFirmware`): `reported`, `inRange` and `note` (the session's reason). Outside the range every Meshtastic write and maintenance item is `write: false` with that reason as `unavailable` (the session refuses them).
 - Meshtastic areas are `config`, `module`, `channels`, `owner` (one item per section; `reboot` is `always`, `never` or `when-changed`; for `when-changed` the plan route says whether a particular change restarts the radio) and `backup`. MeshCore areas are `local-admin`, `backup` and `remote-admin`; with `key`, `remote-admin` lists that contact's gates and every allowlisted remote setting for its role and session. Registered operations appear in their own areas (`requires` is `approval`, plus `typedAcknowledgement` when destructive).
 - `unavailable` explains why an item cannot be read or written now (not connected, unsupported section, version gate, role, login).
 
@@ -270,6 +272,46 @@ Errors: `unknown operation "x"`, `<id> requires a synchronized <protocol> radio`
 
 Request: `{"operation": "...", "params": {...}, "approval": "<token>", "acknowledgement": "ERASE RADIO"}`. The params must be equal to the planned ones. Response: `{"operation": "...", "result": <operation result>}`. Errors (each also recorded as a refused receipt): `approval unknown, already used or issued before a restart; plan the operation again`, `approval expired; ...`, `approval does not match this radio, session, operation or parameters; ...`, `acknowledgement text does not match; ...`, and `audit receipt could not be recorded, so nothing was sent to the radio: ...`.
 
+## 8. Maintenance, identity and remote operations (second pass)
+
+Registered privileged operations (`admin/plan` + `admin/execute`; parameters in `params`):
+
+| Operation | Risk | Typed acknowledgement | `params` | After |
+|---|---|---|---|---|
+| `meshtastic.reboot` | disruptive | | `local`, `revision` (from `GET meshtastic/device-state`) | restart verified after automatic reconnect |
+| `meshtastic.shutdown` | disruptive | | `local`, `revision` | acknowledged; the session ends and the hub turns automatic reconnect off for that radio |
+| `meshtastic.factory-reset-config` | destructive | `RESET CONFIGURATION` | `local`, `revision` | verified region UNSET; the inventory record is retired and the radio is inventoried as a new device |
+| `meshtastic.factory-reset-device` | destructive | `ERASE DEVICE` | `local`, `revision` | as above (new key pair at the next region set) |
+| `meshtastic.nodedb-reset` | destructive | `RESET NODE DATABASE` | `local`, `revision`, `keepFavorites` | node list verified after the restart |
+| `meshtastic.remote-reboot` | disruptive | | `local`, `target {node, publicKey}` | `reachable` (the node answers again; a remote restart cannot be proven) |
+| `meshcore.reboot` | disruptive | | `identity` | session ends; next connection checks the same identity |
+| `meshcore.factory-reset` | destructive | `FACTORY RESET` | `identity` | session ends; next connection must show a new identity, which retires the old inventory record |
+| `meshcore.identity-import` | destructive | `REPLACE IDENTITY` | `identity`, `bundle` (sealed key, base64), `passphrase` | session ends; next connection must show the imported identity |
+| `meshcore.remote-reboot` | disruptive | | `identity`, `key` | dispatched only (`unverified`/`not-confirmable`); the approval stands for the strand-risk acknowledgement |
+
+Local Meshtastic restarts need automatic reconnect (`Available` says so otherwise). The plan checks the device revision and returns a plain-language impact statement. The identity-import passphrase is part of the approved parameters: it is bound by keyed digest only, never stored or echoed, and the plan's impact statement shows only shortened public keys.
+
+Write-class routes (confirm contract, receipt per attempt):
+
+| Route | Body | Receipt |
+|---|---|---|
+| `GET meshtastic/device-state` | | none (read): `{local, firmware, model, rebootCount, support, revision, operations, regions}` |
+| `POST meshtastic/operation` | `{operation, local, revision, confirm, node?, position?}` for `remove-node`, `set-favorite-node`, `remove-favorite-node`, `set-ignored-node`, `remove-ignored-node`, `set-fixed-position`, `remove-fixed-position`; other operations are refused with a pointer to `admin/plan` | `meshtastic.<operation>`; the node is the subject; coordinates are never recorded |
+| `POST meshtastic/remote/state`, `meshtastic/remote/section`, `meshtastic/remote/plan` (long) | `{target}`, `{target, section}`, a `MeshtasticRemoteEdit` | none (reads, plan) |
+| `POST meshtastic/remote/set` (long) | `MeshtasticRemoteEdit` (`confirmStrandRisk`, `confirmReboot`, `allowSecrets` as the plan says) | `meshtastic.remote.set`, subject the node |
+| `POST meshcore/device-pin` | `{identity, pin | resetToDefault, confirm}` | `meshcore.device-pin`, change `pin`; the PIN is never recorded or returned |
+| `POST meshcore/remote/clear-stats` (long) | `{identity, key, confirm}` | `meshcore.remote.clear-stats` |
+| `POST meshcore/identity/export` | `{identity, confirm, passphrase}` (16-1024 bytes) | `meshcore.identity-export`, risk `secret`; returns `{bundle (base64 of the sealed key), identity}` |
+| `GET meshcore/reconnect-check` | | none: `{pending?, last?, error?, at?}` |
+
+The desktop save dialog accepts the kinds `audit-json`, `audit-csv` and `meshcore-identity` (`application.ExportFormat`).
+
+Remote Meshtastic writes can take longer than the 160 s long-route bound in the worst case (four 60 s exchanges plus the settle time); the HTTP response then says the outcome is uncertain while the receipt still records the final outcome.
+
+**Inventory after a reset.** `audit.Store.RetireDevice(protocol, identity, reason)` moves the record and its firmware history to a new opaque ID with `retired` and `retiredBy` set and appends a `reset` firmware event; the next connection records the radio as a new device (`first-seen`). Receipts keep the device ID of protocol and identity, so receipts of a Meshtastic radio whose node number survived a reset share that ID with its new incarnation.
+
+**MeshCore error classification.** The MeshCore package still exports no typed errors or sentinels for these outcomes (its remote timeout sentinel is unexported), so `radios.classify` keeps matching its documented messages.
+
 ## 7. Verification status
 
-Implemented and tested with simulators only (`internal/approval`, `internal/audit`, `internal/radios/audit_test.go`, `internal/webapp/admin_routes_test.go`, `internal/application/audit_test.go`). Not verified: physical radios, Windows DPAPI behaviour of the new key under another account, the desktop UI (being redesigned; it builds on this API), and the reboot/factory-reset/firmware operations, which are not implemented in this change and will register through `RegisterOperation`.
+Implemented and tested with simulators only (`internal/approval`, `internal/audit`, `internal/radios/audit_test.go`, `internal/webapp/admin_routes_test.go`, `internal/application/audit_test.go`). Not verified: physical radios, Windows DPAPI behaviour of the new key under another account, the desktop UI (being redesigned; it builds on this API), and the firmware manager integration (firmware jobs), which is not implemented yet.

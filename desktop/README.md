@@ -11,6 +11,16 @@ whose methods are the whole renderer-to-native surface:
 | `OpenBackup()` | Native open dialog for encrypted settings backups; Go reads at most 64 KiB and accepts only `{"bundle": "<string>"}`; the renderer never sees a path |
 | `Confirm(message)` | Native Win32 Yes/No prompt (default No) used for every destructive, transmit or radio-write action |
 | `SetUnreadTitle(total)` | Shows the unread total in the native window title |
+| `ImportMapPackage()` | Native open dialog for an offline map package; Go validates and copies it into the map store |
+| `GetPreferences()` / `SetPreferences(json)` | Desktop preferences (theme, experience level, onboarding state, last location); strict schema version 1, at most 16 KiB, unknown keys refused; `SetPreferences` also applies a changed theme to the native title bar |
+| `SetCloseGuard(message)` | Reason shown before quitting (at most 512 bytes; `""` clears it); a guarded quit asks "Quit MeshBridge?" with default No |
+
+**Preferences and window state** are stored in `desktop-preferences.json` beside the profile database
+(`%APPDATA%\MeshBridge\` by default), written atomically (temporary file + rename). The file holds no secrets, radio
+identities or message content. The window size, position and maximised state in it are Go-owned: recorded when the
+window closes (not while minimised), restored at launch when at least 100×100 px of the saved rectangle is on a
+monitor, otherwise the window is centred; default 1280×800, minimum 800×600. WebView zoom stays enabled. The page
+theme is set before first paint (`theme-boot.js`, from the last applied preference or the system setting).
 
 UI-provided and device-supplied strings are rendered as React text, never HTML. Do not run the desktop and the
 browser host against the same databases at the same time.

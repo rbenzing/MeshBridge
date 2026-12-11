@@ -10,6 +10,10 @@ export type Native={
  SetUnreadTitle:(total:number)=>Promise<void>;
  /** Native open dialog, then a validated copy into the map package store. Resolves the package name, '' if cancelled. */
  ImportMapPackage:()=>Promise<string>;
+ // desktop/preferences.go and window.go. Optional: feature-detected, so a host without them degrades with a reason.
+ GetPreferences?:()=>Promise<string>;
+ SetPreferences?:(prefs:string)=>Promise<void>;
+ SetCloseGuard?:(message:string)=>Promise<void>;
 };
 declare global {interface Window{go?:{main?:{Desktop?:Native}}}}
 export function binding():Native{const b=window.go?.main?.Desktop;if(!b)throw Error('Native Wails connection unavailable');return b}
@@ -22,3 +26,8 @@ export function ask(message:string){return binding().Confirm(message)}
 export function setUnreadTitle(total:number){return binding().SetUnreadTitle(total)}
 /** Imports an offline map package chosen in a native open dialog. Resolves the package name, '' when cancelled. */
 export function importMapPackage(){return binding().ImportMapPackage()}
+/** The preferences binding pair, or undefined when this host does not provide it. */
+export function preferencesBinding(){
+ const b=window.go?.main?.Desktop,get=b?.GetPreferences,set=b?.SetPreferences;
+ return typeof get==='function'&&typeof set==='function'?{get:()=>get.call(b),set:(prefs:string)=>set.call(b,prefs)}:undefined;
+}

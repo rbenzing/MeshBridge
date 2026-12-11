@@ -1,60 +1,104 @@
-:root{color-scheme:dark;--bg:#101722;--panel:#1b2534;--line:#344255;--text:#e3ecf6;--muted:#aebfd2;--accent:#78d6bd;--danger:#ffb6a9}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
-header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:18px 24px;border-bottom:1px solid var(--line)}
-header strong{font-size:22px;color:var(--accent)}
-#status{margin-left:auto}
-main{max-width:1200px;margin:20px auto;padding:0 16px;display:grid;gap:16px}
-section{background:var(--panel);border:1px solid var(--line);padding:18px;border-radius:9px}
-h1,h2{margin:0 0 16px;font-size:19px}
-h3{margin:16px 0 10px;font-size:16px}
+/* Pre-redesign desktop views restyled through the design tokens (docs/ux/07-implementation-plan.md step S2): same
+   structure and DOM, colours and metrics from styles/tokens.css. Removed with those views (§11). */
+header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 24px;background:var(--color-bg-sidebar);border-bottom:1px solid var(--color-border-subtle);font-size:var(--text-sm);color:var(--color-text-secondary)}
+header strong{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--color-text)}
+#status{margin-left:auto;color:var(--color-text);font-weight:var(--weight-medium)}
+main{max-width:1200px;margin:20px auto;padding:0 32px;display:grid;gap:16px}
+section{background:var(--color-bg-panel);border:1px solid var(--color-border-subtle);padding:16px 20px;border-radius:var(--radius-md)}
+/* Old panels nest headed groups inside a section; they are separated by a divider, never drawn as boxes. */
+section+section{margin-top:16px}
+section section{background:none;border:0;border-top:1px solid var(--color-border-subtle);border-radius:0;padding:16px 0 0;margin-top:16px}
+h1,h2{margin:0 0 12px}
+section h2:not(:first-child){margin-top:20px}
+h1{font-size:var(--text-xl)}
+h2{font-size:var(--text-lg)}
+h3{margin:16px 0 8px;font-size:var(--text-md)}
+section p,section ul{margin:8px 0}
 form,.toolbar,fieldset{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
-.toolbar{margin-bottom:10px}
-fieldset{border:1px solid var(--line);border-radius:5px;padding:10px;margin:0}
-legend{padding:0 4px;color:var(--muted)}
-label{display:grid;gap:5px}
-label.check{display:flex;align-items:center;gap:6px}
-input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid #536176;border-radius:5px;padding:9px}
-button{cursor:pointer;background:#254d50}
-button:disabled{opacity:.5;cursor:not-allowed}
-/* Accessibility: every keyboard-focusable element shows a visible focus ring. */
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;background:#0b111a;padding:12px;border-radius:5px;color:#a2e6ce}
-.preview{color:#c5ac78;font-size:.85rem}
-.nav{display:flex;gap:8px;flex-wrap:wrap}
-.nav button[aria-current=page]{background:#346c68;outline:1px solid var(--accent)}
-.error{color:var(--danger);overflow-wrap:anywhere}
-.muted{color:var(--muted);font-size:.9rem}
-.records{max-height:50vh;overflow:auto;margin:12px 0}
-.record{padding:9px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.record p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
-.record small{color:var(--muted);overflow-wrap:anywhere}
+.toolbar{margin-bottom:12px}
+fieldset{border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:12px;margin:0}
+legend{padding:0 4px;color:var(--color-text-secondary);font-size:var(--text-sm)}
+label{display:grid;gap:4px;font-size:var(--text-sm);color:var(--color-text-secondary)}
+label.check{display:flex;align-items:center;gap:8px;min-height:var(--control-h);font-size:var(--text-md);color:var(--color-text);cursor:pointer}
+input,select,textarea{min-height:var(--control-h);padding:5px 8px;border:1px solid var(--color-border-control);border-radius:var(--radius-sm);background:var(--color-bg-raised);color:var(--color-text);font-size:var(--text-md);transition:border-color var(--dur-fast) var(--ease-standard)}
+input:hover:not(:disabled),select:hover:not(:disabled),textarea:hover:not(:disabled){border-color:var(--color-text-secondary)}
+input::placeholder,textarea::placeholder{color:var(--color-text-tertiary)}
+input[type=checkbox],input[type=radio]{min-height:0;width:16px;height:16px;margin:0;accent-color:var(--color-accent)}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--color-danger)}
+textarea{font-family:var(--font-mono);font-size:var(--text-sm)}
+button{min-height:var(--control-h);padding:0 12px;border:1px solid var(--color-border-control);border-radius:var(--radius-sm);background:var(--color-bg-raised);color:var(--color-text);font-size:var(--text-md);font-weight:var(--weight-medium);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard)}
+button:hover:not(:disabled){background:var(--color-bg-hover)}
+button:active:not(:disabled){background:var(--color-bg-active)}
+/* A form's submit button is its one main action. */
+form button:not([type=button]){background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
+form button:not([type=button]):hover:not(:disabled){background:var(--color-accent-hover);border-color:var(--color-accent-hover)}
+input:disabled,select:disabled,textarea:disabled,button:disabled,form button:not([type=button]):disabled,fieldset:disabled button{background:var(--color-bg-panel);border-color:var(--color-border-subtle);color:var(--color-text-disabled);cursor:not-allowed}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;margin:12px 0;background:var(--color-bg-sidebar);border:1px solid var(--color-border-subtle);padding:12px;border-radius:var(--radius-sm);color:var(--color-text);font-size:var(--text-sm)}
+.preview{color:var(--color-text-secondary);font-size:var(--text-sm)}
+/* Radio views: a tab row on a divider; the current view has an accent underline. */
+.nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--color-border-subtle)}
+.nav button{background:none;border:0;border-radius:var(--radius-sm) var(--radius-sm) 0 0;color:var(--color-text-secondary);padding:0 12px;min-height:36px;box-shadow:inset 0 -2px 0 transparent}
+.nav button:hover:not(:disabled){background:var(--color-bg-hover);color:var(--color-text)}
+.nav button[aria-current=page]{color:var(--color-text);font-weight:var(--weight-semibold);box-shadow:inset 0 -2px 0 var(--color-accent)}
+.error{color:var(--color-danger);overflow-wrap:anywhere}
+p.error:empty{margin:0}
+.muted{color:var(--color-text-secondary);font-size:var(--text-sm)}
+.records{max-height:50vh;overflow:auto;margin:12px 0;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm)}
+.record{padding:8px 12px;border-bottom:1px solid var(--color-border-subtle);overflow-wrap:anywhere;font-size:var(--text-sm)}
+.record:last-child{border-bottom:0}
+.record p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font-size:var(--text-md)}
+.record small{color:var(--color-text-secondary);overflow-wrap:anywhere}
 .record button{margin:4px 8px 0 0}
 /* Delivery states: never style an unconfirmed (e.g. implicit relay) ACK like a confirmed delivery. */
-.status-delivered{color:#8be3a0;font-weight:600}
+.status-delivered{color:var(--color-success);font-weight:var(--weight-semibold)}
 .status-delivered::before{content:"✓ "}
-.status-unconfirmed{color:#f3d48a;font-style:italic}
+.status-unconfirmed{color:var(--color-warning);font-style:italic}
 .status-unconfirmed::before{content:"? "}
-.status-failed{color:var(--danger);font-weight:600}
+.status-failed{color:var(--color-danger);font-weight:var(--weight-semibold)}
 .status-failed::before{content:"✗ "}
-.history-meta{font-size:.9rem;color:var(--accent)}
-.statusline{min-height:1.4em}
-[hidden]{display:none!important}
+.history-meta{font-size:var(--text-sm);color:var(--color-text-secondary)}
+.statusline{min-height:1.4em;margin:8px 0;color:var(--color-text-secondary)}
 @media(max-width:600px){form{align-items:stretch;flex-direction:column}}
-.ble-scan{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
-.ble-scan progress{width:100%;max-width:420px;accent-color:var(--accent)}
-.ble-name{font-weight:600}
-.ble-problem{border:1px solid var(--danger);border-radius:5px;padding:8px 12px;margin:10px 0}
-.ble-problem strong{color:var(--danger)}
-.ble-problem p{margin:4px 0 0}
-.remote-reason{color:#c5ac78}
-section progress{width:100%;max-width:420px;accent-color:var(--accent)}
-details summary{cursor:pointer;margin:10px 0}
-.warning{border:1px solid #e0b452;border-radius:5px;padding:8px 12px;margin:10px 0;color:#f3d48a}
-.warning p{margin:4px 0 0;color:var(--text)}
-.mt-fields{display:grid;gap:8px;width:100%}
-.field-row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:4px 0;border-bottom:1px solid var(--line)}
-.field-type{color:var(--muted);font-size:.8rem}
-.field-read-only,.field-unsupported{color:var(--muted)}
+.ble-scan{border-top:1px solid var(--color-border-subtle);margin-top:16px;padding-top:4px}
+.ble-scan progress,section progress{width:100%;max-width:420px;accent-color:var(--color-accent)}
+.ble-name{font-weight:var(--weight-semibold)}
+/* Callouts: semantic background, a border of the semantic colour, title in that colour, body in text colour. */
+.ble-problem,.warning{border:1px solid color-mix(in srgb,var(--color-danger) 45%,transparent);background:var(--color-danger-bg);border-radius:var(--radius-md);padding:8px 12px;margin:12px 0;color:var(--color-text)}
+.ble-problem strong{color:var(--color-danger)}
+.ble-problem p,.warning p{margin:4px 0 0;color:var(--color-text)}
+.warning{border-color:color-mix(in srgb,var(--color-warning) 45%,transparent);background:var(--color-warning-bg)}
+.warning strong{color:var(--color-warning)}
+.remote-reason{color:var(--color-warning)}
+details summary{cursor:pointer;margin:12px 0;color:var(--color-text)}
+.mt-fields{display:grid;gap:0;width:100%}
+.field-row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:8px 0;border-bottom:1px solid var(--color-border-subtle)}
+.field-type{color:var(--color-text-tertiary);font-size:var(--text-xs)}
+.field-read-only,.field-unsupported{color:var(--color-text-secondary)}
 .field-unsupported span:first-child::after{content:" (not editable in MeshBridge)"}
-.field-secret code{color:#f3d48a}
+.field-secret code{color:var(--color-warning)}
+
+/* Shared observation views inside the desktop only (the browser host keeps observe.css as is). Their fixed colours
+   are mapped to the tokens so both themes stay legible (04 §4). */
+#root .obs-tabs{gap:4px;border-bottom:1px solid var(--color-border-subtle)}
+#root .obs-tabs [role=tab]{background:none;border:0;border-radius:var(--radius-sm) var(--radius-sm) 0 0;color:var(--color-text-secondary);box-shadow:inset 0 -2px 0 transparent}
+#root .obs-tabs [role=tab]:hover{background:var(--color-bg-hover);color:var(--color-text)}
+#root .obs-tabs [role=tab][aria-selected=true]{background:none;outline:0;color:var(--color-text);font-weight:var(--weight-semibold);box-shadow:inset 0 -2px 0 var(--color-accent)}
+#root .obs-tabs [role=tab][aria-selected=true]:focus-visible{outline:2px solid var(--color-focus)}
+#root .obs-map-canvas{border-color:var(--color-border-subtle)}
+#root .obs-map-notice{border-color:var(--color-border-control)}
+#root .obs-attribution,#root .obs-node.obs-stale strong::after,#root .obs-node.obs-unknown strong::after{color:var(--color-text-secondary)}
+#root .obs-marker{border-color:var(--color-bg-window)}
+#root .obs-marker.obs-recent{background:var(--color-accent);color:var(--color-on-accent)}
+#root .obs-marker.obs-stale{background:var(--color-marker-stale);color:var(--color-on-marker-stale)}
+#root .obs-marker.obs-unknown{background:var(--color-marker-unknown);color:var(--color-on-marker-unknown)}
+#root .obs-marker.obs-selected{outline:3px solid var(--color-focus)}
+#root .obs-marker:focus-visible{outline:3px solid var(--color-focus)}
+#root .obs-node,#root .obs-root th,#root .obs-root td{border-color:var(--color-border-subtle)}
+#root .obs-topology,#root .obs-chart-svg{background:var(--color-bg-sidebar);border:1px solid var(--color-border-subtle)}
+#root .obs-link-confirmed{stroke:var(--color-accent)}
+#root .obs-link-path{stroke:var(--color-warning)}
+#root .obs-link-label,#root .obs-topo-label,#root .obs-tick{fill:var(--color-text)}
+#root .obs-topo-node{fill:var(--color-bg-selected);stroke:var(--color-accent)}
+#root .obs-axis{stroke:var(--color-border-strong)}
+#root .obs-series{stroke:var(--color-accent)}
+#root .obs-point{fill:var(--color-accent)}

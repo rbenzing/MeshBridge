@@ -465,7 +465,9 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         page.add_init_script("""window.go={main:{Desktop:{
  Request:async(r,ra,b)=>{const x=JSON.parse(await window.testBridge(r,ra,b));if('error' in x)throw x.error;return x.body},
  Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject('not tested'),Confirm:m=>window.testConfirm(m),SetUnreadTitle:()=>Promise.resolve(),
- ImportMapPackage:async()=>{const x=JSON.parse(await window.testImport());if('error' in x)throw x.error;return x.name}}}};""")
+ ImportMapPackage:async()=>{const x=JSON.parse(await window.testImport());if('error' in x)throw x.error;return x.name},
+ GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
+ SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs='{}';""")
         page.goto(static + '/')
         def field(name):
             # React Field: <label>{name}<select|input/></label>; a wrapped select's accessible name includes its value.

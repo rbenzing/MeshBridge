@@ -32,6 +32,12 @@ type Desktop struct {
 	profilePath string
 	title       string
 	dialogs     nativeDialogs
+	prefs       *preferenceStore
+	win         windowOps
+	closeGuard  string
+	// startGeometry is the window geometry read at launch; positionOnce applies its position once.
+	startGeometry *windowGeometry
+	positionOnce  sync.Once
 }
 
 // Open databases only during a real window startup, never when Wails generates bindings.
@@ -131,14 +137,27 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	d := &Desktop{dialogs: systemDialogs()}
+	d := &Desktop{dialogs: systemDialogs(), win: wailsWindow{}}
 	defer d.shutdown(context.Background())
-	opts := &options.App{Title: "MeshBridge " + application.Version, Width: 1200, Height: 850, MinWidth: 800, MinHeight: 600, AssetServer: &assetserver.Options{Assets: assets, Middleware: d.maps}, OnStartup: d.startup, OnShutdown: d.shutdown, Bind: []interface{}{d}}
+	opts := &options.App{Title: "MeshBridge " + application.Version, AssetServer: &assetserver.Options{Assets: assets, Middleware: d.maps}, OnStartup: d.startup, OnDomReady: d.domReady, OnBeforeClose: d.beforeClose, OnShutdown: d.shutdown, Bind: []interface{}{d}}
 	finish, err := configureNativeSmoke(d, opts)
 	if err != nil {
 		return err
 	}
 	d.title = opts.Title
+	// Preferences sit beside the profile database (known only after the smoke build may have isolated it). If
+	// they cannot be located or read, the window opens with the defaults and the reason is logged.
+	var stored storedPreferences
+	if path, err := preferencesPath(d.profilePath); err != nil {
+		log.Printf("desktop preferences unavailable: %v", err)
+	} else {
+		d.prefs = &preferenceStore{path: path}
+		if stored, err = d.prefs.read(); err != nil {
+			log.Print(err)
+		}
+	}
+	d.startGeometry = stored.Window
+	windowOptions(opts, stored)
 	runErr := wails.Run(opts)
 	d.shutdown(context.Background())
 	return errors.Join(runErr, d.startupError(), finish())

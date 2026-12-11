@@ -5,11 +5,13 @@ import {Run,Field,Check,Records,Item,Status,usePoll} from './ui';
 import {SettingsView} from './settings';
 import {ObserveTab} from './observe-tab';
 import {BleScan,BleProblemNote} from './ble';
+import {loadPreferences} from './app/preferences';
+import {applyTheme} from './app/theme';
 
 type Notification={enabled:boolean;lastError?:string};
 
-function App(){
- const [version,setVersion]=useState(''),[radios,setRadios]=useState<Radio[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[active,setActive]=useState('default'),[newRadio,setNewRadio]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[unread,setUnread]=useState<UnreadSummary>(),[notification,setNotification]=useState<Notification>();
+function App({startupError=''}:{startupError?:string}){
+ const [version,setVersion]=useState(''),[radios,setRadios]=useState<Radio[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[active,setActive]=useState('default'),[newRadio,setNewRadio]=useState(''),[error,setError]=useState(startupError),[busy,setBusy]=useState(false),[unread,setUnread]=useState<UnreadSummary>(),[notification,setNotification]=useState<Notification>();
  const running=useRef(false),reloadID=useRef(0);
  const reload=useCallback(async()=>{
   const id=++reloadID.current;
@@ -213,4 +215,11 @@ function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
  </section>;
 }
 
-const root=document.getElementById('root');if(!root)throw Error('Missing desktop root');createRoot(root).render(<App/>);
+/** Bootstrap: preferences first (theme), then the app. A preferences problem is shown, never fatal. */
+async function start(){
+ const root=document.getElementById('root');if(!root)throw Error('Missing desktop root');
+ const {preferences,error}=await loadPreferences();
+ applyTheme(preferences.theme??'system');
+ createRoot(root).render(<App startupError={error}/>);
+}
+void start();

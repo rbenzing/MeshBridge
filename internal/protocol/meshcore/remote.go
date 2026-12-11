@@ -96,18 +96,18 @@ type RemoteSession struct {
 
 // RemoteCapabilities is the role/version gate for one contact.
 type RemoteCapabilities struct {
-	Key       string         `json:"key"`
-	Role      string         `json:"role"`
-	Login     bool           `json:"login"`
-	Status    bool           `json:"status"`
-	Telemetry bool           `json:"telemetry"`
-	CLI       bool           `json:"cli"`
-	Logout    bool           `json:"logout"`
+	Key       string `json:"key"`
+	Role      string `json:"role"`
+	Login     bool   `json:"login"`
+	Status    bool   `json:"status"`
+	Telemetry bool   `json:"telemetry"`
+	CLI       bool   `json:"cli"`
+	Logout    bool   `json:"logout"`
 	// Reboot and ClearStats (0.8) need the same admin CLI session.
-	Reboot     bool `json:"reboot"`
-	ClearStats bool `json:"clearStats"`
-	Reason    string         `json:"reason,omitempty"`
-	Session   *RemoteSession `json:"session,omitempty"`
+	Reboot     bool           `json:"reboot"`
+	ClearStats bool           `json:"clearStats"`
+	Reason     string         `json:"reason,omitempty"`
+	Session    *RemoteSession `json:"session,omitempty"`
 }
 
 func remoteCapabilities(caps Capabilities, role string, s *RemoteSession) RemoteCapabilities {

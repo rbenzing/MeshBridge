@@ -1,6 +1,7 @@
 package meshcore
 
 import (
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -44,6 +45,74 @@ func FuzzAdminResponses(f *testing.F) {
 		}
 	})
 }
+
+// FuzzMaintenanceInputs covers the 0.8 decoders: RESP_CODE_PRIVATE_KEY, the
+// sealed identity payload, BLE PIN validation and the reboot/reset reply path.
+func FuzzMaintenanceInputs(f *testing.F) {
+	pub, prv := orlpKey(simDeviceSeed)
+	f.Add(append([]byte{respPrivateKey}, prv...), "654321")
+	f.Add(append(append([]byte(identityKeyMagic), pub...), prv...), "100000")
+	f.Add([]byte{respDisabled}, "099999")
+	f.Add([]byte{respErr, 5}, "")
+	f.Fuzz(func(t *testing.T, p []byte, pin string) {
+		if k, e := decodePrivateKeyReply(p); e == nil && (len(p) != 65 || p[0] != respPrivateKey || len(k) != 64) {
+			t.Fatal("private key reply layout")
+		}
+		if pb, pk, e := parseIdentityPayload(p); e == nil {
+			if len(pb) != 32 || len(pk) != 64 || pb[0] == 0 || pb[0] == 0xff {
+				t.Fatal("identity payload accepted with a bad layout")
+			}
+			if d := derivePublicKey(pk); string(d[:]) != string(pb) {
+				t.Fatal("identity payload accepted with a mismatched pair")
+			}
+		} else if !fixedErrors[e.Error()] {
+			t.Fatal("unexpected (possibly payload-bearing) error:", e)
+		}
+		for _, reset := range []bool{false, true} {
+			v, e := pinValue(DevicePINRequest{PIN: pin, ResetToDefault: reset})
+			switch {
+			case e != nil:
+				if !fixedErrors[e.Error()] {
+					t.Fatal("unexpected (possibly PIN-bearing) error:", e)
+				}
+			case reset:
+				if pin != "" || v != 0 {
+					t.Fatal("reset with a PIN")
+				}
+			case len(pin) != 6 || v < 100000 || v > 999999 || strings.Trim(pin, "0123456789") != "":
+				t.Fatalf("accepted PIN %q", pin)
+			}
+		}
+		// A reply to reboot or factory reset over a live client must never be
+		// reported as success unless it is OK (reset) or nothing at all.
+		if len(p) > 0 && p[0] < 0x80 {
+			c := &Client{frames: make(chan []byte, 1), readErr: make(chan error, 1), stop: make(chan struct{}), link: nopLink{}, acks: newAckTracker(),
+				remote: map[string]RemoteSession{}, pendingContacts: map[string][]byte{}, s: Snapshot{Device: Device{Version: pinnedVersion}}}
+			c.frames <- append([]byte(nil), p...)
+			if r, dropped, e := c.fire([]byte{cmdReboot}, time.Minute); e != nil || dropped || r == nil || r[0] != p[0] {
+				t.Fatal("reply not surfaced", r, e)
+			}
+		}
+	})
+}
+
+// fixedErrors are the only messages the fuzzed decoders may return; none of
+// them can carry input bytes.
+var fixedErrors = map[string]bool{
+	"not a MeshCore identity key bundle":                   true,
+	"malformed identity key":                               true,
+	"identity public key uses a reserved 0x00/0xFF prefix": true,
+	"identity private key does not match its public key":   true,
+	"BLE PIN must be six digits, 100000-999999":            true,
+	"give either a PIN or resetToDefault":                  true,
+}
+
+// nopLink accepts writes for the fuzzed reply path.
+type nopLink struct{}
+
+func (nopLink) Read([]byte) (int, error)    { return 0, io.EOF }
+func (nopLink) Write(p []byte) (int, error) { return len(p), nil }
+func (nopLink) Close() error                { return nil }
 
 func FuzzRemoteResponses(f *testing.F) {
 	f.Add(mustHex("85 01 444444444444 00f15365 03 02"))

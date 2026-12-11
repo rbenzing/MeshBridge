@@ -151,14 +151,23 @@ func OpenIdentityKey(bundle, passphrase []byte) (IdentityKey, error) {
 		return IdentityKey{}, err
 	}
 	defer clear(p)
-	if len(p) != len(identityKeyMagic)+96 || string(p[:len(identityKeyMagic)]) != identityKeyMagic {
-		return IdentityKey{}, errors.New("not a MeshCore identity key bundle")
-	}
-	pub, prv := p[len(identityKeyMagic):len(identityKeyMagic)+32], p[len(identityKeyMagic)+32:]
-	if e := checkKeyPair(pub, prv); e != nil {
-		return IdentityKey{}, e
+	pub, prv, err := parseIdentityPayload(p)
+	if err != nil {
+		return IdentityKey{}, err
 	}
 	return newIdentityKey(pub, prv), nil
+}
+
+// parseIdentityPayload splits a decrypted Seal payload and checks the pair.
+func parseIdentityPayload(p []byte) (pub, prv []byte, err error) {
+	if len(p) != len(identityKeyMagic)+96 || string(p[:len(identityKeyMagic)]) != identityKeyMagic {
+		return nil, nil, errors.New("not a MeshCore identity key bundle")
+	}
+	pub, prv = p[len(identityKeyMagic):len(identityKeyMagic)+32], p[len(identityKeyMagic)+32:]
+	if err = checkKeyPair(pub, prv); err != nil {
+		return nil, nil, err
+	}
+	return pub, prv, nil
 }
 
 // checkKeyPair applies the firmware's import rules ahead of a destructive write:

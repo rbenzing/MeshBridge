@@ -194,7 +194,7 @@ func classify(err error, protocol string) (audit.Outcome, string) {
 			return audit.Unverified, "unverified"
 		case strings.Contains(msg, "reports a different"):
 			return audit.Failed, "readback-mismatch"
-		case strings.Contains(msg, "not written"), strings.Contains(msg, "not committed"):
+		case strings.Contains(msg, "not written"), strings.Contains(msg, "not committed"), strings.Contains(msg, "not executed"):
 			return audit.Failed, "radio-rejected"
 		}
 		if r, ok := match(msg, refusalRules); ok {

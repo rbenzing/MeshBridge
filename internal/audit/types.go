@@ -173,6 +173,10 @@ type Device struct {
 	Radio     string    `json:"radio,omitempty"`
 	FirstSeen time.Time `json:"firstSeen"`
 	LastSeen  time.Time `json:"lastSeen"`
+	// Retired is set when the device was factory reset (RetireDevice): the
+	// record is kept under its own ID and the radio is inventoried anew.
+	Retired   *time.Time `json:"retired,omitempty"`
+	RetiredBy string     `json:"retiredBy,omitempty"`
 }
 
 // Firmware history sources.
@@ -180,6 +184,7 @@ const (
 	SourceFirstSeen = "first-seen" // version reported when the device was first inventoried
 	SourceObserved  = "observed"   // the device reported a different version on connect
 	SourceFlash     = "flash"      // a firmware flash job ended (RecordFirmwareFlash)
+	SourceReset     = "reset"      // the device was factory reset and retired (RetireDevice)
 )
 
 // FlashReport is what the firmware manager reports when a flash job ends.

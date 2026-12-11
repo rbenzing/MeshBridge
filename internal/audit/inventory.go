@@ -2,8 +2,10 @@ package audit
 
 import (
 	"errors"
+	"strconv"
 
 	"github.com/rbenzing/meshbridge/internal/storage"
+	"github.com/rbenzing/meshbridge/internal/vault"
 )
 
 // deviceRecord is the encrypted inventory row.
@@ -155,4 +157,61 @@ func (s *Store) RecordFirmwareFlash(f FlashReport) error {
 		}
 		return capFirmware(tx)
 	})
+}
+
+// RetireDevice ends the inventory record of a device that was factory reset
+// (reason names the operation): the record and its firmware history move to
+// a new opaque ID with Retired set, and a "reset" event is appended, so the
+// next RecordDevice for the same protocol and identity starts a new record.
+// Receipts keep the device ID of protocol and identity. A device without a
+// record is not an error.
+func (s *Store) RetireDevice(protocol, identity, reason string) error {
+	if !validProtocol(protocol, false) || identity == "" || !printable(identity, 128) || !printable(reason, 64) {
+		return errors.New("audit: protocol, identity and reason required")
+	}
+	id := s.DeviceID(protocol, identity)
+	now := s.now().UTC()
+	retired := vault.Index(s.indexKey, "retired-device", protocol+"\x00"+identity+"\x00"+strconv.FormatInt(now.UnixNano(), 10))
+	err := s.db.Transaction(func(tx *storage.Tx) error {
+		d, e := s.readDevice(tx, id)
+		if e != nil || d == nil {
+			return e
+		}
+		rows, e := tx.Query(`SELECT seq,t,payload FROM audit_firmware WHERE device=?`, id)
+		if e != nil {
+			return e
+		}
+		for _, row := range rows {
+			var seq, t int
+			var p string
+			if e = row.Scan(&seq, &t, &p); e != nil {
+				return e
+			}
+			var ev FirmwareEvent
+			if _, e = s.unseal(p, aad("firmware", int64(seq), id, int64(t)), &ev); e != nil {
+				return errors.New("audit firmware record failed authentication")
+			}
+			enc, plain, e := s.seal(ev, aad("firmware", int64(seq), retired, int64(t)))
+			clear(plain)
+			if e != nil {
+				return e
+			}
+			if e = tx.Exec(`UPDATE audit_firmware SET device=?,payload=? WHERE seq=?`, retired, enc, int64(seq)); e != nil {
+				return e
+			}
+		}
+		if e = s.appendFirmware(tx, FirmwareEvent{Device: retired, Protocol: protocol, Identity: identity, Time: now, From: d.Firmware, To: d.Firmware,
+			Source: SourceReset, Detail: reason}); e != nil {
+			return e
+		}
+		d.Retired, d.RetiredBy = &now, reason
+		if e = s.writeDevice(tx, retired, d); e != nil {
+			return e
+		}
+		return tx.Exec(`DELETE FROM audit_devices WHERE id=?`, id)
+	})
+	if err != nil {
+		s.setError(err)
+	}
+	return err
 }

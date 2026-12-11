@@ -84,6 +84,9 @@ func NewWithHistory(initial *session.Manager, history *chat.Store) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{history: history, entries: map[string]*Entry{"default": {ID: "default", Manager: initial}}, owners: map[string]string{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), dial: transport.Open,
 		approvals: approval.New(), ops: map[string]AdminOperation{}}
+	if err := h.registerMeshtasticOperations(); err != nil {
+		panic("radios: built-in operation registration: " + err.Error()) // a programming error, caught by tests
+	}
 	if history != nil {
 		initial.SetHistory("default", history.Observe)
 		initial.SetNetworkKey(history.NetworkKey())

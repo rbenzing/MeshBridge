@@ -31,7 +31,9 @@ func TestLongRoutesAreRemoteOnly(t *testing.T) {
 		// A traceroute waits for a reply relayed across the mesh.
 		"observe/traceroute": true,
 		// A privileged operation (reboot, reset) waits for the radio to return.
-		"admin/execute": true}
+		"admin/execute": true,
+		// Meshtastic remote administration waits for replies over the mesh.
+		"meshtastic/remote/state": true, "meshtastic/remote/section": true, "meshtastic/remote/plan": true, "meshtastic/remote/set": true}
 	for path := range LongRoutes {
 		if meshtastic[path] {
 			continue

@@ -16,15 +16,11 @@ import (
 	"github.com/rbenzing/meshbridge/internal/approval"
 	mc "github.com/rbenzing/meshbridge/internal/protocol/meshcore"
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
+	"github.com/rbenzing/meshbridge/internal/session"
 )
 
 // CapabilitiesVersion is the version of the capability document layout.
 const CapabilitiesVersion = 1
-
-// MeshtasticValidatedFirmware is the Meshtastic firmware release whose
-// AdminModule behaviour the section rules and reboot table describe
-// (protocol/meshtastic reboot.go, settings_rules.go; the simulator models it).
-const MeshtasticValidatedFirmware = "2.7.26"
 
 // Capabilities describes what MeshBridge can do with the selected radio now.
 type Capabilities struct {
@@ -102,35 +98,40 @@ func (h *Hub) Capabilities(e *Entry, remoteKey string) (Capabilities, error) {
 	if remoteKey != "" && c.Protocol != "meshcore" {
 		return Capabilities{}, errors.New("remote capabilities require a MeshCore radio")
 	}
-	c.Areas = append(c.Areas, h.operationCapabilities(e, c.Protocol)...)
+	// Registered operations join an existing area of the same ID.
+	for _, a := range h.operationCapabilities(e, c.Protocol) {
+		merged := false
+		for i := range c.Areas {
+			if c.Areas[i].ID == a.ID {
+				c.Areas[i].Items, merged = append(c.Areas[i].Items, a.Items...), true
+			}
+		}
+		if !merged {
+			c.Areas = append(c.Areas, a)
+		}
+	}
 	return c, nil
 }
 
-// release parses the leading major.minor.patch of a firmware version.
-func release(v string) (string, bool) {
-	parts := strings.SplitN(strings.TrimPrefix(v, "v"), ".", 4)
-	if len(parts) < 3 {
-		return "", false
-	}
-	for _, p := range parts[:3] {
-		if _, err := strconv.ParseUint(p, 10, 16); err != nil {
-			return "", false
-		}
-	}
-	return strings.Join(parts[:3], "."), true
-}
-
+// meshtasticCapabilities reports firmware support from the session's
+// MeshtasticDeviceState (mt.CheckFirmware against mt.ValidatedFirmware): the
+// same gate every Meshtastic write and maintenance command applies.
 func (h *Hub) meshtasticCapabilities(e *Entry, c *Capabilities) {
-	c.Firmware = FirmwareSupport{Basis: "firmware-release", Validated: VersionRange{Min: MeshtasticValidatedFirmware, Max: MeshtasticValidatedFirmware}}
+	r := mt.ValidatedFirmware()
+	c.Firmware = FirmwareSupport{Basis: "firmware-release", Validated: VersionRange{Min: r.Min, Max: r.Max}}
+	var st session.MeshtasticDeviceState
+	gate := notReady
 	if c.Ready {
-		if _, _, firmware, _, err := e.Manager.MeshtasticIdentity(); err == nil {
-			c.Firmware.Reported = firmware
-			r, ok := release(firmware)
-			c.Firmware.InRange = ok && r == MeshtasticValidatedFirmware
+		var err error
+		if st, err = h.MeshtasticDeviceState(e); err == nil {
+			c.Firmware.Reported, c.Firmware.InRange, c.Firmware.Note = st.Support.Reported, st.Support.InRange, st.Support.Reason
+			gate = ""
+			if !st.Support.InRange {
+				gate = st.Support.Reason
+			}
+		} else {
+			gate = err.Error()
 		}
-	}
-	if !c.Firmware.InRange {
-		c.Firmware.Note = "Meshtastic writes are not gated by firmware version: the section rules and restart plans describe firmware " + MeshtasticValidatedFirmware + "; verify behaviour on other releases before relying on it"
 	}
 	areas := map[string]*CapabilityArea{}
 	order := []string{"config", "module", "channels", "owner"}
@@ -158,9 +159,13 @@ func (h *Hub) meshtasticCapabilities(e *Entry, c *Capabilities) {
 			item.Unavailable = notReady
 		default:
 			item.Read = true
-			item.Write = sec.Access == mt.AccessEditable
-			if !item.Write {
+			switch {
+			case sec.Access != mt.AccessEditable:
 				item.Unavailable = "read-only section"
+			case gate != "":
+				item.Unavailable = gate
+			default:
+				item.Write = true
 			}
 		}
 		if sec.Access == mt.AccessEditable {
@@ -179,10 +184,24 @@ func (h *Hub) meshtasticCapabilities(e *Entry, c *Capabilities) {
 	for _, id := range order {
 		c.Areas = append(c.Areas, *areas[id])
 	}
+	restore := readyItem(c.Ready, Capability{ID: "meshtastic.restore", Read: true, Write: gate == "", Risk: approval.Write, Requires: []string{"previewRevision"}, Unavailable: gate})
 	c.Areas = append(c.Areas, CapabilityArea{ID: "backup", Items: []Capability{
 		readyItem(c.Ready, Capability{ID: "meshtastic.backup", Read: true}),
-		readyItem(c.Ready, Capability{ID: "meshtastic.restore", Read: true, Write: true, Risk: approval.Write, Requires: []string{"previewRevision"}}),
+		restore,
 	}})
+	// Write-class maintenance operations (node database, fixed position) use
+	// POST meshtastic/operation; the disruptive and destructive ones are
+	// registered operations (meshtastic_operations.go) and are listed with the
+	// registry below. Both come from st.Operations (mt.Operations()).
+	maint := CapabilityArea{ID: "maintenance", Items: []Capability{}}
+	for _, op := range mt.Operations() {
+		if op.Risk != mt.RiskWrite {
+			continue
+		}
+		item := Capability{ID: "meshtastic." + op.ID, Risk: approval.Write, Requires: []string{"deviceRevision"}, Write: gate == "", Unavailable: gate}
+		maint.Items = append(maint.Items, item)
+	}
+	c.Areas = append(c.Areas, maint)
 }
 
 // readyItem clears access that needs a synchronized radio.

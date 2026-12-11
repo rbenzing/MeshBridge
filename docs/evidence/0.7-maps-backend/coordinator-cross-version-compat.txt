@@ -1,0 +1,3 @@
+Coordinator cross-version check: a database written by the binary built at aa5ca2d (pre-merge) was opened by the merged binary.
+Result: all 3 records readable with identical text and status; profile intact; "cross-version compatibility: PASS", exit 0.
+This proves the chat/profile AEAD formats survived the vault refactor.

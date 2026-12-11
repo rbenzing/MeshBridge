@@ -33,3 +33,5 @@ References: https://sqlite.org/c3ref/open.html, https://sqlite.org/capi3ref.html
 0.6.10: saved profiles migrate from `device_profiles` to `encrypted_profiles` and `profile_key_check`; each profile is encrypted in full. The key file is `profiles.json.sqlite3.key`. The preceding plaintext schema descriptions are historical. Both database/key pairs must be retained; the original JSON is not deleted.
 
 0.6.11: `chat-aead-v3` retains relational references but replaces sensitive plaintext columns with authenticated encrypted row payloads and opaque keyed indexes. A logical archive manifest detects record deletion and reorder on reopen. Ordinal, counts, relationships and ciphertext lengths remain visible. See ENCRYPTION.md for portable key backup/restore and limitations.
+
+0.7 backend (verification pending): observation histories use a third encrypted database, `observations.sqlite3` with key `observations.sqlite3.key`, in the history directory, and offline map packages live in its `maps` subdirectory. Back up the database and key together. See [MAPS-TOPOLOGY.md](MAPS-TOPOLOGY.md).

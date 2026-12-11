@@ -1,4 +1,35 @@
-# Development handoff — MeshBridge 0.6.20
+# Development handoff: MeshBridge 0.6.21
+
+**Application:** v0.6.21, licensed GPL-3.0-only. **Environment used:** Windows 11 Pro x64 10.0.26300, Go 1.27.5 (portable, `%LOCALAPPDATA%\Programs\golang\go1.27.5`), Node 24.22.1, Python 3.14.10, WebView2 158, Wails v2.14.0. **GA status:** not ready. Physical radios have not been available.
+
+| Before 0.7.0 | Count | Criteria |
+|---|---:|---|
+| Pass | 7 | core-backend, database-foundation, serial-code, meshtastic-subset, meshcore-subset, multi-radio, chat-subset |
+| Open (implementation) | 1 | meshcore-admin: Go side complete; the UI for self telemetry, strand-risk and password routes is in progress |
+| Blocked | 11 | desktop-stack (Go dependency audit: govulncheck is blocked by the session permission policy, so the operator must run it); generated-protobufs (independent QA review pending; licensing resolved by the GPL-3.0 relicense); sqlite-encrypted-storage (cross-account DPAPI check: run `scripts/dpapi_cross_account.ps1` elevated); cp2102-hardware, meshtastic-config, meshtastic-hardware, meshcore-hardware, native-ble, ble-hardware, notifications-and-network-identity, runtime-chat-validation (physical radios) |
+
+**Operator actions that unblock gates:**
+1. In `.` and in `desktop/`, run `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, then record and review the output.
+2. Run `scripts\dpapi_cross_account.ps1` from an elevated PowerShell.
+3. Attach verified Heltec boards: two Meshtastic and two MeshCore (USB and BLE), with known firmware (Meshtastic v2.7.26 and MeshCore companion v1.19.0 are the pinned contracts). Then run the hardware criteria in GA-EXECUTION-PLAN Stage A.
+
+**Owner decisions on 2026-12-10:** relicense to GPL-3.0-only; start 0.7.0 code before the earlier gates close (tracked as code complete, verification pending; the gate script is unchanged).
+
+**Verification of 0.6.21** (commit recorded in `docs/evidence/0.6.21-release/commit.txt`, all on this Windows host):
+- `desktop/build-windows.ps1 -Locked -NativeSmoke` exit 0;
+- `scripts/collect_validation.py` exit 0 (go test, vet, host build, compiled SQLite restart smoke);
+- `test/e2e_browser_chat.py` 12/12;
+- gate unit tests OK;
+- `milestone_gate.py 0.7.0` exit 1 as expected.
+- `-race` is unavailable because there is no C toolchain.
+
+Per-workstream evidence is in `docs/evidence/0.6.21-*` and `desktop/evidence/`.
+
+**Team method used:** a coordinator plus role engineers (desktop, Meshtastic, MeshCore, transport, storage/security, QA, GIS) working in isolated git worktrees, with coordinator review and an independent QA review before any ledger change.
+
+---
+
+# Previous handoff: MeshBridge 0.6.20 (historical)
 
 **Application baseline:** v0.6.20. **Handoff:** documentation, agent assignments, and evidence only. **GA status:** not ready. This package preserves the current executable source; no new runtime features or milestone closures are claimed.
 

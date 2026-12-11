@@ -1,0 +1,11 @@
+python.exe : ....
+At line:1 char:1327
++ ... exits.txt"; & python -m unittest discover -s test -p 'milestone_gate_ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (....:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK

@@ -41,6 +41,7 @@ type SimOptions struct {
 	RebootDelay time.Duration // from the triggering write to the link drop
 	BootTime    time.Duration // the radio is unreachable for this long
 	NodeNum     uint32        // local node number (default 0x12345678)
+	TrackPoints int           // extra Distant-node positions per connection (sim_observe.go)
 }
 
 // SimDevice is a simulated radio whose settings persist across connections,
@@ -286,9 +287,10 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_MyInfo{MyInfo: &pb.MyNodeInfo{MyNodeNum: d.opts.NodeNum, RebootCount: d.rebootCount}}})
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: d.opts.NodeNum, User: proto.Clone(r.owner).(*pb.User)}}})
 	lat, lon := int32(265620000), int32(-818620000)
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simPeer,
+	heard := uint32(time.Now().Unix()) - 300
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simPeer, LastHeard: heard, Snr: 6.25,
 		User:     &pb.User{LongName: "Demo peer", ShortName: "PEER"},
-		Position: &pb.Position{LatitudeI: &lat, LongitudeI: &lon}}}})
+		Position: &pb.Position{LatitudeI: &lat, LongitudeI: &lon, Time: heard}}}})
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimChatty,
 		User: &pb.User{Id: "!13572468", LongName: "Chatty peer", ShortName: "CHAT"}}}})
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimOffline,
@@ -305,6 +307,7 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Config{Config: r.configs[id]}})
 	}
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_ConfigCompleteId{ConfigCompleteId: nonce}})
+	d.observations(send)
 }
 
 func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio), texts *int) {
@@ -317,6 +320,10 @@ func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio), texts *
 	switch dd.GetPortnum() {
 	case pb.PortNum_TEXT_MESSAGE_APP:
 		d.text(pkt, local, send, texts)
+	case pb.PortNum_TRACEROUTE_APP:
+		if dd.GetWantResponse() {
+			d.traceroute(pkt, send)
+		}
 	case pb.PortNum_ADMIN_APP:
 		if pkt.GetTo() != local {
 			return

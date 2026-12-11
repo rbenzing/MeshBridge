@@ -98,6 +98,10 @@ type Contact struct {
 	LastAdvert uint32   `json:"lastAdvert"`
 	Lat        *float64 `json:"lat,omitempty"`
 	Lon        *float64 `json:"lon,omitempty"`
+	// OutPath is the raw 64-byte out_path field (hex) and Modified the
+	// lastmod time (local radio clock), for internal/observe only.
+	OutPath  string `json:"-"`
+	Modified uint32 `json:"-"`
 }
 type Message struct {
 	Track     string   `json:"-"`
@@ -146,7 +150,8 @@ func contact(p []byte) (Contact, error) {
 	if len(p) < 148 || p[0] != 3 {
 		return Contact{}, errors.New("short contact")
 	}
-	c := Contact{Key: hex.EncodeToString(p[1:33]), Role: p[33], Flags: p[34], PathLen: int8(p[35]), Name: str(p[100:132]), LastAdvert: le.Uint32(p[132:136])}
+	c := Contact{Key: hex.EncodeToString(p[1:33]), Role: p[33], Flags: p[34], PathLen: int8(p[35]), Name: str(p[100:132]), LastAdvert: le.Uint32(p[132:136]),
+		OutPath: hex.EncodeToString(p[36:100]), Modified: le.Uint32(p[144:148])}
 	a, b := float64(int32(le.Uint32(p[136:140])))/1e6, float64(int32(le.Uint32(p[140:144])))/1e6
 	if a >= -90 && a <= 90 && b >= -180 && b <= 180 && (a != 0 || b != 0) {
 		c.Lat = &a

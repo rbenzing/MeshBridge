@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/rbenzing/meshbridge/internal/chat"
+	"github.com/rbenzing/meshbridge/internal/observe"
 	"github.com/rbenzing/meshbridge/internal/session"
 	"github.com/rbenzing/meshbridge/internal/transport"
 	"net"
@@ -51,6 +52,7 @@ type Summary struct {
 }
 type Hub struct {
 	history *chat.Store
+	obs     *observe.Store // optional observation histories; see observe.go
 	mu      sync.Mutex
 	entries map[string]*Entry
 	owners  map[string]string
@@ -107,6 +109,9 @@ func (h *Hub) Add(id string) error {
 	if h.history != nil {
 		m.SetHistory(id, h.history.Observe)
 		m.SetNetworkKey(h.history.NetworkKey())
+	}
+	if h.obs != nil {
+		m.SetObservations(id, h.obs.Ingest)
 	}
 	h.entries[id] = &Entry{ID: id, Manager: m}
 	return nil

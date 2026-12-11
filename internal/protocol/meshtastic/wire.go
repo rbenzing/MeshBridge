@@ -199,6 +199,9 @@ type Update struct {
 	RebootCount   uint32
 	Firmware      string
 	HardwareModel string
+	// Observation data for internal/observe (never used for chat or settings).
+	Observed *Observed    `json:"-"`
+	NodeInfo *pb.NodeInfo `json:"-"`
 }
 
 func applyUser(u *pb.User, n *Node) {
@@ -246,7 +249,7 @@ func Decode(p []byte) (Update, error) {
 		if s := ni.GetSnr(); s != 0 && finite(s) {
 			n.SNR = &s
 		}
-		return Update{Type: "node", Node: &n}, nil
+		return Update{Type: "node", Node: &n, NodeInfo: ni}, nil
 	case *pb.FromRadio_ConfigCompleteId:
 		return Update{Type: "complete", Nonce: v.ConfigCompleteId}, nil
 	case *pb.FromRadio_Rebooted:
@@ -280,7 +283,11 @@ func Decode(p []byte) (Update, error) {
 		md := v.Metadata
 		return Update{Type: "config-13", Firmware: md.GetFirmwareVersion(), HardwareModel: md.GetHwModel().String()}, nil
 	case *pb.FromRadio_Packet:
-		return decodePacket(v.Packet)
+		u, e := decodePacket(v.Packet)
+		if e == nil {
+			u.Observed = observePacket(v.Packet)
+		}
+		return u, e
 	}
 	return Update{Type: "other"}, nil
 }

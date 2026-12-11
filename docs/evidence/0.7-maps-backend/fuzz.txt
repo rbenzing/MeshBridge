@@ -1,0 +1,23 @@
+== go test ./internal/maps -run '^$' -fuzz '^FuzzOpen$' -fuzztime 60s
+fuzz: elapsed: 1m0s, execs: 22354438 (348847/sec), new interesting: 247 (total: 391)
+ok  	github.com/rbenzing/meshbridge/internal/maps	61.870s
+exit=0
+== go test ./internal/maps -run '^$' -fuzz '^FuzzDirectory$' -fuzztime 60s
+fuzz: elapsed: 1m0s, execs: 5680261 (31167/sec), new interesting: 17 (total: 290)
+ok  	github.com/rbenzing/meshbridge/internal/maps	61.545s
+exit=0
+== go test ./internal/observe -run '^$' -fuzz '^FuzzFromMeshtastic$' -fuzztime 60s
+fuzz: elapsed: 1m0s, execs: 15005843 (242316/sec), new interesting: 595 (total: 601)
+fuzz: elapsed: 1m0s, execs: 15005843 (0/sec), new interesting: 595 (total: 601)
+ok  	github.com/rbenzing/meshbridge/internal/observe	61.048s
+exit=0
+== go test ./internal/observe -run '^$' -fuzz '^FuzzPathHops$' -fuzztime 60s
+fuzz: elapsed: 1m0s, execs: 14579652 (227949/sec), new interesting: 18 (total: 20)
+fuzz: elapsed: 1m0s, execs: 14579652 (0/sec), new interesting: 18 (total: 20)
+ok  	github.com/rbenzing/meshbridge/internal/observe	60.975s
+exit=0
+== go test ./internal/protocol/meshcore -run '^$' -fuzz '^FuzzParseRxLog$' -fuzztime 60s
+fuzz: elapsed: 1m0s, execs: 23322532 (408655/sec), new interesting: 3 (total: 5)
+fuzz: elapsed: 1m0s, execs: 23322532 (0/sec), new interesting: 3 (total: 5)
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	60.709s
+exit=0

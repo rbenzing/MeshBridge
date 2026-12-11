@@ -1,0 +1,10 @@
+== go version
+go version go1.27.5 windows/amd64
+== gofmt -l .
+exit=0
+== go vet ./...
+exit=0
+== GOOS=linux go build ./...
+exit=0
+== GOOS=linux go vet (changed packages)
+exit=0

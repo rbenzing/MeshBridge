@@ -13,8 +13,8 @@ import (
 // shows and what the operator can check; it never claims a repair.
 var (
 	codeResetPowerOn = define(Definition{Code: "ESP_RESET_POWER_ON", Severity: Information, Title: "Power-on reset",
-		Guidance: "The chip started from power-on (or the reset pin was toggled, for example by the USB adapter's DTR/RTS lines when a port was opened). This is the normal first boot line.",
-		Sources:  []string{srcEsptoolBootLine, srcIDFResetESP32, srcIDFResetESP32S3, srcIDFResetESP32C3}})
+		Guidance: "The chip started from power-on or from a reset on its enable (EN) pin. On boards whose USB adapter drives EN from the RTS line (the esptool auto-reset circuit), opening the port can cause this. It is the normal first boot line.",
+		Sources:  []string{srcEsptoolBootLine, srcEsptoolAutoReset, srcIDFResetESP32, srcIDFResetESP32S3, srcIDFResetESP32C3}})
 	codeResetSoftware = define(Definition{Code: "ESP_RESET_SOFTWARE", Severity: Information, Title: "Software reset",
 		Guidance: "Firmware asked the chip to restart. This follows a deliberate reboot (for example after a settings change) and also follows a crash, because the panic handler restarts the chip; check for a panic or abort just before this line.",
 		Sources:  []string{srcEsptoolBootLine, srcIDFResetESP32, srcIDFResetESP32S3, srcIDFPanicReboot}})
@@ -31,8 +31,8 @@ var (
 		Guidance: "The chip's glitch detector reset it after a disturbance on the supply. Check the power source and cable.",
 		Sources:  []string{srcEsptoolBootLine, srcIDFResetESP32S3, srcIDFResetESP32C3}})
 	codeResetUSB = define(Definition{Code: "ESP_RESET_USB", Severity: Information, Title: "Reset requested over USB",
-		Guidance: "The chip's built-in USB peripheral reset it. A host program (a flasher, a serial monitor or this capture) toggling the USB serial control lines causes this.",
-		Sources:  []string{srcEsptoolBootLine, srcIDFResetESP32S3, srcIDFResetESP32C3}})
+		Guidance: "The chip's built-in USB serial peripheral reset it. A host program setting the USB serial control lines in a reset sequence (as esptool does) causes this.",
+		Sources:  []string{srcEsptoolBootLine, srcEsptoolAutoReset, srcIDFResetESP32S3, srcIDFResetESP32C3}})
 	codeResetOther = define(Definition{Code: "ESP_RESET_OTHER", Severity: Information, Title: "Other reset reason",
 		Guidance: "The ROM reported a reset reason that does not indicate a fault by itself. The reason name is shown in the detail.",
 		Sources:  []string{srcEsptoolBootLine, srcIDFResetESP32, srcIDFResetESP32S3, srcIDFResetESP32C3}})

@@ -93,7 +93,11 @@ func dialer(h *Hub, links map[string]*consoleLink) func() []transport.Spec {
 		}
 		return nil, context.DeadlineExceeded
 	}
-	return func() []transport.Spec { mu.Lock(); defer mu.Unlock(); return append([]transport.Spec(nil), dialled...) }
+	return func() []transport.Spec {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]transport.Spec(nil), dialled...)
+	}
 }
 
 func TestDiagnosticCaptureDecodesAndNeverWrites(t *testing.T) {

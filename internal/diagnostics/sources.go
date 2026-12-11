@@ -42,7 +42,7 @@ const (
 	srcEsptoolBootLine   = "esptool v4.8.1 docs/en/advanced-topics/boot-mode-selection.rst:239-276 (rst:/boot: line, boot modes)"
 	srcEsptoolFlashRead  = "esptool v4.8.1 docs/en/advanced-topics/boot-mode-selection.rst:290-305 (flash read err)"
 	srcEsptoolBaud       = "esptool v4.8.1 docs/en/troubleshooting.rst:101-105 (boot log baud: ESP32-family 115200, ESP8266 74880)"
-	srcEsptoolAutoReset  = "esptool v4.8.1 docs/en/advanced-topics/boot-mode-selection.rst:123-149; esptool/reset.py:98-104,137-139 (DTR/RTS auto-reset)"
+	srcEsptoolAutoReset  = "esptool v4.8.1 docs/en/advanced-topics/boot-mode-selection.rst:123-149; esptool/reset.py:92-104,124-142 (DTR/RTS auto-reset, USB-Serial/JTAG reset)"
 	srcEsptoolUSBJTAGPID = "esptool v4.8.1 esptool/loader.py:297 (USB_JTAG_SERIAL_PID = 0x1001)"
 	srcEspressifVID      = "espressif/usb-pids@926b9bd allocated-pids.txt:1 (Espressif VID 0x303a)"
 	mt                   = "meshtastic/firmware v2.7.26.54e0d8d "

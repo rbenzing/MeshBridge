@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 //go:embed all:frontend/dist
@@ -37,17 +38,35 @@ func (d *Desktop) startup(ctx context.Context) {
 	defer d.mu.Unlock()
 	d.ctx = ctx
 	a, err := application.Open("", d.profilePath)
-	if err != nil {
-		d.startupErr = err
-		return
-	}
-	b, err := application.NewBridge(a)
-	if err != nil {
+	if err == nil {
+		var b *application.Bridge
+		if b, err = application.NewBridge(a); err == nil {
+			d.app, d.bridge = a, b
+			return
+		}
 		_ = a.Close()
-		d.startupErr = err
-		return
 	}
-	d.app, d.bridge = a, b
+	d.startupErr = err
+	go d.failStartup(ctx, err)
+}
+
+// failStartup makes a startup failure loud: the user sees why, and the process
+// exits non-zero (run returns startupErr) instead of showing an unusable window.
+func (d *Desktop) failStartup(ctx context.Context, err error) {
+	if _, e := d.dialogs.message(ctx, wruntime.MessageDialogOptions{Type: wruntime.ErrorDialog, Title: startupFailedTitle,
+		Message: "MeshBridge could not open its databases and will close.\n\n" + err.Error() +
+			"\n\nIf another MeshBridge window or the browser host is using the same data, close it and start MeshBridge again."}); e != nil {
+		log.Print(e)
+	}
+	wruntime.Quit(ctx)
+}
+
+const startupFailedTitle = "MeshBridge could not start"
+
+func (d *Desktop) startupError() error {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.startupErr
 }
 func (d *Desktop) shutdown(_ context.Context) {
 	d.mu.Lock()
@@ -100,7 +119,7 @@ func run() error {
 	d.title = opts.Title
 	runErr := wails.Run(opts)
 	d.shutdown(context.Background())
-	return errors.Join(runErr, finish())
+	return errors.Join(runErr, d.startupError(), finish())
 }
 func main() {
 	if err := run(); err != nil {

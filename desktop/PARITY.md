@@ -14,6 +14,7 @@ Verification keys:
 - **NS-Go** = additionally asserted by the Go harness through the bridge after the UI reports PASS.
 - **UT** = `desktop/native_test.go` unit tests (`go test ./...` in `desktop/`).
 - **PW** = `test/desktop_frontend_smoke.py` (Playwright Chromium, real Go core, test binding shim; not WebView2).
+- **PW-host** = the browser host UI part of `test/desktop_frontend_smoke.py` (built-in MeshCore simulator).
 - **PR** = `desktop/test-production-restart.ps1` (production exe, isolated APPDATA, close/reopen).
 - **Code** = present in code and type-checked, not exercised by an automated test.
 
@@ -42,6 +43,20 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `meshcore/device`, `meshcore/device/set` (name/clock/position/policy/RF modem/RF power) | yes | yes | NS, NS-Go (name, position, power, policy); clock: NS; RF modem: Code |
 | `meshcore/contacts`, `meshcore/contacts/set` (approve/dismiss/remove) | yes | yes | approve + declined remove: NS, NS-Go; dismiss/accepted remove: Code |
 | `meshcore/channel`, `meshcore/channel/set` (read/write/delete) | yes | yes | read/write: NS, NS-Go; delete: Code |
+| `meshcore/capabilities` | yes (auto on sync) | yes (auto on sync) | NS ("Companion protocol v14"), PW-host |
+| `meshcore/tuning`, `meshcore/tuning/set` | yes | yes | NS, NS-Go, PW-host (write, stale value refused, backup restore) |
+| `meshcore/autoadd`, `meshcore/autoadd/set` (flags, max hops v10+) | yes | yes | NS, NS-Go, PW-host |
+| `meshcore/customvars`, `meshcore/customvars/set` (per variable) | yes | yes | NS, NS-Go, PW-host |
+| `meshcore/radio-options`, `meshcore/radio-options/set` (client repeat OR path hash mode) | yes | yes | path hash: NS, NS-Go, PW-host; client repeat: refusal on a disallowed frequency rendered (NS, PW-host); successful repeat enable: Code + Go tests |
+| `meshcore/diagnostics` (read only) | yes | yes | NS, PW-host |
+| `meshcore/advert` (zero-hop / flood) | yes | yes | zero-hop: NS, PW-host (location warning in the confirmation checked); flood: Code |
+| `meshcore/contact`, `meshcore/contact/operation` (reset-path, share) | yes | yes | NS, PW-host |
+| `meshcore/contact/export` (hex advert card; own and contact) | download | native save dialog (`meshcore-advert` kind, new file only) | NS, NS-Go (files), PW-host (downloads), UT |
+| `meshcore/remote/capabilities`, `meshcore/remote/sessions`, `meshcore/remote/settings` | yes | yes | React: NS against simulated remote nodes (disabled reasons "login required", "legacy login reply; remote CLI disabled"); browser host: Code + Go bridge tests |
+| `meshcore/remote/login` | yes | yes | React: NS (bad password, over-15-byte password refused, admin login, input cleared and never echoed, legacy node, silent node renders "No response from remote node (timed out)"); browser host: Code + Go bridge tests |
+| `meshcore/remote/status`, `meshcore/remote/telemetry` (records + undecoded count) | yes | yes | React: NS; browser host: Code + Go bridge tests |
+| `meshcore/remote/get`, `meshcore/remote/set` (set needs a prior get; that value is `expected`) | yes | yes | React: NS (get, set, stale value refused); browser host: Code + Go bridge tests |
+| `meshcore/remote/logout` | yes | yes | Code + Go bridge tests only. Over the test's browser-BLE lease it deadlocks in the core (see "Core defect" below) |
 | `ble/scan/start`, `ble/scan`, `ble/scan/cancel` (native OS discovery) | yes (native panel) | yes | NS and PW (both UIs): start, status, settled outcome; adapter off on this host → classified failure rendered and cancel disabled; NS-Go checks the final status. Running → cancel: Code + PW branch, not exercised here (radio off) |
 | `connect` with `kind: ble-native` (profiles may store `ble-native`) | yes | yes | Profile save with `ble-native` + auto: NS, NS-Go; connect: Code (no radio attached) |
 | `ble/next`, `ble/push`, `ble/close` (Web Bluetooth lease) | yes | n/a | Browser-owned GATT only; the bridge refuses `kind: ble` and the desktop uses native Bluetooth |
@@ -75,6 +90,10 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | MeshCore privacy/contact policy (manual approval, location, telemetry, extra ACKs, version gating) | yes | yes | manual approval: NS, NS-Go; others: Code |
 | MeshCore contact approval admin (pending/saved, approve/dismiss/remove) | yes | yes | NS, NS-Go |
 | MeshCore channel slot admin (read/write key/delete) | yes | yes | NS, NS-Go |
+| MeshCore capability gating with a stated reason for every disabled panel | yes | yes | NS (v14 all enabled), Code (lower versions) |
+| MeshCore tuning, auto-add, custom variables, radio options, diagnostics, advert, contact detail/reset/share/export | yes | yes | NS, PW-host |
+| MeshCore remote administration (repeater, room server, sensor) with progress up to 160 s, rest of the UI usable, timeouts never shown as success | yes | yes | React: NS; browser host: Code (no remote nodes in the plain simulator) |
+| Backup restore preview: new sections (tuning, auto-add, client-repeat, path-hash-mode, custom-var:*), restore-order caveat, not-restorable list | yes | yes | NS (tuning restore), PW-host (tuning restore, list and caveat visible) |
 | Configuration report export (redacted) | download | native save dialog | NS, NS-Go |
 | Encrypted settings backup export (selected slot / all channels / Meshtastic extended) | download | native save dialog | NS, NS-Go (extended, all channels); selected slot: Code |
 | Backup restore import | `<input type=file>` | native open dialog; Go reads ≤64 KiB, exact `{"bundle"}` shape | NS, UT |
@@ -96,3 +115,20 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
    are exercised only through their message classification in code.
 2. **Notifications**: browser Web Notification API has no desktop equivalent by design; the native toggle exists
    but native display/E2E is owned by the notifications work package.
+
+## MeshCore remote administration test path and core defect
+
+The built-in `simulator` transport has no remote nodes. The native smoke therefore connects a radio named
+`remote` to `meshcore.SimulateWithRemoteNodes()` through a tag-gated adapter (`desktop/smoke_remote.go`, excluded
+from production) that carries the companion stream over the existing browser-Bluetooth lease routes
+(`connect` kind `ble`, `ble/next`, `ble/push`) of a second in-process API handler. No production hook is added.
+
+**Core defect found (not fixed here; Go core is outside this ticket):** on a browser-Bluetooth lease radio,
+every MeshCore *local* administration route and `meshcore/remote/logout` time out ("MeshCore response timeout")
+and the session drops. `radios.coreLocked` holds `Entry.mu` for the whole protocol operation, while the
+`ble/next` handler needs `Entry.BLE()`, which takes the same lock, so the command is never handed to the GATT
+writer. Remote routes use `coreRemote` (lock not held) and work. Suggested fix: in
+`internal/radios/meshcore_admin.go`, snapshot `e.Manager` under the lock and run the operation without it (as
+`coreRemote` does), or have `Entry.BLE()` use a separate lock. Native Bluetooth (`ble-native`), USB and the
+simulator are not affected. Regression check: `go test -tags meshbridge_native_smoke ./...` in `desktop/`
+(`TestRemoteSimSynchronizes`) can add logout once the core is fixed.

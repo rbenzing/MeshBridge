@@ -17,6 +17,18 @@ browser host against the same databases at the same time.
 
 Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
 
+**MeshCore administration** (Settings tab of a synchronized MeshCore radio): capability-gated local panels for
+tuning, automatic contact add, custom sensor variables, radio options (client repeat or path hash mode, one per
+request), read-only diagnostics, advert transmission (zero-hop/flood; adverts include location unless location
+sharing is off), contact detail with reset-path/share and advert-card export (native save dialog). Every write
+sends the radio identity, the value previously read as `expected` and `confirm`, after a native confirmation.
+Remote administration of saved repeaters, room servers and sensors: capabilities with the reason when disabled,
+login (password at most 15 UTF-8 bytes, cleared on submit, never stored or shown), sessions, status, telemetry
+(undecoded records counted), allowlisted settings get/set (set requires a prior get), logout. Remote requests
+can take up to 160 s; they show progress, leave the rest of the UI usable, and a timeout is reported as "no
+response from remote node", never as success. The backup preview lists the new restorable sections, the
+restore-order caveat for client repeat and RF, and what is not restorable.
+
 **Bluetooth**: the desktop uses the Go-native OS Bluetooth central (`ble-native`, `internal/transport`). The
 Connection panel offers "Bluetooth (native)" with a firmware picker, a scan (1–30 s) with progress and cancel
 showing name, RSSI and firmware (the address is shown only as an identifier), select → connect with optional
@@ -67,9 +79,17 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
   offline outbox with declined and accepted release, MeshCore chat, rename/clock/position/power/policy, contact
   approval, channel slot write, all-channel backup and restore, native Bluetooth scan controls (start, status,
   settled outcome; no device required) and a `ble-native` profile, and radio removal with declined and accepted
-  confirmation. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
+  confirmation. MeshCore local administration (tuning incl. a stale-value refusal, auto-add, custom
+  variable, path hash mode, client-repeat refusal, diagnostics, advert, contact operations and advert-card
+  exports, tuning backup/restore) and remote administration against simulated remote nodes connected through a
+  tag-gated adapter (`smoke_remote.go`): disabled reasons, over-long and bad passwords, admin login, status,
+  telemetry, settings get/set with a stale-value refusal, a legacy node, and a silent node that times out.
+  Logout and local admin over that adapter hit a core defect described in `PARITY.md`. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
   the exported files and the prompts shown, and reopens both databases after a normal window shutdown. The smoke
   script and harness are absent from the production build (tag-gated; marker scan with positive control).
+- **Production restart** proves each reopen: a database that fails to open shows a "MeshBridge could not start"
+  error dialog and the process exits 1, so exit code 0 on every cycle means the databases opened; a final negative
+  control makes the profile database unopenable and requires that dialog and exit code 1.
 - **Native dialogs E2E** drives the production executable through Windows UI Automation: real save dialog
   (new file, refused overwrite after the OS replace prompt, cancel), real Yes/No prompt (No keeps, Yes removes),
   real open dialog (valid backup loaded, malformed backup rejected). Needs an interactive desktop session.

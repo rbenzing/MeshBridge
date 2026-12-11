@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/rbenzing/meshbridge/internal/application"
@@ -35,7 +36,7 @@ const (
 // renderer cannot specify a destination path or overwrite a file silently.
 // It returns false when the user cancels the dialog.
 func (d *Desktop) Export(kind, contents string) (bool, error) {
-	filename, pattern, err := application.ExportFormat(kind, contents)
+	filename, pattern, err := exportFormat(kind, contents)
 	if err != nil {
 		return false, err
 	}
@@ -54,6 +55,20 @@ func (d *Desktop) Export(kind, contents string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// exportFormat adds the MeshCore advert card (a hex string, public data that may
+// include coordinates) to the core export kinds. The browser host downloads the
+// same text. TODO(core): move this kind into application.ExportFormat.
+func exportFormat(kind, contents string) (filename, pattern string, err error) {
+	if kind != "meshcore-advert" {
+		return application.ExportFormat(kind, contents)
+	}
+	text := strings.TrimSpace(contents)
+	if text == "" || len(text) > 4096 || strings.Trim(text, "0123456789abcdefABCDEF") != "" {
+		return "", "", errors.New("advert card must be hexadecimal text")
+	}
+	return "meshcore-advert.txt", "*.txt", nil
 }
 
 // OpenBackup asks the user for an encrypted settings backup with a native open

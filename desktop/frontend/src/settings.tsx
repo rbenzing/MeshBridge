@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
-import {api,save,ask,openBackup,channelRoles,Protocol,State,Core,CoreChannel,DeviceSettings,DevicePolicy,RFSettings,ContactAdmin,LiveDisplay,LiveConfig,RestorePreview} from './api';
+import {api,save,ask,openBackup,channelRoles,notRestorable,repeatOrderWarning,Protocol,State,Core,CoreChannel,DeviceSettings,DevicePolicy,RFSettings,ContactAdmin,LiveDisplay,LiveConfig,RestorePreview} from './api';
 import {Run,Field,Check,Records,Item,Status} from './ui';
+import {CoreAdmin,RemoteAdmin} from './meshcore';
 
 type Props={radio:string;run:Run;busy:boolean};
 
@@ -102,6 +103,8 @@ function CoreSettings({radio,core,run,busy}:Props&{core:Core}){
   <DevicePanel key={'device'+radio+core.self.key} radio={radio} core={core} run={run} busy={busy}/>
   <ContactAdminPanel key={'contacts'+radio+core.self.key} radio={radio} core={core} run={run} busy={busy}/>
   <ChannelSettings key={'channels'+radio+core.self.key} radio={radio} core={core} run={run} busy={busy}/>
+  <CoreAdmin key={'admin'+radio+core.self.key} radio={radio} core={core} run={run} busy={busy}/>
+  <RemoteAdmin key={'remote'+radio+core.self.key} radio={radio} core={core}/>
  </>;
 }
 
@@ -254,7 +257,7 @@ function BackupPanel({radio,ready,maxChannels,meshtastic,run,busy}:Props&{ready:
   });
  }
  return <section aria-labelledby="backup-title"><h2 id="backup-title">Encrypted local settings backup</h2>
-  <p>Backs up supported display or MeshCore name, position, privacy policy, RF and optional selected or all channels with their secrets. Not a full radio image. Use the same radio and keep your passphrase safe.</p>
+  <p>Backs up supported display or MeshCore name, position, privacy policy, RF, tuning, auto-add, client repeat, path hash mode and custom variables (as the companion version allows), and optional selected or all channels with their secrets. Not a full radio image. Use the same radio and keep your passphrase safe.</p>
   <div className="toolbar">
    <Field label="Backup passphrase (16–1024 bytes)"><input type="password" autoComplete="new-password" maxLength={1024} value={password} disabled={busy||!ready} onChange={e=>setPassword(e.target.value)}/></Field>
    {core&&<Field label="Include MeshCore channel slot (optional; blank = exclude)"><input type="number" min={0} max={Math.min(63,maxChannels!-1)} step={1} placeholder="No channel" value={channel} disabled={busy||!ready||allChannels} onChange={e=>setChannel(e.target.value)}/></Field>}
@@ -268,8 +271,11 @@ function BackupPanel({radio,ready,maxChannels,meshtastic,run,busy}:Props&{ready:
   </div>
   {preview&&<>
    <pre tabIndex={0} aria-label="Restore differences">{JSON.stringify({current:preview.current,desired:preview.desired,channelKeyChanged:!!preview.channelKeyChanged,changedKeySlots:preview.changedKeySlots},null,2)}</pre>
-   <div className="toolbar">{preview.sections.map(section=><button key={section} disabled={busy||!ready} onClick={()=>apply(section)}>Restore {section}</button>)}</div>
+   <h3>Restorable sections that differ</h3>
+   {preview.sections.length?<div className="toolbar">{preview.sections.map(section=><button key={section} disabled={busy||!ready} onClick={()=>apply(section)}>Restore {section}</button>)}</div>:<p>None: the supported settings already match.</p>}
+   {!meshtastic&&<p className="muted">Restore order: {repeatOrderWarning} Restore each section separately and preview again in between.</p>}
   </>}
+  {!meshtastic&&<details><summary>Not restorable from a backup</summary><Records label="Settings that are not restorable">{notRestorable.map(([what,why])=><Item key={what}>{what}: {why}</Item>)}</Records></details>}
   <Status>{status}</Status>
  </section>;
 }

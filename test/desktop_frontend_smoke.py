@@ -32,6 +32,56 @@ def check_native_ble_scan(page,transport,firmware,duration_label):
         expect(page.get_by_text('Bluetooth adapter off or unavailable').first).to_be_visible()
         expect(page.get_by_role('button',name='Cancel scan')).to_be_disabled()
 
+def check_browser_meshcore_admin(host,bridge,tmp):
+    """Browser host MeshCore local administration against the built-in companion simulator (protocol v14).
+    The plain simulator has no saved remote nodes, so remote administration in this UI is covered only by
+    internal/application/meshcore_admin_test.go; the native smoke drives the React remote panel."""
+    prompts=[]
+    host.on('dialog',lambda d:(prompts.append(d.message),d.accept()))
+    host.locator('#kind').select_option('simulator');host.locator('#protocol').select_option('meshcore')
+    host.get_by_role('button',name='Connect',exact=True).click()
+    expect(host.locator('#mcCaps')).to_contain_text('Companion protocol v14')
+    identity=json.loads(bridge('state','default',''))['meshcore']['self']['key']
+    # Tuning, then a stale write: another client changes it after this UI read it.
+    host.locator('#mcTuningRead').click();expect(host.locator('#mcTuningStatus')).to_have_text('Tuning read')
+    host.locator('#mcAirtime').fill('2000');host.locator('#mcTuningWrite').click();expect(host.locator('#mcTuningStatus')).to_have_text('Verified tuning')
+    host.locator('#mcTuningRead').click();expect(host.locator('#mcTuningStatus')).to_have_text('Tuning read')
+    read=json.loads(bridge('meshcore/tuning','default',''))
+    bridge('meshcore/tuning/set','default',json.dumps({'identity':identity,'expected':read,'tuning':{**read,'airtimeFactorMilli':3000},'confirm':True}))
+    host.locator('#mcAirtime').fill('2500');host.locator('#mcTuningWrite').click()
+    expect(host.locator('#error')).to_contain_text('tuning parameters changed; refresh before editing')
+    host.locator('#mcAutoRead').click();expect(host.locator('#mcAutoStatus')).to_have_text('Auto-add configuration read')
+    host.locator('#mcAuto input[data-bit="4"]').check();host.locator('#mcAutoHops').fill('3');host.locator('#mcAutoWrite').click()
+    expect(host.locator('#mcAutoStatus')).to_have_text('Verified auto-add configuration')
+    host.locator('#mcVarsRead').click();host.get_by_label('Variable gps',exact=True).fill('1');host.get_by_role('button',name='Set gps and verify').click()
+    expect(host.locator('#mcVarsStatus')).to_have_text('Verified gps')
+    host.locator('#mcOptsRead').click();host.locator('#mcHash').select_option('1');host.locator('#mcHashWrite').click()
+    expect(host.locator('#mcOptsStatus')).to_have_text('Verified radio option')
+    host.locator('#mcRepeat').check();host.locator('#mcRepeatWrite').click()
+    expect(host.locator('#error')).to_contain_text('current frequency is not an allowed client repeat frequency')
+    host.locator('#mcDiagRead').click();expect(host.locator('#mcDiag')).to_contain_text('Battery')
+    host.locator('#mcAdvertZero').click();expect(host.locator('#mcAdvertStatus')).to_contain_text('Advert sent (zero-hop)')
+    assert any('location sharing' in m for m in prompts),prompts
+    with host.expect_download() as d:host.locator('#mcAdvertExport').click()
+    assert d.value.suggested_filename=='meshcore-advert-self.txt'
+    host.locator('#mcContactKey').select_option('22'*32);host.locator('#mcContactRead').click();expect(host.locator('#mcContactInfo')).to_contain_text('Demo peer')
+    host.locator('#mcContactReset').click();expect(host.locator('#mcContactStatus')).to_have_text('Path reset verified (path unknown)')
+    host.locator('#mcContactShare').click();expect(host.locator('#mcContactStatus')).to_have_text('Contact advert re-sent zero-hop')
+    with host.expect_download() as d:host.locator('#mcContactExport').click()
+    assert d.value.suggested_filename.startswith('meshcore-advert-2222'),d.value.suggested_filename
+    expect(host.locator('#mcRemoteKey option')).to_have_count(0)
+    # Backup preview shows the new sections and the not-restorable list.
+    host.locator('#backupPassword').fill('browser-smoke-passphrase-1')
+    with host.expect_download() as d:host.locator('#backupCreate').click()
+    backup=tmp/'browser-backup.json';d.value.save_as(backup)
+    host.locator('#mcTuningRead').click();expect(host.locator('#mcTuningStatus')).to_have_text('Tuning read')
+    host.locator('#mcAirtime').fill('4000');host.locator('#mcTuningWrite').click();expect(host.locator('#mcTuningStatus')).to_have_text('Verified tuning')
+    host.locator('#backupFile').set_input_files(str(backup));host.locator('#backupPassword').fill('browser-smoke-passphrase-1')
+    host.locator('#backupPreview').click();expect(host.locator('#backupStatus')).to_have_text('Review differences before restoring.')
+    expect(host.locator('#backupNotRestorable')).to_be_visible();expect(host.locator('#backupOrder')).to_be_visible()
+    host.get_by_role('button',name='Restore tuning').click();expect(host.locator('#backupStatus')).to_contain_text('Verified tuning')
+    assert json.loads(bridge('meshcore/tuning','default',''))['airtimeFactorMilli']==3000
+
 exe = str(Path(sys.argv[1]).resolve())
 assets = Path(sys.argv[2]).resolve()
 assert (assets/'app.js').is_file(), 'build React assets first'
@@ -103,9 +153,10 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(host.locator('#version')).to_have_text('v'+version.split()[1])
             expect(host.locator('#kind option[value="ble"]')).to_have_count(1)
             check_native_ble_scan(host,host.locator('#kind'),host.locator('#protocol'),'Scan duration (seconds)')
+            check_browser_meshcore_admin(host,bridge,Path(tmp))
             assert not errors,errors
             browser.close()
-        print('React frontend + browser host native-BLE controls + real Go backend smoke: PASS (test binding, not Wails)')
+        print('React frontend + browser host native-BLE and MeshCore administration + real Go backend smoke: PASS (test binding, not Wails)')
     finally:
         web.shutdown();web.server_close();thread.join(timeout=3)
         if p.poll() is None:

@@ -40,3 +40,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;backgr
 .ble-problem{border:1px solid var(--danger);border-radius:5px;padding:8px 12px;margin:10px 0}
 .ble-problem strong{color:var(--danger)}
 .ble-problem p{margin:4px 0 0}
+.remote-reason{color:#c5ac78}
+section progress{width:100%;max-width:420px;accent-color:var(--accent)}
+details summary{cursor:pointer;margin:10px 0}

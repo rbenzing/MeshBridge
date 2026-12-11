@@ -57,7 +57,7 @@ try {
       if ($found.Count -ne $SmokeMarkers.Count) { throw "Smoke executable is missing harness markers; the production check is not meaningful" }
       $process = Start-Process $smoke -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
       $null = $process.Handle # keep the handle open so ExitCode is available after exit
-      $exited = $process.WaitForExit(300000)
+      $exited = $process.WaitForExit(600000)
       Get-Content $out, $err | Write-Host
       if (-not $exited) { throw 'Native WebView smoke process timed out' }
       $process.WaitForExit()

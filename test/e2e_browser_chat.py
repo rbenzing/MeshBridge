@@ -29,12 +29,34 @@ from e2e.harness import (Host, add_radio, build_host, connect, disconnect, downl
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
 AXE_VERSION = '4.14.1'
-MT_LOCAL, MT_PEER = '12345678', '87654321'
+# Simulator nodes and labels: docs/DEVICE-SETTINGS.md ("Simulated Meshtastic radio") and docs/MESHCORE.md ("Simulator").
+MT_LOCAL, MT_PEER, MT_CHATTY = '12345678', '87654321', '13572468'
+MT_OFFLINE, MT_DISTANT, MT_UNKNOWN = '0badc0de', '0d15ea5e', '0000beef'
+MT_ACKING = {int(MT_PEER, 16), int(MT_CHATTY, 16)}   # nodes that return a destination ACK
+MT_SUBMITTED = 'submitted to transport'                # live label for a send with no routing reply
+MT_DEST_ACK = 'acknowledged by destination'
+MT_IMPLICIT = 'relayed (implicit acknowledgment; delivery unconfirmed)'
+MT_MAX_RETX = 'routing failed: MAX_RETRANSMIT'
 MC_PEER = '22' * 32           # simulator "Demo peer" contact key
+MC_NO_ACK, MC_LATE, MC_DUP, MC_DM = 'a1' * 32, 'a2' * 32, 'a3' * 32, 'a4' * 32
 MC_UNKNOWN = 'ab' * 32        # well-formed key that is not a saved contact
 MC_REPLY = 'Demo channel reply'
+MC_ACKED, MC_TIMEOUT, MC_LATE_ACK = 'mesh acknowledged', 'ACK timeout; delivery unconfirmed', 'mesh acknowledged after ACK timeout'
 TEST_CHANNEL_KEY = '00112233445566778899aabbccddeeff'  # synthetic test key for a simulator slot
-NO_ACK_MT = {'submitted to transport', 'submitted; delivery unconfirmed'}
+MT_BCAST_HISTORY = 'submitted; delivery unconfirmed'  # documented history label for a dispatched broadcast
+# The two documented never-delivered labels of a broadcast (session / history). Which one history shows is
+# checked exactly, once, by test_12; elsewhere a broadcast must show one of these two and nothing else.
+MT_BCAST_LABELS = (MT_SUBMITTED, MT_BCAST_HISTORY)
+
+
+def heard(text):
+    """Chatty peer's channel reply to a Meshtastic channel post."""
+    return 'Chatty peer heard: ' + text
+
+
+def unsolicited(n):
+    """Chatty peer's DM after every 4th text frame the simulator receives on one connection."""
+    return f'Unsolicited #{n} from Chatty peer'
 FORBIDDEN_KEYS = re.compile(r'psk|secret|passkey|password|passphrase|pin|private', re.IGNORECASE)
 CTX = {}        # browser, exe, evidence
 EVIDENCE = {'tests': {}, 'axe': {}, 'keyboard': {}}
@@ -89,6 +111,15 @@ class ChatE2E(unittest.TestCase):
         errors = [e for p in self.pages for e in p.errors]
         self.assertEqual(errors, [], 'uncaught page errors')
 
+    def assert_mt_frames(self, page, sent):
+        """The Meshtastic simulator DMs "Unsolicited #n" after every 4th text frame it receives on a
+        connection, so with `sent` sends exactly sent // 4 such DMs prove no extra frame reached it
+        whenever sent % 4 == 3 (any extra frame would complete the next group of four)."""
+        settle()
+        for n in range(1, sent // 4 + 1):
+            expect(row(page, unsolicited(n))).to_have_count(1)
+        expect(row(page, unsolicited(sent // 4 + 1))).to_have_count(0)
+
     def assert_one(self, page, text, settle_first=True):
         """Exactly one history row with this body (after allowing duplicates to arrive)."""
         expect(row(page, text)).to_have_count(1, timeout=10000)
@@ -97,11 +128,22 @@ class ChatE2E(unittest.TestCase):
             expect(row(page, text)).to_have_count(1)
 
     def assert_no_false_delivery(self, records):
+        """Delivery is claimed only for an ACK the simulator really sent, by the node that sent it."""
         for r in records:
-            s = r['status']
+            s, proto = r['status'], r['target']['protocol']
             self.assertNotRegex(s, r'(?<!un)delivered|delivery confirmed', r)
-            if 'acknowledg' in s:
-                self.assertEqual((r['target']['protocol'], r['outgoing'], r['channel']), ('meshcore', True, None), r)
+            if 'acknowledg' not in s:
+                continue
+            self.assertTrue(r['outgoing'], r)
+            if proto == 'meshcore':
+                self.assertEqual(r['channel'], None, r)  # channel sends are never acknowledged
+                self.assertIn(s, (MC_ACKED, MC_LATE_ACK), r)
+                self.assertNotEqual(r['peer'], MC_NO_ACK, r)
+            elif s == MT_IMPLICIT:
+                self.assertEqual(r['to'], int(MT_DISTANT, 16), r)  # relay heard: never shown as delivered
+            else:
+                self.assertEqual(s, MT_DEST_ACK, r)
+                self.assertIn(r['to'], MT_ACKING, r)  # only a node that acknowledges
 
     # 1 ------------------------------------------------------------------
     def test_01_multi_radio_isolation(self):
@@ -117,6 +159,7 @@ class ChatE2E(unittest.TestCase):
         wait_synced(page, 'meshtastic')
         mt_send(page, 'iso-mt')
         self.assert_one(page, 'Echo: iso-mt', settle_first=False)
+        self.assert_one(page, heard('iso-mt'), settle_first=False)
         select_radio(page, 'mc')
         wait_synced(page, 'meshcore')
         mc_send_channel(page, 'iso-mc')
@@ -136,41 +179,75 @@ class ChatE2E(unittest.TestCase):
         expect(page.locator('#historyUnread')).to_contain_text('0 unread in this radio session · 0 records on page')
         expect(page.locator('#messages')).not_to_contain_text('iso-mt')
         select_radio(page, 'mt')
-        expect(rows(page)).to_have_count(2)
-        expect(page.locator('#allUnread')).to_have_text('2 unread across all radio histories')
+        expect(rows(page)).to_have_count(3)
+        expect(page.locator('#historyUnread')).to_contain_text('2 unread in this radio session')
+        expect(page.locator('#allUnread')).to_have_text('3 unread across all radio histories')
         # Final state.
-        self.assertEqual(texts(h.history('mt')), ['Echo: iso-mt', 'iso-mt'])
+        self.assertEqual(texts(h.history('mt')), sorted(['iso-mt', 'Echo: iso-mt', heard('iso-mt')]))
         self.assertEqual(h.history('mt2'), [])
         self.assertEqual(texts(h.history('mc')), [MC_REPLY, 'iso-mc'])
         self.assertEqual(h.get('state', 'mt2')['messages'], [])
-        self.assertEqual([m['text'] for m in h.get('state', 'mt')['messages']], ['iso-mt', 'Echo: iso-mt'])
+        self.assertEqual(sorted(m['text'] for m in h.get('state', 'mt')['messages']),
+                         sorted(['iso-mt', 'Echo: iso-mt', heard('iso-mt')]))
         mc = h.get('state', 'mc')['meshcore']
         self.assertEqual(sorted(m['text'] for m in mc['messages']), [MC_REPLY, 'iso-mc'])
-        self.assertEqual(h.get('history/unread')['byRadio'], {'mt': 1, 'mc': 1})
+        self.assertEqual(h.get('history/unread')['byRadio'], {'mt': 2, 'mc': 1})
 
     # 2 ------------------------------------------------------------------
-    def test_02_meshtastic_direct_channel_labels(self):
-        """Channel and direct, outgoing and incoming; no ACK claimed; one frame per send."""
+    def test_02_meshtastic_delivery_labels(self):
+        """Broadcast, destination ACK, implicit ACK and routing failure labels in the live view and
+        history; incoming echoes and channel replies; exactly one frame per send."""
         h = self.host()
         page = self.page(h)
         connect(page, 'meshtastic')
+
+        def sent(text, to, label):
+            """The live view shows exactly one outgoing line for text, with this label."""
+            line = f'Sent !{MT_LOCAL} → !{to} [{label}] ch 0: {text}'
+            expect(page.locator('#messages > .record').filter(has_text=re.compile('^' + re.escape(line) + '$'))).to_have_count(1, timeout=10000)
+
+        def meta(text, value):
+            expect(row(page, text).locator('.history-meta')).to_contain_text(value, timeout=10000)
+
+        # 1 broadcast: no ACK; Demo peer echoes as a DM, Chatty peer replies on the channel.
         mt_send(page, 'mt-bcast')
-        expect(page.locator('#messages')).to_contain_text(f'Sent !{MT_LOCAL} → !ffffffff [submitted to transport] ch 0: mt-bcast')
-        self.assert_one(page, 'Echo: mt-bcast')
-        meta = row(page, 'mt-bcast').locator('.history-meta')
-        expect(meta).to_contain_text('Outgoing · channel:0 · submitted')
-        expect(row(page, 'Echo: mt-bcast').locator('.history-meta')).to_contain_text(f'Incoming · UNREAD · node:{MT_PEER} · from {MT_PEER} · received')
-        mt_send(page, 'mt-direct', to='!' + MT_PEER)
-        expect(page.locator('#messages')).to_contain_text(f'Sent !{MT_LOCAL} → !{MT_PEER} [submitted to transport] ch 0: mt-direct')
-        self.assert_one(page, 'Echo: mt-direct')
-        expect(row(page, 'mt-direct').locator('.history-meta')).to_contain_text(f'Outgoing · node:{MT_PEER} · submitted')
-        # Outbox path, direct message, explicit release.
+        sent('mt-bcast', 'ffffffff', MT_SUBMITTED)
+        self.assert_one(page, 'Echo: mt-bcast', settle_first=False)
+        self.assert_one(page, heard('mt-bcast'))
+        expect(row(page, 'mt-bcast').locator('.history-meta')).to_have_text(
+            re.compile(r' · Outgoing · channel:0 · (' + '|'.join(map(re.escape, MT_BCAST_LABELS)) + ')$'))
+        meta('Echo: mt-bcast', f'Incoming · UNREAD · node:{MT_PEER} · from {MT_PEER} · received')
+        meta(heard('mt-bcast'), f'Incoming · UNREAD · channel:0 · from {MT_CHATTY} · received')
+        # 2, 3 destination ACK from Demo peer and Chatty peer, each followed by that node's echo.
+        for text, node in (('mt-direct', MT_PEER), ('mt-chatty', MT_CHATTY)):
+            mt_send(page, text, to='!' + node)
+            sent(text, node, MT_DEST_ACK)
+            meta(text, f'Outgoing · node:{node} · {MT_DEST_ACK}')
+            self.assert_one(page, 'Echo: ' + text, settle_first=False)
+            meta('Echo: ' + text, f'Incoming · UNREAD · node:{node} · from {node} · received')
+        # 4 implicit ACK (relay heard): never delivered, no echo. 4th frame -> unsolicited DM #1.
+        mt_send(page, 'mt-distant', to='!' + MT_DISTANT)
+        sent('mt-distant', MT_DISTANT, MT_IMPLICIT)
+        meta('mt-distant', f'Outgoing · node:{MT_DISTANT} · {MT_IMPLICIT}')
+        self.assert_one(page, unsolicited(1), settle_first=False)
+        meta(unsolicited(1), f'Incoming · UNREAD · node:{MT_CHATTY} · from {MT_CHATTY} · received')
+        # 5, 6 routing failure for the offline node and an unknown ID.
+        for text, node in (('mt-offline', MT_OFFLINE), ('mt-unknown', MT_UNKNOWN)):
+            mt_send(page, text, to='!' + node)
+            sent(text, node, MT_MAX_RETX)
+            meta(text, f'Outgoing · node:{node} · {MT_MAX_RETX}')
+        # 7 outbox direct message, explicit release, destination ACK.
         queue_draft(page, 'mt-outbox-direct', mode='direct', peer=MT_PEER)
-        expect(row(page, 'mt-outbox-direct').locator('.history-meta')).to_contain_text('queued')
+        meta('mt-outbox-direct', 'queued')
         page.dialogs.next(True)
         row(page, 'mt-outbox-direct').get_by_role('button', name='Release to radio').click()
-        self.assert_one(page, 'Echo: mt-outbox-direct')
-        expect(row(page, 'mt-outbox-direct').locator('.history-meta')).to_contain_text('submitted')
+        self.assert_one(page, 'Echo: mt-outbox-direct', settle_first=False)
+        sent('mt-outbox-direct', MT_PEER, MT_DEST_ACK)
+        meta('mt-outbox-direct', f'Outgoing · node:{MT_PEER} · {MT_DEST_ACK}')
+        self.assert_mt_frames(page, 7)  # 7 sends: unsolicited #1 only, no #2
+        for text in ('mt-distant', 'mt-offline', 'mt-unknown'):
+            expect(row(page, 'Echo: ' + text)).to_have_count(0)
+        expect(page.locator('#historyUnread')).to_contain_text('6 unread in this radio session')
         # Failure paths: malformed node IDs are refused before anything is saved or sent.
         queue_draft(page, 'mt-bad-direct', mode='direct', peer='xyz')
         expect(page.locator('#historyError')).to_have_text('Invalid hexadecimal node ID')
@@ -178,17 +255,25 @@ class ChatE2E(unittest.TestCase):
         page.locator('#message').fill('mt-bad-live')
         page.locator('#chatSend').click()
         expect(page.locator('#error')).to_have_text('Invalid hexadecimal node ID')
-        settle()
+        self.assert_mt_frames(page, 7)
         records = h.history('default')
-        self.assertEqual(texts(records), sorted(['mt-bcast', 'Echo: mt-bcast', 'mt-direct', 'Echo: mt-direct',
-                                                 'mt-outbox-direct', 'Echo: mt-outbox-direct']))
-        for r in records:
-            self.assertIn(r['status'], NO_ACK_MT | {'received'}, r)  # the simulator sends no routing ACK
+        self.assertIn(next(r['status'] for r in records if r['text'] == 'mt-bcast'), MT_BCAST_LABELS)
+        expected = {'mt-direct': MT_DEST_ACK, 'mt-chatty': MT_DEST_ACK,
+                    'mt-distant': MT_IMPLICIT, 'mt-offline': MT_MAX_RETX, 'mt-unknown': MT_MAX_RETX,
+                    'mt-outbox-direct': MT_DEST_ACK}
+        incoming = ['Echo: mt-bcast', heard('mt-bcast'), 'Echo: mt-direct', 'Echo: mt-chatty', unsolicited(1),
+                    'Echo: mt-outbox-direct']
+        self.assertEqual({r['text']: r['status'] for r in records if r['outgoing'] and r['text'] != 'mt-bcast'}, expected)
+        self.assertEqual(sorted(r['text'] for r in records if not r['outgoing']), sorted(incoming))
+        self.assertEqual({r['status'] for r in records if not r['outgoing']}, {'received'})
+        self.assertEqual(len(records), 1 + len(expected) + len(incoming))  # nothing duplicated in history
         self.assert_no_false_delivery(records)
         live = h.get('state')['messages']
-        for t in ('mt-bcast', 'mt-direct', 'mt-outbox-direct'):
+        for t in ['mt-bcast', *expected]:
             self.assertEqual(sum(m['text'] == t and m['outgoing'] for m in live), 1, t)
-            self.assertEqual(sum(m['text'] == 'Echo: ' + t for m in live), 1, t)
+        for t in incoming:
+            self.assertEqual(sum(m['text'] == t for m in live), 1, t)
+        self.assertEqual(h.get('history/unread')['byRadio'], {'default': 6})
 
     # 3 ------------------------------------------------------------------
     def test_03_meshcore_direct_channel_labels(self):
@@ -244,29 +329,33 @@ class ChatE2E(unittest.TestCase):
         for t in ('alpha one', 'beta two', 'alpha three'):
             mt_send(page, t)
             expect(row(page, 'Echo: ' + t)).to_have_count(1, timeout=10000)
+            expect(row(page, heard(t))).to_have_count(1, timeout=10000)
         add_radio(page, 'mc')
         connect(page, 'meshcore')
         mc_send_channel(page, 'core one')
         self.assert_one(page, MC_REPLY)
-        expect(page.locator('#allUnread')).to_have_text('4 unread across all radio histories')
-        expect(page).to_have_title('(4) MeshBridge')
+        expect(page.locator('#allUnread')).to_have_text('7 unread across all radio histories')
+        expect(page).to_have_title('(7) MeshBridge')
         expect(page.locator('#historyUnread')).to_contain_text('1 unread in this radio session')
         select_radio(page, 'default')
-        expect(page.locator('#historyUnread')).to_have_text('3 unread in this radio session · 6 records on page')
+        expect(page.locator('#historyUnread')).to_have_text('6 unread in this radio session · 9 records on page')
         # Search by text and by delivery state; conversation filter.
         page.locator('#historySearch').fill('alpha')
-        expect(rows(page)).to_have_count(4)
+        expect(rows(page)).to_have_count(6)  # 2 sent, 2 echoes, 2 channel replies
         page.locator('#historySearch').fill('received')
-        expect(rows(page)).to_have_count(3)
+        expect(rows(page)).to_have_count(6)
         page.locator('#historySearch').fill('no-such-message')
         expect(rows(page)).to_have_count(0)
         page.locator('#historySearch').fill('')
-        expect(rows(page)).to_have_count(6)
+        expect(rows(page)).to_have_count(9)
         page.locator('#historyConversation').select_option('channel:0')
-        expect(rows(page)).to_have_count(3)
+        expect(rows(page)).to_have_count(6)  # 3 sent + 3 incoming channel replies; echoes are DMs
+        expect(rows(page).filter(has_text='Incoming')).to_have_count(3)
         expect(page.locator('#historyRecords')).not_to_contain_text('Echo:')
+        page.locator('#historyConversation').select_option(f'node:{MT_PEER}')
+        expect(rows(page)).to_have_count(3)
         page.locator('#historyConversation').select_option('')
-        expect(rows(page)).to_have_count(6)
+        expect(rows(page)).to_have_count(9)
         # Mark read affects this radio only.
         page.locator('#historyRead').click()
         expect(page.locator('#historyUnread')).to_contain_text('0 unread in this radio session')
@@ -280,7 +369,7 @@ class ChatE2E(unittest.TestCase):
         page.dialogs.next(True)
         row(page, 'beta two').get_by_role('button', name='Delete local record').click()
         expect(row(page, 'beta two')).to_have_count(0)
-        expect(rows(page)).to_have_count(5)
+        expect(rows(page)).to_have_count(8)
         confirms = [m for kind, m, _ in page.dialogs.seen if kind == 'confirm']
         self.assertEqual(confirms, ['Delete this local record? This cannot retract a transmitted message.'] * 2)
         # Export: matches the displayed page, this radio only, nothing deleted, no secrets.
@@ -354,6 +443,7 @@ class ChatE2E(unittest.TestCase):
         settle(3)  # nothing is sent automatically on reconnect
         expect(row(page, 'offline-draft').locator('.history-meta')).to_contain_text('queued')
         expect(row(page, 'Echo: offline-draft')).to_have_count(0)
+        expect(row(page, heard('offline-draft'))).to_have_count(0)
         expect(release).to_be_enabled()
         page.dialogs.next(False)
         release.click()
@@ -363,7 +453,9 @@ class ChatE2E(unittest.TestCase):
         page.dialogs.next(True)
         release.click()
         self.assert_one(page, 'Echo: offline-draft')
-        expect(row(page, 'offline-draft').locator('.history-meta')).to_contain_text('submitted')
+        self.assert_one(page, heard('offline-draft'), settle_first=False)
+        expect(row(page, 'offline-draft').locator('.history-meta')).to_have_text(
+            re.compile(r' · Outgoing · channel:0 · (' + '|'.join(map(re.escape, MT_BCAST_LABELS)) + ')$'))
         # Re-adding the session ID shows its history; still no automatic send.
         add_radio(page, 'mc')
         expect(row(page, 'offline-core').locator('.history-meta')).to_contain_text('queued')
@@ -382,7 +474,7 @@ class ChatE2E(unittest.TestCase):
         self.assertEqual([p['name'] for p in h2.get('profiles')], ['qa-mt'])
         st = {r['text']: r['status'] for r in h2.history('default')}
         self.assertNotIn('to-delete', st)
-        self.assertIn(st['offline-draft'], NO_ACK_MT)
+        self.assertIn(st['offline-draft'], MT_BCAST_LABELS)
         self.assertEqual(sum(m['text'] == 'offline-draft' for m in h2.get('state')['messages']), 1)
         self.assertEqual({r['text']: r['status'] for r in h2.history('mc')}['offline-core'], 'radio accepted; delivery unconfirmed')
 
@@ -566,8 +658,122 @@ class ChatE2E(unittest.TestCase):
         for required in ('radio', 'protocol', 'message', 'historyText', 'historySearch', 'historyRead', 'historyExport'):
             self.assertIn(required, reached)
         status = {r['text']: r['status'] for r in h.history('default')}
-        self.assertEqual(sorted(status), ['Echo: keyboard-only', 'keyboard-draft', 'keyboard-only'])
+        self.assertEqual(sorted(status), sorted(['Echo: keyboard-only', heard('keyboard-only'), 'keyboard-draft', 'keyboard-only']))
+        self.assertIn(status['keyboard-only'], MT_BCAST_LABELS)
         self.assertEqual(status['keyboard-draft'], 'queued')
+
+    # 10 -----------------------------------------------------------------
+    def test_10_incoming_messages_and_unread(self):
+        """Incoming Meshtastic channel posts and DMs and an incoming MeshCore DM update the per-radio
+        and all-radio unread counts step by step; mark read clears one radio at a time."""
+        h = self.host()
+        page = self.page(h)
+        connect(page, 'meshtastic')
+
+        def unread(this_radio, total):
+            expect(page.locator('#historyUnread')).to_contain_text(f'{this_radio} unread in this radio session', timeout=10000)
+            expect(page.locator('#allUnread')).to_have_text(f'{total} unread across all radio histories', timeout=10000)
+
+        unread(0, 0)
+        for n, text in enumerate(('in-1', 'in-2', 'in-3'), start=1):
+            mt_send(page, text)
+            expect(row(page, heard(text)).locator('.history-meta')).to_contain_text(
+                f'Incoming · UNREAD · channel:0 · from {MT_CHATTY} · received', timeout=10000)
+            expect(row(page, 'Echo: ' + text).locator('.history-meta')).to_contain_text(
+                f'Incoming · UNREAD · node:{MT_PEER} · from {MT_PEER} · received')
+            unread(2 * n, 2 * n)
+        expect(page.locator('#messages')).to_contain_text(f'Received !{MT_CHATTY} → !ffffffff [received] ch 0: {heard("in-1")}')
+        mt_send(page, 'in-4', to='!' + MT_DISTANT)  # 4th frame: unsolicited DM, no echo
+        expect(row(page, unsolicited(1)).locator('.history-meta')).to_contain_text(
+            f'Incoming · UNREAD · node:{MT_CHATTY} · from {MT_CHATTY} · received', timeout=10000)
+        expect(page.locator('#messages')).to_contain_text(f'Received !{MT_CHATTY} → !{MT_LOCAL} [received] ch 0: {unsolicited(1)}')
+        unread(7, 7)
+        self.assert_mt_frames(page, 4)
+        page.locator('#historyConversation').select_option(f'node:{MT_CHATTY}')
+        expect(rows(page)).to_have_count(1)
+        page.locator('#historyConversation').select_option('')
+        # MeshCore: a direct message to "Sim DM reply" is acknowledged, then the contact replies.
+        add_radio(page, 'mc')
+        connect(page, 'meshcore')
+        unread(0, 7)
+        mc_send_direct(page, 'mc-dm', contact_name='Sim DM reply')
+        expect(row(page, 'mc-dm').locator('.history-meta')).to_contain_text(f'Outgoing · peer:{MC_DM} · {MC_ACKED}', timeout=10000)
+        expect(row(page, 'Reply: mc-dm').locator('.history-meta')).to_contain_text(f'Incoming · UNREAD · peer:{MC_DM}', timeout=10000)
+        expect(page.locator('#coreMessages')).to_contain_text(f'Received {MC_DM} [received] Reply: mc-dm')
+        self.assert_one(page, 'Reply: mc-dm')
+        unread(1, 8)
+        expect(page).to_have_title('(8) MeshBridge')
+        page.locator('#historyRead').click()
+        unread(0, 7)
+        select_radio(page, 'default')
+        unread(7, 7)
+        page.locator('#historyRead').click()
+        unread(0, 0)
+        expect(page).to_have_title('MeshBridge')
+        # Final state.
+        self.assertEqual(h.get('history/unread')['total'], 0)
+        core = h.get('state', 'mc')['meshcore']
+        self.assertEqual([m['text'] for m in core['messages'] if m['outgoing']], ['mc-dm'])
+        self.assertEqual([m['text'] for m in core['messages'] if not m['outgoing']], ['Reply: mc-dm'])
+        self.assertEqual(core['acks'], {k: 0 for k in core['acks']})
+        mt = h.history('default')
+        self.assertEqual(sorted(r['text'] for r in mt if r['outgoing']), ['in-1', 'in-2', 'in-3', 'in-4'])
+        self.assertEqual(sorted(r['text'] for r in mt if not r['outgoing']),
+                         sorted([f(t) for t in ('in-1', 'in-2', 'in-3') for f in (heard, lambda x: 'Echo: ' + x)] + [unsolicited(1)]))
+        self.assert_no_false_delivery(mt + h.history('mc'))
+
+    # 11 -----------------------------------------------------------------
+    def test_11_meshcore_ack_outcomes(self):
+        """ACK timeout, late ACK and duplicate ACK labels in the live view and history, with the ACK
+        counters; one outgoing frame per send."""
+        h = self.host()
+        page = self.page(h)
+        connect(page, 'meshcore')
+        sends = (('ack-none', 'Sim no-ACK', MC_NO_ACK), ('ack-late', 'Sim late-ACK', MC_LATE),
+                 ('ack-dup', 'Sim duplicate-ACK', MC_DUP), ('ack-normal', 'Demo peer', MC_PEER))
+        for text, contact, _ in sends:
+            mc_send_direct(page, text, contact_name=contact)
+            expect(row(page, text)).to_have_count(1, timeout=10000)
+
+        def live(text, key, label, timeout=5000):
+            line = f'Sent {key} [{label}] {text}'
+            expect(page.locator('#coreMessages > .record').filter(has_text=re.compile('^' + re.escape(line) + '$'))).to_have_count(1, timeout=timeout)
+
+        live('ack-none', MC_NO_ACK, 'radio accepted; awaiting ACK')
+        live('ack-dup', MC_DUP, MC_ACKED)
+        live('ack-normal', MC_PEER, MC_ACKED)
+        live('ack-none', MC_NO_ACK, MC_TIMEOUT, timeout=16000)
+        live('ack-late', MC_LATE, MC_TIMEOUT, timeout=16000)  # the timeout is shown before the late ACK
+        live('ack-late', MC_LATE, MC_LATE_ACK, timeout=20000)
+        for text, _, key in sends:
+            label = {'ack-none': MC_TIMEOUT, 'ack-late': MC_LATE_ACK}.get(text, MC_ACKED)
+            expect(row(page, text).locator('.history-meta')).to_contain_text(f'Outgoing · peer:{key} · {label}', timeout=10000)
+        settle(3)
+        live('ack-none', MC_NO_ACK, MC_TIMEOUT)  # a timed-out message is never later credited
+        live('ack-dup', MC_DUP, MC_ACKED)
+        # Final state.
+        core = h.get('state')['meshcore']
+        self.assertEqual(core['acks'], {'early': 0, 'duplicate': 1, 'unknown': 0, 'late': 1, 'timedOut': 2,
+                                        'ambiguous': 0, 'overflowed': 0})
+        outgoing = [m['text'] for m in core['messages'] if m['outgoing']]
+        self.assertEqual(sorted(outgoing), sorted(t for t, _, _ in sends))  # one record per send
+        self.assertEqual([m for m in core['messages'] if not m['outgoing']], [])
+        records = h.history('default')
+        self.assertEqual({r['text']: r['status'] for r in records},
+                         {'ack-none': MC_TIMEOUT, 'ack-late': MC_LATE_ACK, 'ack-dup': MC_ACKED, 'ack-normal': MC_ACKED})
+        self.assert_no_false_delivery(records)
+
+    # 12 -----------------------------------------------------------------
+    def test_12_broadcast_history_label_matches_docs(self):
+        """docs/DEVICE-SETTINGS.md: a broadcast is `submitted to transport` in the session and
+        `submitted; delivery unconfirmed` in history after dispatch."""
+        h = self.host()
+        page = self.page(h)
+        connect(page, 'meshtastic')
+        mt_send(page, 'label-bcast')
+        expect(page.locator('#messages')).to_contain_text(f'[{MT_SUBMITTED}] ch 0: label-bcast')
+        self.assert_one(page, heard('label-bcast'), settle_first=False)
+        self.assertEqual({r['text']: r['status'] for r in h.history('default')}['label-bcast'], MT_BCAST_HISTORY)
 
 
 class Recorder(unittest.TextTestResult):

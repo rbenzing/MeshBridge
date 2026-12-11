@@ -1,0 +1,81 @@
+test_01_multi_radio_isolation (__main__.ChatE2E.test_01_multi_radio_isolation)
+Meshtastic x2 and MeshCore at once; traffic never crosses radios. ... ok
+test_02_meshtastic_delivery_labels (__main__.ChatE2E.test_02_meshtastic_delivery_labels)
+Broadcast, destination ACK, implicit ACK and routing failure labels in the live view and ... ok
+test_03_meshcore_direct_channel_labels (__main__.ChatE2E.test_03_meshcore_direct_channel_labels)
+Channel (unconfirmed) and direct (ACK) labels, unknown and ambiguous contacts refused. ... ok
+test_04_history_search_unread_delete_export (__main__.ChatE2E.test_04_history_search_unread_delete_export) ... ok
+test_05_offline_outbox_restart_manual_release (__main__.ChatE2E.test_05_offline_outbox_restart_manual_release)
+Queue offline, restart the host, reconnect without auto-send, then release explicitly. ... ok
+test_06_wrong_radio_and_stale_identity_refused (__main__.ChatE2E.test_06_wrong_radio_and_stale_identity_refused) ... ok
+test_07_network_change_blocks_release_reconnect (__main__.ChatE2E.test_07_network_change_blocks_release_reconnect)
+A MeshCore channel slot write changes the network proof; old drafts stay queued. ... ok
+test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe) ... FAIL
+test_09_keyboard_only (__main__.ChatE2E.test_09_keyboard_only) ... ok
+test_10_incoming_messages_and_unread (__main__.ChatE2E.test_10_incoming_messages_and_unread)
+Incoming Meshtastic channel posts and DMs and an incoming MeshCore DM update the per-radio ... ok
+test_11_meshcore_ack_outcomes (__main__.ChatE2E.test_11_meshcore_ack_outcomes)
+ACK timeout, late ACK and duplicate ACK labels in the live view and history, with the ACK ... ok
+test_12_broadcast_history_label_matches_docs (__main__.ChatE2E.test_12_broadcast_history_label_matches_docs)
+docs/DEVICE-SETTINGS.md: a broadcast is `submitted to transport` in the session and ... FAIL
+
+======================================================================
+FAIL: test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "c:\GIT\MeshBridge\.claude\worktrees\agent-af6c0165853deb6fe\test\e2e_browser_chat.py", line 610, in test_08_accessibility_axe
+    self.assertEqual(blocking, [], 'serious/critical axe violations')
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [('initial-disconnected', 'aria-prohibited[156 chars]s'])] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+('initial-disconnected', 'aria-prohibited-attr', 'serious', 2, ['#log', '#historyRecords'])
+
++ []
+- [('initial-disconnected',
+-   'aria-prohibited-attr',
+-   'serious',
+-   2,
+-   ['#log', '#historyRecords']),
+-  ('meshcore-chat-history',
+-   'aria-prohibited-attr',
+-   'serious',
+-   3,
+-   ['#mcDiag', '#mcRemoteData', '#mcSessions'])] : serious/critical axe violations
+
+======================================================================
+FAIL: test_12_broadcast_history_label_matches_docs (__main__.ChatE2E.test_12_broadcast_history_label_matches_docs)
+docs/DEVICE-SETTINGS.md: a broadcast is `submitted to transport` in the session and
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "c:\GIT\MeshBridge\.claude\worktrees\agent-af6c0165853deb6fe\test\e2e_browser_chat.py", line 776, in test_12_broadcast_history_label_matches_docs
+    self.assertEqual({r['text']: r['status'] for r in h.history('default')}['label-bcast'], MT_BCAST_HISTORY)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'submitted to transport' != 'submitted; delivery unconfirmed'
+- submitted to transport
++ submitted; delivery unconfirmed
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 175.187s
+
+FAILED (failures=2)
+
+Scenario results:
+  PASS    12.4s  test_01_multi_radio_isolation
+  PASS    18.8s  test_02_meshtastic_delivery_labels
+  PASS     9.3s  test_03_meshcore_direct_channel_labels
+  PASS    16.8s  test_04_history_search_unread_delete_export
+  PASS    29.1s  test_05_offline_outbox_restart_manual_release
+  PASS    15.2s  test_06_wrong_radio_and_stale_identity_refused
+  PASS    17.9s  test_07_network_change_blocks_release_reconnect
+  FAIL     6.7s  test_08_accessibility_axe
+  PASS     3.6s  test_09_keyboard_only
+  PASS    18.7s  test_10_incoming_messages_and_unread
+  PASS    23.2s  test_11_meshcore_ack_outcomes
+  FAIL     3.6s  test_12_broadcast_history_label_matches_docs
+  axe initial-disconnected: violations aria-prohibited-attr(serious)x2; needs review none
+  axe meshtastic-chat-history-outbox: violations none; needs review aria-prohibited-attr(serious)x3
+  axe meshcore-chat-history: violations aria-prohibited-attr(serious)x3; needs review aria-prohibited-attr(serious)x3
+E2E browser chat suite: FAIL

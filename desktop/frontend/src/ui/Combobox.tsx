@@ -26,7 +26,9 @@ export function Combobox({value,options,onChange,id,describedBy,invalid,placehol
  useEffect(()=>{setText(selected?.label??'')},[selected?.label]);
  const shown=useMemo(()=>filterOptions(options,text===selected?.label?'':text),[options,text,selected?.label]);
  useFloating(open,input,list);
- useOutsidePress(open,[input,list],()=>setOpen(false));
+ // Closing without a choice shows the current value again, so the text never disagrees with it.
+ const dismiss=()=>{setOpen(false);setActive(-1);setText(selected?.label??'')};
+ useOutsidePress(open,[input,list],dismiss);
  useEffect(()=>{if(open&&active>=0)document.getElementById(`${own}-o${active}`)?.scrollIntoView({block:'nearest'})},[open,active,own]);
  const choose=(o:ComboOption)=>{onChange(o.value);setText(o.label);setOpen(false);setActive(-1)};
  const onKeyDown=(e:React.KeyboardEvent)=>{
@@ -34,13 +36,13 @@ export function Combobox({value,options,onChange,id,describedBy,invalid,placehol
   else if(e.key==='ArrowUp'){e.preventDefault();if(open)setActive(a=>Math.max(0,a-1))}
   else if(e.key==='Enter'){if(open&&active>=0&&shown[active]){e.preventDefault();choose(shown[active])}}
   else if(e.key==='Escape'){if(open){e.preventDefault();e.stopPropagation();setOpen(false);setActive(-1)}else if(text){e.preventDefault();e.stopPropagation();setText('');onChange('')}}
-  else if(e.key==='Tab')setOpen(false);
+  else if(e.key==='Tab')dismiss();
  };
  return <span className="mb-combobox">
   <input ref={input} id={inputId} className="mb-control" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
    aria-activedescendant={open&&active>=0&&shown[active]?`${own}-o${active}`:undefined} aria-describedby={describedBy} aria-invalid={invalid||undefined}
    placeholder={placeholder} value={text} autoComplete="off" spellCheck={false}
-   onChange={e=>{setText(e.target.value);setOpen(true);setActive(0)}} onKeyDown={onKeyDown} onClick={()=>setOpen(o=>!o)}/>
+   onChange={e=>{setText(e.target.value);setOpen(true);setActive(0)}} onKeyDown={onKeyDown} onBlur={dismiss} onClick={()=>setOpen(o=>!o)}/>
   <Icon name="chevrons-up-down" className="mb-combobox__chevron"/>
   <ul ref={list} id={listId} role="listbox" aria-label={label} className="mb-combobox__list mb-floating" hidden={!open}>
    {open&&shown.map((o,i)=><li key={o.value} id={`${own}-o${i}`} role="option" aria-selected={o.value===value} data-active={i===active||undefined}

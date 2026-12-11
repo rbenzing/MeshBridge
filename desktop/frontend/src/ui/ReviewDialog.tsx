@@ -1,4 +1,4 @@
-import React,{useMemo,useRef,useState} from 'react';
+import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Dialog} from './Dialog';
 import {Button} from './Button';
 import {Banner} from './Banner';
@@ -44,13 +44,15 @@ export function ReviewDialog({radio,units,applying=false,onApply,onCancel,onBack
  elsewhere?:{text:string;onOpen:()=>void}}){
  const ordered=useMemo(()=>orderUnits(units),[units]);
  const [acks,setAcks]=useState<Record<string,boolean>>({});
- const cancel=useRef<HTMLButtonElement>(null);
+ const cancel=useRef<HTMLButtonElement>(null),uid=useId();
  const changes=units.reduce((n,u)=>n+u.changes.length,0),restarts=units.filter(u=>u.restarts).length;
  const invalid=units.reduce((n,u)=>n+(u.invalid?.length??0),0);
  const needed=units.flatMap(u=>[...(u.restarts?[`${u.id}:restart`]:[]),...(u.rfAuthorisation?[`${u.id}:rf`]:[])]);
  const missing=needed.filter(k=>!acks[k]).length;
  const reason=invalid?`Fix ${invalid} setting${invalid===1?'':'s'} before applying.`:missing?`Check the ${missing===1?'acknowledgement':`${missing} acknowledgements`} above first.`:undefined;
  const finished=units.length>0&&units.every(u=>u.state&&u.state!=='pending'&&u.state!=='applying');
+ // When the last unit finishes, Apply disappears: focus moves to Close instead of falling to the page.
+ useEffect(()=>{if(finished)cancel.current?.focus()},[finished]);
  const ack=(key:string,label:string)=><Checkbox label={label} checked={!!acks[key]} onChange={v=>setAcks(a=>({...a,[key]:v}))} disabledReason={applying||finished?'The changes have been sent.':undefined}/>;
  return <Dialog title={`Review ${changes} change${changes===1?'':'s'} to ${radio}`} wide onCancel={onCancel} busy={applying&&!finished} initialFocus={invalid||applying?cancel:undefined}
   busyNote="Changes are being applied and cannot be cancelled. Continue in background to keep working; the result is shown when the radio answers."
@@ -61,9 +63,9 @@ export function ReviewDialog({radio,units,applying=false,onApply,onCancel,onBack
    {!finished&&<Button variant="primary" busy={applying} disabledReason={applying?undefined:reason} onClick={onApply}>{`Apply ${changes} change${changes===1?'':'s'}`}</Button>}
   </>}>
   {invalid>0&&<Banner variant="error" title={`${invalid} setting${invalid===1?' needs':'s need'} attention`}><p>The highlighted values are not valid. Close the review to fix them.</p></Banner>}
-  {ordered.map(u=>{const [text,icon]=stateText[u.state??'pending'];return <section key={u.id} className="mb-review__unit" aria-labelledby={`${u.id}-review`}>
+  {ordered.map(u=>{const [text,icon]=stateText[u.state??'pending'];return <section key={u.id} className="mb-review__unit" aria-labelledby={`${uid}-${u.id}`}>
    <header className="mb-review__head">
-    <h3 id={`${u.id}-review`} className="mb-review__title">{u.title}</h3>
+    <h3 id={`${uid}-${u.id}`} className="mb-review__title">{u.title}</h3>
     {u.state&&<span className="mb-review__state" data-state={u.state}>{u.state==='applying'?<Spinner/>:icon&&<Icon name={icon}/>}{text}</span>}
    </header>
    {u.invalid?.map(i=><p key={i.setting} className="mb-review__invalid"><Icon name="circle-x"/>{i.setting}: {i.message}</p>)}

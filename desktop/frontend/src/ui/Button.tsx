@@ -25,5 +25,6 @@ export const Button=forwardRef<HTMLButtonElement,ButtonProps>(function Button({v
   onClick={e=>{if(inert){e.preventDefault();return}onClick?.(e)}} {...rest}>
   {busy?<Spinner/>:icon&&<Icon name={icon}/>}<span className="mb-button__label">{children}</span>
  </button>;
- return disabledReason!==undefined?<Tooltip content={disabledReason}>{button}</Tooltip>:button;
+ // Always the same wrapper, so a reason that appears or clears does not remount the focused button.
+ return <Tooltip content={disabledReason??''} active={disabledReason!==undefined}>{button}</Tooltip>;
 });

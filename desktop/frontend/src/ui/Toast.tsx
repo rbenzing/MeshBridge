@@ -10,7 +10,8 @@ export const autoDismissMs=6000;
 export const autoDismisses=(t:ToastItem)=>(t.tone==='info'||t.tone==='success')&&!t.action;
 
 function Toast({toast,onDismiss}:{toast:ToastItem;onDismiss:(id:string)=>void}){
- const [paused,setPaused]=useState(false),left=useRef(autoDismissMs),started=useRef(Date.now());
+ const [hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),left=useRef(autoDismissMs),started=useRef(Date.now());
+ const paused=hovered||focused;
  useEffect(()=>{
   if(!autoDismisses(toast)||paused)return;
   started.current=Date.now();
@@ -18,7 +19,7 @@ function Toast({toast,onDismiss}:{toast:ToastItem;onDismiss:(id:string)=>void}){
   return()=>{clearTimeout(t);left.current-=Date.now()-started.current};
  },[paused,toast,onDismiss]);
  return <li className="mb-toast" data-tone={toast.tone} tabIndex={-1}
-  onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)} onFocus={()=>setPaused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setPaused(false)}}>
+  onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocus={()=>setFocused(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setFocused(false)}}>
   <Icon name={icons[toast.tone]} className="mb-toast__icon"/>
   <span className="mb-toast__text">{toast.text}</span>
   {toast.action&&<button type="button" className="mb-toast__action" onClick={toast.action.onSelect}>{toast.action.label}</button>}

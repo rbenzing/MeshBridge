@@ -37,11 +37,12 @@ export function Tabs({label,tabs,selected,onSelect,prefix,pageShortcuts=false}:{
   const ro=new ResizeObserver(fit);if(row.current)ro.observe(row.current);
   return()=>ro.disconnect();
  },[tabs,selectedIndex]);
- useLayoutEffect(()=>{if(focusAfterSelect.current){focusAfterSelect.current=false;document.getElementById(tabId(prefix,selected))?.focus()}},[selected,prefix,shown]);
+ // The tab may be rendered only after the overflow refit (chosen from More): keep the request until it exists.
+ useLayoutEffect(()=>{if(!focusAfterSelect.current)return;const el=document.getElementById(tabId(prefix,selected));if(el){focusAfterSelect.current=false;el.focus()}},[selected,prefix,shown]);
  const select=(id:string,focus:boolean)=>{focusAfterSelect.current=focus;onSelect(id)};
  useEffect(()=>{
   if(!pageShortcuts)return;
-  const onKey=(e:KeyboardEvent)=>{if(!e.ctrlKey||e.key!=='Tab')return;e.preventDefault();const n=tabs.length;select(tabs[(selectedIndex+(e.shiftKey?n-1:1))%n].id,row.current?.contains(document.activeElement)??false)};
+  const onKey=(e:KeyboardEvent)=>{if(!e.ctrlKey||e.key!=='Tab'||!tabs.length||document.querySelector('dialog[open]'))return;e.preventDefault();const n=tabs.length;select(tabs[(selectedIndex+(e.shiftKey?n-1:1))%n].id,row.current?.contains(document.activeElement)??false)};
   document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);
  });
  const visible=shown.map(i=>tabs[i]).filter(Boolean),hidden=tabs.filter((_,i)=>!shown.includes(i));

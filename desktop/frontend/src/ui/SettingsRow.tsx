@@ -48,7 +48,7 @@ export function SettingsRow({label,description,more,rawPath,tags,was,error,disab
     </div>
     {rawPath&&<code className="mb-row__path">{rawPath}</code>}
     {(descText||more)&&<p className="mb-row__description"><span id={ids.desc}>{descText}</span>
-     {more&&!expanded&&<> <button type="button" className="mb-row__more" aria-expanded={false} aria-controls={ids.more} onClick={()=>setExpanded(true)}>More</button></>}</p>}
+     {more&&<> <button type="button" className="mb-row__more" aria-expanded={expanded} aria-controls={ids.more} onClick={()=>setExpanded(x=>!x)}>{expanded?'Less':'More'}</button></>}</p>}
     {more&&<p className="mb-row__extended" id={ids.more} hidden={!expanded}>{more}</p>}
    </div>
    <div className="mb-row__control">

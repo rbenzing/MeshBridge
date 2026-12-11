@@ -13,8 +13,9 @@ export const SearchField=forwardRef<HTMLInputElement,{label:string;placeholder?:
  function SearchField({label,placeholder,shortcut,resultText,onSearch,onNext,debounceMs=150},ref){
   const countId=useId(),input=useRef<HTMLInputElement>(null);
   useImperativeHandle(ref,()=>input.current as HTMLInputElement);
-  const [text,setText]=useState('');const first=useRef(true);
-  useEffect(()=>{if(first.current){first.current=false;return}const t=setTimeout(()=>onSearch(text),debounceMs);return()=>clearTimeout(t)},[text,debounceMs,onSearch]);
+  const [text,setText]=useState('');const first=useRef(true),search=useRef(onSearch);search.current=onSearch;
+  // Runs once per change of the text, not per parent render (the callback is read from a ref).
+  useEffect(()=>{if(first.current){first.current=false;return}const t=setTimeout(()=>search.current(text),debounceMs);return()=>clearTimeout(t)},[text,debounceMs]);
   return <div role="search" className="mb-search-field">
    <span className="mb-search-field__box">
    <Icon name="search" className="mb-search-field__icon"/>

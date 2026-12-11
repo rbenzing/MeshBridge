@@ -1,7 +1,12 @@
 import React,{useId,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import './Dialog.css';
 
-const focusable='button:not([disabled]),[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const focusable=['button:not([disabled])','[href]','input:not([disabled]):not([type=hidden])','select:not([disabled])','textarea:not([disabled])','[tabindex]'].map(s=>`${s}:not([tabindex="-1"])`).join(',');
+/** Tab stops: an unchecked radio is skipped when its group has a checked one (Tab reaches a group once). */
+const tabStop=(el:HTMLElement)=>{
+ if(!(el instanceof HTMLInputElement)||el.type!=='radio'||el.checked||!el.name)return true;
+ return !el.closest('dialog')?.querySelector(`input[type=radio][name="${CSS.escape(el.name)}"]:checked`);
+};
 
 /**
  * In-app modal dialog (04 §5.13) on the native <dialog> with showModal(): the background is inert, Tab cycles inside,
@@ -30,7 +35,7 @@ export function Dialog({title,titleHidden=false,description,children,footer,onCa
  const onKeyDown=(e:React.KeyboardEvent<HTMLDialogElement>)=>{
   if(e.key==='Escape'){e.preventDefault();if(busy)setEscapeBlocked(true);else onCancel();return}
   if(e.key!=='Tab')return;
-  const items=[...e.currentTarget.querySelectorAll<HTMLElement>(focusable)].filter(el=>el.offsetParent!==null||el===document.activeElement);
+  const items=[...e.currentTarget.querySelectorAll<HTMLElement>(focusable)].filter(el=>(el.offsetParent!==null||el===document.activeElement)&&tabStop(el));
   if(!items.length)return;
   const first=items[0],last=items[items.length-1];
   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}

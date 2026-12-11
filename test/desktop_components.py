@@ -184,7 +184,8 @@ def check_combobox(page):
     assert box.get_attribute('aria-controls') == lb.get_attribute('id')
     page.keyboard.press('ArrowDown'); active = box.get_attribute('aria-activedescendant'); expect(page.locator(f'[id="{active}"]')).to_contain_text('Demo peer')
     page.keyboard.press('Escape'); expect(box).to_have_attribute('aria-expanded', 'false')
-    box.fill('dist'); expect(lb.get_by_role('option')).to_have_count(1); page.keyboard.press('Enter')
+    box.fill('dem'); page.keyboard.press('Tab'); expect(box).to_have_value('')  # closing without a choice shows the value again
+    box.focus(); box.fill('dist'); expect(lb.get_by_role('option')).to_have_count(1); page.keyboard.press('Enter')
     expect(page.get_by_test_id('combobox-result')).to_have_text('Selected: !0d15ea5e'); expect(box).to_have_value('Distant node')
     page.keyboard.press('Escape'); expect(box).to_have_value(''); expect(page.get_by_test_id('combobox-result')).to_have_text('Nothing selected.')
     passed('Combobox: Down opens, aria-activedescendant moves, typing filters, Enter selects, Esc closes then clears')
@@ -211,7 +212,8 @@ def check_settings(page):
     described = ' '.join(page.locator(f'[id="{i}"]').text_content() for i in preset.get_attribute('aria-describedby').split())
     assert 'Changed from Long Fast' in described, described
     expect(s.get_by_text('Was: Long Fast')).to_be_visible()
-    more = s.get_by_role('button', name='More'); expect(more).to_have_attribute('aria-expanded', 'false'); more.click()
+    more = s.get_by_role('button', name='More'); expect(more).to_have_attribute('aria-expanded', 'false'); more.focus(); page.keyboard.press('Enter')
+    less = s.get_by_role('button', name='Less'); expect(less).to_be_focused(); expect(less).to_have_attribute('aria-expanded', 'true')  # focus stays on the toggle
     expect(s.get_by_text('Affects: Bandwidth')).to_be_visible()
     assert 'Affects' in ' '.join(page.locator(f'[id="{i}"]').inner_text() for i in preset.get_attribute('aria-describedby').split())
     smart = s.get_by_label('Smart position interval'); expect(smart).to_have_attribute('aria-disabled', 'true')
@@ -245,7 +247,8 @@ def check_tabs(page):
     narrow = s.get_by_role('tablist', name='Narrow sections'); n = narrow.get_by_role('tab').count(); assert 1 <= n < 7, n
     more = s.get_by_role('button', name='More', exact=True).last; more.click()
     item = page.get_by_role('menuitem').last; label = item.inner_text(); item.click()
-    expect(narrow.get_by_role('tab', name=re.compile('^' + re.escape(label.split(' (')[0])))).to_have_attribute('aria-selected', 'true')
+    chosen = narrow.get_by_role('tab', name=re.compile('^' + re.escape(label.split(' (')[0])))
+    expect(chosen).to_have_attribute('aria-selected', 'true'); expect(chosen).to_be_focused()  # focus follows into the row
     passed(f'Tabs: automatic activation with Left/Right/Home/End, Ctrl+Tab, roving tabindex, dirty marker in the name, {7 - n} tab(s) in the More menu when narrow')
 
 
@@ -305,7 +308,8 @@ def check_dialogs(page, shots=None, theme=''):
     if shots: shot(page, shots / f'open-typed-{theme}.png')
     run_axe(page, f'typed acknowledgement dialog ({theme})')
     field.fill('!A1B2C3D4'); expect(reset).not_to_have_attribute('aria-disabled', 'true')  # case-insensitive for hex
-    field.press('Enter'); expect(result).to_have_text('Result: reset')
+    field.press('Enter'); expect(d).to_be_visible()  # Enter never confirms a destructive action
+    reset.click(); expect(result).to_have_text('Result: reset')
     s.get_by_role('button', name='Review and apply…').click()
     d = page.get_by_role('dialog', name='Review 4 changes to Base station'); apply = d.get_by_role('button', name='Apply 4 changes')
     expect(apply).to_have_attribute('aria-disabled', 'true'); expect(d).to_contain_text('The radio will restart once')

@@ -24,7 +24,8 @@ export function TypedConfirmDialog({title,consequences,irreversible,target,ident
    <Button variant="danger" busy={busy} disabledReason={ok?undefined:`Type ${identifier} to enable this action.`} onClick={onConfirm}>{confirmLabel}</Button></>}>
   <Banner variant="critical" title="This cannot be undone"><p>{irreversible}</p><ul>{consequences.map(c=><li key={c}>{c}</li>)}</ul></Banner>
   <dl className="mb-facts">{target.map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl>
-  <form className="mb-typed-confirm" onSubmit={e=>{e.preventDefault();if(ok&&!busy)onConfirm()}}>
+  {/* Enter never confirms: the destructive action needs the button (04 §5.13 default is Cancel). */}
+  <form className="mb-typed-confirm" onSubmit={e=>e.preventDefault()}>
    <label htmlFor={`${id}-input`} className="mb-typed-confirm__label">Type <span className="mb-typed-confirm__identifier">{identifier}</span> to confirm</label>
    <TextField ref={field} id={`${id}-input`} value={typed} onChange={v=>{setTyped(v);if(touched&&typedMatches(v,identifier,hex))setTouched(false)}} onBlur={()=>setTouched(true)}
     monospace autoComplete="off" spellCheck={false} invalid={mismatch} describedBy={mismatch?`${id}-error`:undefined}/>

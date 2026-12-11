@@ -12,9 +12,9 @@ export function ContextMenu({items,label,children}:{items:MenuEntry[];label:stri
  const origin=useRef<HTMLElement|null>(null);
  const close=useCallback((returnFocus:boolean)=>{setAt(undefined);if(returnFocus)origin.current?.focus()},[]);
  return <div className="mb-context-menu"
-  onContextMenu={e=>{e.preventDefault();origin.current=(document.activeElement instanceof HTMLElement&&e.currentTarget.contains(document.activeElement))?document.activeElement:e.target as HTMLElement;setAt({x:e.clientX,y:e.clientY})}}
+  onContextMenu={e=>{e.preventDefault();if(at||(e.target as Element).closest('[role=menu]'))return;origin.current=(document.activeElement instanceof HTMLElement&&e.currentTarget.contains(document.activeElement))?document.activeElement:e.target as HTMLElement;setAt({x:e.clientX,y:e.clientY})}}
   onKeyDown={e=>{
-   if(!(e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey)))return;
+   if(!(e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey))||at||(e.target as Element).closest('[role=menu]'))return;
    e.preventDefault();const target=e.target as HTMLElement;origin.current=target;
    const r=target.getBoundingClientRect();setAt({x:r.left+Math.min(24,r.width/2),y:r.bottom});
   }}>

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rbenzing/meshbridge/internal/audit"
 	"github.com/rbenzing/meshbridge/internal/networkproof"
 	mc "github.com/rbenzing/meshbridge/internal/protocol/meshcore"
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
@@ -420,7 +421,21 @@ func decodeLocal(r SettingsRestoreRequest) (localSettings, error) {
 	}
 	return v, nil
 }
+
+// RestoreSettings previews (Section == "") or applies one section of a
+// meshbridge-local-settings-v1 bundle. Each apply attempt gets a receipt.
 func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPreview, error) {
+	p := e.Manager.Snapshot(0).Spec.Protocol
+	if r.Section == "" || (p != "meshtastic" && p != "meshcore") {
+		// A preview writes nothing; without a mesh session restoreSettings
+		// refuses before reading or writing anything.
+		return h.restoreSettings(e, r)
+	}
+	b := audit.Begin{Protocol: p, Operation: "settings.restore", Target: r.Section, Risk: "write", Acknowledged: acks("confirmReboot", r.ConfirmReboot)}
+	return audited(h, e, b, func() (SettingsPreview, error) { return h.restoreSettings(e, r) }, nil)
+}
+
+func (h *Hub) restoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPreview, error) {
 	var result SettingsPreview
 	if r.Section == "" && (r.Confirm || r.Revision != "") {
 		return result, errors.New("preview cannot confirm a write")
@@ -563,7 +578,7 @@ func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPrevi
 	clear(e.backupKey[:])
 	if r.Section == "display" {
 		d := desired.Display
-		_, err = h.displayWrite(e, &mt.DisplayEdit{Local: current.Local, Revision: displayRevision, Confirm: true, ConfirmReboot: r.ConfirmReboot, ScreenOnSeconds: &d.ScreenOnSeconds, Flip: &d.Flip, CarouselSeconds: &d.CarouselSeconds, Bold: &d.Bold, WakeOnMotion: &d.WakeOnMotion})
+		_, _, err = h.displayWrite(e, &mt.DisplayEdit{Local: current.Local, Revision: displayRevision, Confirm: true, ConfirmReboot: r.ConfirmReboot, ScreenOnSeconds: &d.ScreenOnSeconds, Flip: &d.Flip, CarouselSeconds: &d.CarouselSeconds, Bold: &d.Bold, WakeOnMotion: &d.WakeOnMotion})
 	} else if strings.HasPrefix(r.Section, "mt-") {
 		section := strings.TrimPrefix(r.Section, "mt-")
 		changes := map[string]uint32{}
@@ -572,7 +587,7 @@ func (h *Hub) RestoreSettings(e *Entry, r SettingsRestoreRequest) (SettingsPrevi
 				changes[name] = value
 			}
 		}
-		_, err = h.localConfigWrite(e, section, &mt.LocalConfigEdit{Local: current.Local, Section: section, Revision: extendedRevisions[section], Confirm: true, ConfirmReboot: r.ConfirmReboot, Changes: changes})
+		_, _, err = h.localConfigWrite(e, section, &mt.LocalConfigEdit{Local: current.Local, Section: section, Revision: extendedRevisions[section], Confirm: true, ConfirmReboot: r.ConfirmReboot, Changes: changes})
 	} else if strings.HasPrefix(r.Section, "channel:") {
 		// Only exact section names generated above are allowed. Restore just one
 		// slot, then force a fresh full inventory preview before the next write.

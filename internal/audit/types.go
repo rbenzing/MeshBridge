@@ -266,6 +266,10 @@ var (
 	devicePattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+// ValidOperation reports whether id is a valid operation ID: lower-case
+// dot-separated words, at most 64 bytes (for example "meshtastic.reboot").
+func ValidOperation(id string) bool { return len(id) <= 64 && operationPattern.MatchString(id) }
+
 // printable accepts valid UTF-8 without control characters, up to max bytes.
 func printable(s string, max int) bool {
 	if len(s) > max || !utf8.ValidString(s) {

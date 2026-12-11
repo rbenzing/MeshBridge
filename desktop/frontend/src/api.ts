@@ -104,6 +104,16 @@ export function nodeID(n:number){return '!'+n.toString(16).padStart(8,'0')}
 export function parseNode(value:string){const s=value.trim().replace(/^!|^0x/i,'');if(!/^[0-9a-f]{1,8}$/i.test(s))throw Error('Invalid hexadecimal node ID');return parseInt(s,16)}
 export function sameTarget(a:Target,b:Target){return !!a.identity&&a.protocol===b.protocol&&a.identity===b.identity&&a.kind===b.kind&&a.address===b.address&&!!a.network&&a.network===b.network}
 export function targetText(t?:Target){return t?.identity?`${t.protocol} · ${t.identity} · ${t.kind}${t.address?' / '+t.address:''} · ${t.network?'network fingerprint recorded':'network unverified'}`:'No verified identity'}
+/**
+ * Visual class of a delivery status (internal/session/meshtastic_delivery.go, meshcore/acks.go, chat/store.go).
+ * An implicit relay ACK or any other unconfirmed outcome must never look delivered; failures look like errors.
+ */
+export function deliveryClass(status:string){
+ if(/^routing failed|failed|rejected/.test(status))return 'status-failed';
+ if(/unconfirmed|uncertain|implicit|ambiguous|ACK timeout|not tracked|awaiting/.test(status)&&!/^mesh acknowledged after ACK timeout$/.test(status))return 'status-unconfirmed';
+ if(status==='acknowledged by destination'||/^mesh acknowledged/.test(status))return 'status-delivered';
+ return 'status-neutral';
+}
 export const channelRoles=['Disabled','Primary','Secondary'];
 
 /** Transport kind of the Go-native (OS) Bluetooth LE central. */

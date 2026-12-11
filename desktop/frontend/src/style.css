@@ -30,6 +30,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;backgr
 .record p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 .record small{color:var(--muted);overflow-wrap:anywhere}
 .record button{margin:4px 8px 0 0}
+/* Delivery states: never style an unconfirmed (e.g. implicit relay) ACK like a confirmed delivery. */
+.status-delivered{color:#8be3a0;font-weight:600}
+.status-delivered::before{content:"✓ "}
+.status-unconfirmed{color:#f3d48a;font-style:italic}
+.status-unconfirmed::before{content:"? "}
+.status-failed{color:var(--danger);font-weight:600}
+.status-failed::before{content:"✗ "}
 .history-meta{font-size:.9rem;color:var(--accent)}
 .statusline{min-height:1.4em}
 [hidden]{display:none!important}

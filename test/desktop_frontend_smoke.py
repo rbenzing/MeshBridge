@@ -54,6 +54,10 @@ def check_browser_meshtastic_admin(host,bridge,tmp,prompts):
     host.locator('#protocol').select_option('meshtastic');host.get_by_role('button',name='Connect',exact=True).click()
     expect(host.locator('#sync')).to_contain_text('Synchronized')
     expect(host.locator('#mtSection option')).not_to_have_count(0)
+    # Delivery outcomes: implicit relay ACK is styled unconfirmed (never like a delivery), routing failure as an error.
+    for dest,text,cls in [('87654321','acknowledged by destination','status-delivered'),('0d15ea5e','relayed (implicit acknowledgment; delivery unconfirmed)','status-unconfirmed'),('0badc0de','routing failed: MAX_RETRANSMIT','status-failed')]:
+        host.locator('#to').fill(dest);host.locator('#message').fill('pw-dlv-'+dest);host.locator('#chatSend').click()
+        expect(host.locator(f'#messages .record.{cls}').filter(has_text='pw-dlv-'+dest)).to_contain_text(text,timeout=30000)
     def read(section):
         host.locator('#mtSection').select_option(section);host.locator('#mtRead').click();expect(host.locator('#mtStatus')).to_have_text('Section read')
     def field(path):return host.locator('#mtFields').get_by_label(path,exact=True)

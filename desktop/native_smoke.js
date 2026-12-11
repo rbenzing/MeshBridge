@@ -72,6 +72,12 @@
   await waitIn('Meshtastic chat','Demo peer');
   await fill('Message','native-chat-smoke',section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
   await waitIn('Meshtastic chat','Echo: native-chat-smoke');
+  // Delivery outcomes from the simulator's routing: destination ACK, implicit relay ACK (unconfirmed), routing failure.
+  for (const [dest,text,cls] of [['87654321','acknowledged by destination','status-delivered'],['0d15ea5e','relayed (implicit acknowledgment; delivery unconfirmed)','status-unconfirmed'],['0badc0de','routing failed: MAX_RETRANSMIT','status-failed']]) {
+   await fill('Destination',dest,section('Meshtastic chat'));await fill('Message','dlv-'+dest,section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
+   await wait('delivery '+dest,()=>[...section('Meshtastic chat').querySelectorAll('[role=listitem]')].some(r=>r.textContent.includes('dlv-'+dest)&&r.querySelector('.'+cls)?.textContent===text),30000);
+  }
+  await fill('Destination','ffffffff',section('Meshtastic chat'));
 
   step('history, search and export');
   await tab('History & outbox');

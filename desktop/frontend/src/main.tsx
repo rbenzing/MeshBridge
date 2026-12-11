@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef,useCallback,FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,nativeBLE,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
+import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,nativeBLE,deliveryClass,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
 import {Run,Field,Check,Records,Item,Status,usePoll} from './ui';
 import {SettingsView} from './settings';
 import {BleScan,BleProblemNote} from './ble';
@@ -131,7 +131,7 @@ function MeshChat({radio,state,run,busy}:{radio:string;state:State;run:Run;busy:
  return <section aria-labelledby="mesh-title">
   <h2 id="mesh-title">Meshtastic chat</h2>
   <Status>{state.ready?'Synchronized':'Not synchronized'} · Local {nodeID(state.local)} · {state.configRecords} configuration records received</Status>
-  <Records label="Messages">{(state.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} {nodeID(m.from)} → {nodeID(m.to)} · {m.status} · ch {m.channel}<p>{m.text}</p></Item>)}</Records>
+  <Records label="Messages">{(state.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} {nodeID(m.from)} → {nodeID(m.to)} · <span className={deliveryClass(m.status)}>{m.status}</span> · ch {m.channel}<p>{m.text}</p></Item>)}</Records>
   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('chat',radio,{to:parseNode(to),channel,text});setText('')})}}>
    <Field label="Destination"><input value={to} placeholder="Node ID in hex" onChange={e=>setTo(e.target.value)}/></Field>
    <Field label="Channel"><input type="number" min={0} max={7} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>
@@ -150,7 +150,7 @@ function CoreChat({radio,core,run,busy}:{radio:string;core:Core;run:Run;busy:boo
   <h2 id="core-title">MeshCore companion</h2>
   <Status>{core.ready?'Synchronized':core.connected?'Synchronizing':'Disconnected'}{core.error?` · ${core.error}`:''}</Status>
   <p>{core.device.model} {core.device.firmware} · {core.self.name} · {core.self.frequency} MHz · SF {core.self.sf} · {core.batteryMV?`${core.batteryMV} mV`:'Battery pending'}</p>
-  <Records label="MeshCore messages">{(core.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} · {m.peer||`Channel ${m.channel}`} · {m.status}{m.snr!=null&&` · SNR ${m.snr}`}<p>{m.text}</p></Item>)}</Records>
+  <Records label="MeshCore messages">{(core.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} · {m.peer||`Channel ${m.channel}`} · <span className={deliveryClass(m.status)}>{m.status}</span>{m.snr!=null&&` · SNR ${m.snr}`}<p>{m.text}</p></Item>)}</Records>
   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('meshcore/chat',radio,{peer:direct?selected:'',channel:direct?null:channel,text});setText('')})}}>
    <Check label="Direct contact" value={direct} onChange={setDirect}/>
    {direct?<Field label="Contact"><select value={selected} onChange={e=>setPeer(e.target.value)}>{contacts.map(c=><option key={c.key} value={c.key}>{c.name||'Unnamed'} · {c.key.slice(0,12)}</option>)}</select></Field>:<Field label="Channel"><input type="number" min={0} max={Math.max(0,core.device.maxChannels-1)} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>}
@@ -202,7 +202,7 @@ function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
   </div>
   <Status>{data?.unread??0} unread in this radio session · {data?.records?.length??0} records on page{status?` · ${status}`:''}</Status>
   <Records label="Saved messages">{(data?.records??[]).map(m=><Item key={m.id}>
-   <div className="history-meta">{new Date(m.created).toLocaleString()} · {m.outgoing?'Outgoing':'Incoming'}{m.unread&&' · UNREAD'} · {m.conversation}{!m.outgoing&&m.sender?` · from ${m.sender}`:''} · {m.status}</div>
+   <div className="history-meta">{new Date(m.created).toLocaleString()} · {m.outgoing?'Outgoing':'Incoming'}{m.unread&&' · UNREAD'} · {m.conversation}{!m.outgoing&&m.sender?` · from ${m.sender}`:''} · <span className={deliveryClass(m.status)}>{m.status}</span></div>
    <small>{targetText(m.target)}</small><p>{m.text}</p>
    {m.status==='queued'&&<button disabled={busy||!data?.ready||!target||!sameTarget(target,m.target)} onClick={()=>action('dispatch',{id:m.id},'Transmit this queued message using the recorded radio? Verify its current channel settings first.')}>Release to radio</button>}
    {!['dispatching','submitting'].includes(m.status)&&<button disabled={busy} onClick={()=>action('delete',{id:m.id},'Delete this local record? This cannot retract a transmitted message.')}>{m.status==='queued'?'Cancel draft':'Delete local record'}</button>}

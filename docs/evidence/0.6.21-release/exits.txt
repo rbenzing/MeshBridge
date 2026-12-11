@@ -1,0 +1,5 @@
+locked-native-smoke exit 0
+collector exit 0
+e2e exit 0
+gate-tests exit 0
+gate 0.7.0 exit 1 (expected 1)

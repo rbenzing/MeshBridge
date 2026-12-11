@@ -1,0 +1,5 @@
+go-version: pass
+go-tests: pass
+go-vet: pass
+host-build: pass
+storage-runtime: pass

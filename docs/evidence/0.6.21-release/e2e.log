@@ -1,0 +1,49 @@
+python.exe : test_01_multi_radio_isolation (__main__.ChatE2E.test_01_multi_radio_isolation)
+At line:1 char:1139
++ ... laywright"; & "$S\e2e\venv\Scripts\python.exe" test/e2e_browser_chat. ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test_01_multi_r...adio_isolation):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Meshtastic x2 and MeshCore at once; traffic never crosses radios. ... ok
+test_02_meshtastic_delivery_labels (__main__.ChatE2E.test_02_meshtastic_delivery_labels)
+Broadcast, destination ACK, implicit ACK and routing failure labels in the live view and ... ok
+test_03_meshcore_direct_channel_labels (__main__.ChatE2E.test_03_meshcore_direct_channel_labels)
+Channel (unconfirmed) and direct (ACK) labels, unknown and ambiguous contacts refused. ... ok
+test_04_history_search_unread_delete_export (__main__.ChatE2E.test_04_history_search_unread_delete_export) ... ok
+test_05_offline_outbox_restart_manual_release (__main__.ChatE2E.test_05_offline_outbox_restart_manual_release)
+Queue offline, restart the host, reconnect without auto-send, then release explicitly. ... ok
+test_06_wrong_radio_and_stale_identity_refused (__main__.ChatE2E.test_06_wrong_radio_and_stale_identity_refused) ... ok
+test_07_network_change_blocks_release_reconnect (__main__.ChatE2E.test_07_network_change_blocks_release_reconnect)
+A MeshCore channel slot write changes the network proof; old drafts stay queued. ... ok
+test_08_accessibility_axe (__main__.ChatE2E.test_08_accessibility_axe) ... ok
+test_09_keyboard_only (__main__.ChatE2E.test_09_keyboard_only) ... ok
+test_10_incoming_messages_and_unread (__main__.ChatE2E.test_10_incoming_messages_and_unread)
+Incoming Meshtastic channel posts and DMs and an incoming MeshCore DM update the per-radio ... ok
+test_11_meshcore_ack_outcomes (__main__.ChatE2E.test_11_meshcore_ack_outcomes)
+ACK timeout, late ACK and duplicate ACK labels in the live view and history, with the ACK ... ok
+test_12_broadcast_history_label_matches_docs (__main__.ChatE2E.test_12_broadcast_history_label_matches_docs)
+docs/DEVICE-SETTINGS.md: a broadcast is `submitted to transport` in both the session and ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 177.347s
+
+OK
+
+Scenario results:
+  PASS    14.2s  test_01_multi_radio_isolation
+  PASS    19.1s  test_02_meshtastic_delivery_labels
+  PASS     9.2s  test_03_meshcore_direct_channel_labels
+  PASS    16.7s  test_04_history_search_unread_delete_export
+  PASS    29.2s  test_05_offline_outbox_restart_manual_release
+  PASS    15.3s  test_06_wrong_radio_and_stale_identity_refused
+  PASS    18.0s  test_07_network_change_blocks_release_reconnect
+  PASS     6.6s  test_08_accessibility_axe
+  PASS     3.6s  test_09_keyboard_only
+  PASS    18.7s  test_10_incoming_messages_and_unread
+  PASS    23.1s  test_11_meshcore_ack_outcomes
+  PASS     3.6s  test_12_broadcast_history_label_matches_docs
+  axe initial-disconnected: violations none; needs review none
+  axe meshtastic-chat-history-outbox: violations none; needs review none
+  axe meshcore-chat-history: violations none; needs review none
+E2E browser chat suite: PASS

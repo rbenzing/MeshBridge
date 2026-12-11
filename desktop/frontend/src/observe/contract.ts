@@ -1,19 +1,28 @@
-// Response and request shapes of the observation and map-package routes (0.7 maps-topology).
-// Source: coordinator contract; to be reconciled with docs/MAPS-TOPOLOGY.md when the backend lands.
-// Every route is radio-scoped by the host adapter (?radio= / bridge radio argument).
+// Shapes of the observation and map-package routes. Authoritative contract: docs/MAPS-TOPOLOGY.md.
+// Every route is radio-scoped by the host adapter (?radio= / bridge radio argument). Times are RFC 3339 strings.
 
 export type PositionSource='self-report'|'advert'|'observer';
-export type Position={lat:number;lon:number;alt?:number;t:number;source:PositionSource};
-export type ObservedNode={node:string;name?:string;short?:string;protocol?:string;lastHeard?:number;hops?:number;snr?:number;rssi?:number;position?:Position|null};
-export type Trail={node:string;points:Position[]|null};
+export type Position={lat:number;lon:number;alt?:number;observedAt:string;source:PositionSource;precisionBits?:number};
+export type ObservedNode={node:string;firmware:'meshtastic'|'meshcore';network?:string;name?:string;shortName?:string;role?:string;
+ lastHeard?:string;stale?:boolean;position?:Position;battery?:number;voltage?:number;snr?:number;rssi?:number;hops?:number};
 export type LinkKind='neighbor'|'traceroute'|'route-path';
-/** `confirmed` is true only for direct radio evidence (adjacency); route paths are not adjacency. */
-export type Link={from:string;to:string;kind:LinkKind;confirmed:boolean;snr?:number;rssi?:number;hops?:number;t?:number};
-export type MetricInfo={metric:string;unit:string;count?:number};
-export type Series={metric:string;unit:string;points:{t:number;v:number|null}[]|null};
-export type TracerouteResult={node:string;route:string[]|null;back?:string[]|null;snr?:(number|null)[]|null;snrBack?:(number|null)[]|null;hops?:number};
+/** `a` → `b`: snr/rssi were measured by `b` receiving from `a`. route-path is never confirmed (not adjacency). */
+export type Link={a:string;b:string;kind:LinkKind;snr?:number;rssi?:number;observedAt:string;source:PositionSource;confirmed:boolean};
+export type Hop={node:string;snr?:number};
+export type TracerouteResult={route:Hop[]|null;back?:Hop[]|null;durationMs:number};
+export type RouteRecord=TracerouteResult&{node:string;observedAt:string};
+export type MetricInfo={metric:string;unit:string;count:number;first:string;last:string};
+export type Series={metric:string;unit:string;points:{t:string;v:number}[]|null};
 export type ExportFormat='geojson'|'kml'|'csv';
 export type ExportKind='nodes'|'positions'|'links'|'telemetry';
 export type ExportFile={filename:string;mime:string;content:string};
-export type Retention={days:number;minDays?:number;maxDays?:number};
-export type MapPackage={id:string;name:string;attribution:string;format?:string;minzoom?:number;maxzoom?:number;bounds?:[number,number,number,number];size?:number};
+export type Retention={positionDays:number;telemetryDays:number;linkDays:number;maxRowsPerRadio:number};
+export type Stats={written:number;dropped:number;rejected:number;failed:number;lastError?:string};
+export type MapPackage={id:string;name:string;kind:'raster'|'vector';format:string;minZoom:number;maxZoom:number;bounds:[number,number,number,number];center?:[number,number,number];attribution:string;sizeBytes:number;importedAt:string};
+
+/** RFC 3339 → Unix seconds (undefined when absent or unparsable). */
+export function seconds(t?:string):number|undefined{if(!t)return undefined;const ms=Date.parse(t);return Number.isFinite(ms)?ms/1000:undefined}
+
+export type Freshness='recent'|'stale'|'unknown';
+/** The server decides staleness (more than 2 hours since last heard). */
+export const freshnessOf=(n:ObservedNode):Freshness=>!n.lastHeard?'unknown':n.stale?'stale':'recent';

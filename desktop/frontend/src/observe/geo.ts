@@ -36,13 +36,6 @@ export function trailSegments(points:{lat:number;lon:number}[]):[number,number][
  return out;
 }
 
-export type Freshness='recent'|'stale'|'unknown';
-/** Recent within `recentSeconds` of now; stale when older; unknown when never heard. */
-export function freshness(lastHeard:number|undefined,now:number,recentSeconds=2*3600):Freshness{
- if(!lastHeard)return 'unknown';
- return now-lastHeard<=recentSeconds?'recent':'stale';
-}
-
 /** Splits a series into runs at missing values or time gaps larger than `factor`× the median step. */
 export function seriesRuns(points:{t:number;v:number|null}[],factor=3):{t:number;v:number}[][]{
  const pts=points.filter(p=>Number.isFinite(p.t)).sort((a,b)=>a.t-b.t);
@@ -57,4 +50,22 @@ export function seriesRuns(points:{t:number;v:number|null}[],factor=3):{t:number
  }
  if(run.length)runs.push(run);
  return runs;
+}
+
+/**
+ * Uncertainty radius in metres of a Meshtastic position truncated to `bits` of precision (channel position
+ * precision): the coordinate keeps the top `bits` of its 1e-7° integer, so the point lies within half a grid
+ * cell of 2^(32-bits)·1e-7°. Undefined for full precision (32 bits) or when not reported.
+ */
+export function precisionRadiusMetres(bits?:number):number|undefined{
+ if(bits===undefined||bits>=32||bits<1)return undefined;
+ return 2**(31-bits)*1e-7*(Math.PI/180)*R;
+}
+
+/** Closed polygon ring approximating a circle of `radius` metres around a point, for drawing uncertainty. */
+export function circleRing(lat:number,lon:number,radius:number,steps=48):[number,number][]{
+ const ring:[number,number][]=[],dLat=radius/R*180/Math.PI,dLon=dLat/Math.max(0.01,Math.cos(lat*Math.PI/180));
+ for(let i=0;i<steps;i++){const a=2*Math.PI*i/steps;ring.push([lon+dLon*Math.cos(a),Math.max(-90,Math.min(90,lat+dLat*Math.sin(a)))])}
+ ring.push(ring[0]);
+ return ring;
 }

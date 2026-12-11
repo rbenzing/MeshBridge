@@ -1,7 +1,14 @@
 // Unit tests for the pure geometry helpers (node --test; Node strips the TypeScript types).
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validCoordinate,distanceMetres,trailSegments,seriesRuns,freshness,formatDistance} from './geo.ts';
+import {validCoordinate,distanceMetres,trailSegments,seriesRuns,formatDistance,precisionRadiusMetres,circleRing} from './geo.ts';
+
+test('Meshtastic precision bits give the documented uncertainty',()=>{
+ assert.equal(precisionRadiusMetres(32),undefined);
+ assert.equal(precisionRadiusMetres(undefined),undefined);
+ const r=precisionRadiusMetres(13)!;assert.ok(r>2800&&r<3000,`13 bits ${r}`);// ≈2.9 km
+ const ring=circleRing(-16.5,179.95,r);assert.equal(ring.length,49);assert.deepEqual(ring[0],ring[ring.length-1]);
+});
 
 test('invalid, out-of-range and 0,0 coordinates are not drawable',()=>{
  assert.equal(validCoordinate(45,7),true);
@@ -32,8 +39,3 @@ test('telemetry runs break at missing samples and at time gaps',()=>{
  assert.deepEqual(seriesRuns(pts).map(r=>r.map(p=>p.t)),[[0,10],[30,40],[500]]);
 });
 
-test('freshness: recent, stale and never heard',()=>{
- assert.equal(freshness(undefined,1000),'unknown');
- assert.equal(freshness(1000-60,1000),'recent');
- assert.equal(freshness(1000-3*3600,1000),'stale');
-});

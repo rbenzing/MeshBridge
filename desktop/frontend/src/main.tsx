@@ -107,7 +107,7 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
   <div hidden={tab!=='chat'}>{current==='meshtastic'&&state?<MeshChat radio={radio} state={state} run={run} busy={busy}/>:current==='meshcore'&&state?.meshcore?<CoreChat radio={radio} core={state.meshcore} run={run} busy={busy}/>:<section><h2>Live chat</h2><p>Connect a supported mesh protocol to view messages and nodes.</p></section>}</div>
   <div hidden={tab!=='settings'}><SettingsView radio={radio} state={state} protocol={current} run={run} busy={busy}/></div>
   <div hidden={tab!=='history'}><HistoryView radio={radio} run={run} busy={busy}/></div>
-  {tab==='observe'&&<ObserveTab radio={radio} local={state?.local} protocol={state?.spec?.protocol}/>}
+  {tab==='observe'&&<ObserveTab radio={radio} local={state?.local} coreKey={state?.meshcore?.self?.key} protocol={state?.spec?.protocol}/>}
  </>;
 }
 

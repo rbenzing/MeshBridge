@@ -29,8 +29,8 @@ function hostFor(radio){
 }
 async function readLive(){
  try{const s=await api('state?after=999999999999',undefined,mountedRadio);const protocol=s.spec?.protocol;
-  // Traceroute needs the Meshtastic identity in !xxxxxxxx form; MeshCore radios have no traceroute.
-  live={protocol,identity:protocol==='meshtastic'&&s.local?meshtasticId(s.local):undefined}}catch{live={}}
+  // Traceroute names this radio: the Meshtastic node as !xxxxxxxx, or the MeshCore companion's public key.
+  live={protocol,identity:protocol==='meshtastic'&&s.local?meshtasticId(s.local):protocol==='meshcore'?s.meshcore?.self?.key:undefined}}catch{live={}}
 }
 async function mount(){
  if(view){view.destroy();view=null}

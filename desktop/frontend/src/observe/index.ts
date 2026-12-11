@@ -19,7 +19,10 @@ function rangeOf(sel:HTMLSelectElement){const to=Date.now();return {from:to-Numb
 const q=(params:Record<string,string|number|undefined>)=>Object.entries(params).filter(([,v])=>v!==undefined&&v!=='').map(([k,v])=>`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
 const nodeLabel=(n:ObservedNode)=>n.name||n.shortName||n.node;
 const hasPosition=(n:ObservedNode)=>!!n.position&&validCoordinate(n.position.lat,n.position.lon);
-export const meshcoreTracerouteReason='MeshCore traceroute is not offered: the companion command traces a supplied path of repeater hashes instead of discovering a route to a node (docs/MAPS-TOPOLOGY.md, Traceroute).';
+export const meshcoreTraceNote='MeshCore trace: sends RF; one per radio per 30 s. Only saved repeaters with a stored path can be traced (out along the stored path and back); the radio refuses any other contact without transmitting and the reason is shown. Intermediate hops are repeater hash prefixes: a short hash can match more than one repeater.';
+const meshtasticTraceNote='Meshtastic traceroute: sends RF; one per radio per 30 s; times out after 60 s.';
+/** A MeshCore contact the radio can trace: a repeater with a stored path (a route-path link ending at it). The radio decides; this only labels the choice. */
+const traceable=(n:ObservedNode,links:Link[])=>n.role==='repeater'&&links.some(l=>l.kind==='route-path'&&l.b===n.node);
 
 /** A status line plus an alert line; long operations show elapsed seconds. */
 class Feedback{
@@ -52,7 +55,7 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
   el.id=`panel-${id}`;el.setAttribute('role','tabpanel');el.setAttribute('aria-labelledby',`tab-${id}`);
   views.push({id,el});tablist.append(tab);panels.append(el);
  };
- const name=(id:string)=>{const n=state.nodes.find(x=>x.node===id);return n?nodeLabel(n):id.startsWith('hash:')?`${id} (repeater hash)`:id};
+ const name=(id:string)=>{if(id===host.identity())return 'This radio';const n=state.nodes.find(x=>x.node===id);return n?nodeLabel(n):id.startsWith('hash:')?`${id} (repeater hash)`:id};
 
  // ---- Map and the node list (the accessible alternative to the map) ----
  const nodesFb=fb(),trailFb=fb();
@@ -115,20 +118,22 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
    h('tbody',{},...state.links.map(l=>h('tr',{className:l.confirmed?'obs-confirmed':'obs-path'},h('td',{},name(l.a)),h('td',{},name(l.b)),h('td',{},l.kind),h('td',{},l.confirmed?'confirmed radio link':(l.kind==='route-path'?'path, not adjacency':'unconfirmed hop (SNR not reported)')),
     h('td',{},l.snr!==undefined?`${l.snr} dB`:'—'),h('td',{},l.rssi!==undefined?`${l.rssi} dBm`:'—'),h('td',{},l.source),h('td',{},when(seconds(l.observedAt))))))));
   const keep=trNode.value,self=host.identity();
-  trNode.replaceChildren(...state.nodes.filter(n=>n.firmware==='meshtastic'&&n.node!==self).map(n=>h('option',{value:n.node},`${nodeLabel(n)} (${n.node})`)));
+  const meshcore=host.protocol()==='meshcore',firmware=meshcore?'meshcore':'meshtastic';
+  // MeshCore: traceable repeaters first; every other contact stays selectable so the radio's own refusal is shown.
+  const dests=state.nodes.filter(n=>n.firmware===firmware&&n.node!==self).sort((a,b)=>Number(meshcore&&traceable(b,state.links))-Number(meshcore&&traceable(a,state.links)));
+  trNode.replaceChildren(...dests.map(n=>h('option',{value:n.node},`${nodeLabel(n)} (${meshcore?n.node.slice(0,12)+'…':n.node})${meshcore?traceable(n,state.links)?' · repeater with stored path':' · not expected to be traceable':''}`)));
   if(keep&&[...trNode.options].some(o=>o.value===keep))trNode.value=keep;
-  const meshcore=host.protocol()==='meshcore';trButton.disabled=meshcore||!trNode.options.length;trNode.disabled=meshcore;
-  trNote.textContent=meshcore?meshcoreTracerouteReason:'Meshtastic traceroute: sends RF; one per radio per 30 s; times out after 60 s.';
+  trButton.disabled=!trNode.options.length;
+  trNote.textContent=meshcore?meshcoreTraceNote:meshtasticTraceNote;
   topoFb.ok(`${state.links.length} link(s) between ${new Set(state.links.flatMap(l=>[l.a,l.b])).size} node(s)`,performance.now()-started);
  }
  const trButton=h('button',{type:'button',onclick:async()=>{
   const node=trNode.value;if(!node)return;
-  if(host.protocol()==='meshcore'){trFb.fail(meshcoreTracerouteReason);return}
   const identity=host.identity();if(!identity){trFb.fail('The radio identity is not known yet; wait for synchronization.');return}
   if(!await host.confirm(`Send a traceroute to ${name(node)}? This transmits on RF and asks every relaying node to report.`))return;
   trButton.disabled=true;trFb.progress(`Traceroute to ${name(node)}`,60);
   try{const r=await host.post<TracerouteResult>('observe/traceroute',{identity,node,confirm:true});trFb.ok(`Traceroute to ${name(node)} completed in ${(r.durationMs/1000).toFixed(1)} s`);trResult.replaceChildren(...tracerouteView(r,name));await refresh()}
-  catch(e){trFb.fail(e);trResult.replaceChildren()}finally{trButton.disabled=host.protocol()==='meshcore'||!trNode.options.length}
+  catch(e){trFb.fail(e);trResult.replaceChildren()}finally{trButton.disabled=!trNode.options.length}
  }},'Send traceroute');
  trNode.addEventListener('change',()=>void loadRoutes());
  async function loadRoutes(){const node=trNode.value;if(!node){trHistory.replaceChildren();return}
@@ -177,10 +182,12 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
  const privFb=fb(),pkgFb=fb();
  const ret={positionDays:num(1,3650),telemetryDays:num(1,3650),linkDays:num(1,3650),maxRowsPerRadio:num(1000,2000000)};
  const stats=h('p',{role:'status',className:'statusline'});const delNode=h('select',{});
- const pkgList=h('div',{role:'region','aria-label':'Installed map packages',className:'obs-list',tabindex:0});
+ const pkgProblems=h('div',{role:'region','aria-label':'Map package problems',className:'warning'});const pkgList=h('div',{role:'region','aria-label':'Installed map packages',className:'obs-list',tabindex:0});
  async function loadRetention(){try{const r=await host.get<Retention>('observe/retention');for(const k of Object.keys(ret) as (keyof Retention)[])ret[k].value=String(r[k])}catch(e){privFb.fail(e)}}
  async function loadStats(){try{const st=await host.get<Stats>('observe/stats');stats.textContent=`Ingestion: ${st.written} batch(es) written, ${st.dropped} dropped, ${st.rejected} observation(s) rejected by validation, ${st.failed} failed${st.lastError?`; last error: ${st.lastError}`:''}`}catch(e){privFb.fail(e)}}
- async function loadPackages(){try{const p=await host.get<MapPackage[]>('maps/packages')??[];renderPackages(p);await map.setPackages(p)}catch(e){pkgFb.fail(e)}}
+ async function loadPackages(){try{const [p,problems]=await Promise.all([host.get<MapPackage[]>('maps/packages'),host.get<string[]>('maps/problems')]);
+  pkgProblems.hidden=!problems?.length;pkgProblems.replaceChildren(...(problems?.length?[h('h4',{},`Problems found when the package store opened (${problems.length})`),h('ul',{},...problems.map(x=>h('li',{},x)))]:[]));
+  renderPackages(p??[]);await map.setPackages(p??[])}catch(e){pkgFb.fail(e)}}
  function renderPackages(p:MapPackage[]){pkgList.replaceChildren(...(p.length?p.map(x=>h('div',{className:'record'},h('strong',{},x.name),` · ${x.kind} ${x.format} · zoom ${x.minZoom}–${x.maxZoom} · ${(x.sizeBytes/1048576).toFixed(2)} MiB · imported ${when(seconds(x.importedAt))}`,h('br'),
    h('small',{},`Attribution: ${x.attribution||'attribution not provided by package'}`),
    h('button',{type:'button',onclick:async()=>{if(!await host.confirm(`Delete the offline map package "${x.name}"? Maps using it stop rendering until another package is imported.`))return;
@@ -197,7 +204,7 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
   h('h3',{},'Delete history'),h('div',{className:'toolbar'},labelled('Node',delNode),h('button',{type:'button',onclick:()=>{if(delNode.value)void deleteHistory(delNode.value)}},'Delete this node’s history'),h('button',{type:'button',onclick:()=>void deleteHistory()},'Delete all observation history')),
   ...privFb.nodes(),stats,
   h('h3',{},'Offline map packages'),h('p',{className:'muted'},'Maps are rendered only from PMTiles packages stored on this computer. MeshBridge never loads an online map. Check the package licence and attribution before sharing screenshots.'),
-  h('button',{type:'button',onclick:async()=>{pkgFb.progress('Importing map package',120);try{const m=await host.importPackage();pkgFb.ok(m||'No file selected');await loadPackages()}catch(e){pkgFb.fail(e)}}},'Import map package'),...pkgFb.nodes(),pkgList));
+  h('button',{type:'button',onclick:async()=>{pkgFb.progress('Importing map package',120);try{const m=await host.importPackage();pkgFb.ok(m||'No file selected');await loadPackages()}catch(e){pkgFb.fail(e)}}},'Import map package'),...pkgFb.nodes(),pkgProblems,pkgList));
 
  async function refresh(){
   nodesFb.progress('Loading observations',30);
@@ -237,7 +244,8 @@ function topologySvg(nodes:ObservedNode[],links:Link[],name:(id:string)=>string)
 
 function tracerouteView(r:TracerouteResult,name:(id:string)=>string):HTMLElement[]{
  const fmt=(hops:Hop[]|null|undefined)=>(hops??[]).map(x=>`${name(x.node)}${x.snr!==undefined?` (${x.snr} dB)`:''}`).join(' → ')||'no hops reported';
- return [h('p',{},`Towards: ${fmt(r.route)}`),h('p',{},`Back: ${r.back?.length?fmt(r.back):'not reported'}`),h('p',{className:'muted'},`${(r.durationMs/1000).toFixed(1)} s. A traceroute is a route at the time of the request; hops without an SNR are unconfirmed.`)];
+ const hashed=[...(r.route??[]),...(r.back??[])].some(x=>x.node.startsWith('hash:'));
+ return [h('p',{},`Towards: ${fmt(r.route)}`),h('p',{},`Back: ${r.back?.length?fmt(r.back):'not reported'}`),h('p',{className:'muted'},`${(r.durationMs/1000).toFixed(1)} s. A traceroute is a route at the time of the request; hops without an SNR are unconfirmed.${hashed?' Hops shown as a repeater hash are identified only by a hash prefix, which can match more than one repeater.':''}`)];
 }
 
 function chartSvg(sr:Series,runs:{t:number;v:number}[][],from:number,to:number):SVGSVGElement{

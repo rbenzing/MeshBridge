@@ -31,6 +31,7 @@ AXE = os.environ.get('AXE_CORE', '')
 FIXTURE = REPO / 'internal' / 'maps' / 'testdata' / 'test_fixture_1.pmtiles'
 BROKEN = b'<script>alert(1)</script>' + bytes(range(200))
 DEMO, CHATTY, DISTANT, LOCAL = '!87654321', '!13572468', '!0d15ea5e', '!12345678'
+MC_PEER = '22' * 32  # MeshCore simulator "Demo peer" contact key (a chat contact, not traceable)
 OPENER = build_opener(ProxyHandler({}))
 LOG = []
 TIMINGS = []
@@ -134,8 +135,18 @@ class UI:
     def export(self, root): raise NotImplementedError  # click Export, return the file content
 
 
+def plant_stray(data_dir):
+    """A package file the store's index does not list: reported by GET maps/problems when the host opens."""
+    (data_dir / 'maps').mkdir(parents=True)
+    (data_dir / 'maps' / 'stray.pmtiles').write_bytes(b'not indexed')
+
+
 def check_maps(page, ui, host, tile_requests):
     root = page.locator('.obs-root')
+    root.get_by_role('tab', name='Privacy & maps').click()
+    problems = api(host, 'maps/problems'); assert any('stray.pmtiles' in p for p in problems), problems
+    expect(root.get_by_role('region', name='Map package problems')).to_contain_text('stray.pmtiles')
+    root.get_by_role('tab', name='Map & nodes').click()
     expect(root).to_contain_text('No offline map package installed.', timeout=20000)
     expect(root).to_contain_text('never loads an online map')
     root.get_by_role('tab', name='Privacy & maps').click()
@@ -193,8 +204,8 @@ def check_views(page, ui, host, prompts):
     expect(panel).to_contain_text('Earlier traceroutes to Distant node (0)')
     panel.get_by_role('button', name='Send traceroute').click()
     result = root.get_by_role('region', name='Traceroute result')
-    expect(result).to_contain_text('Towards: Simulated Heltec → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node', timeout=70000)
-    expect(result).to_contain_text('Back: Distant node → Chatty peer (-5 dB) → Demo peer (2 dB) → Simulated Heltec (6 dB)')
+    expect(result).to_contain_text('Towards: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node', timeout=70000)
+    expect(result).to_contain_text('Back: Distant node → Chatty peer (-5 dB) → Demo peer (2 dB) → This radio (6 dB)')
     assert any('Send a traceroute to Distant node' in p for p in prompts), prompts
     expect(panel).to_contain_text('Earlier traceroutes to Distant node (1)')
     expect(root.locator('.obs-topology')).to_contain_text('unconfirmed hop')
@@ -250,7 +261,7 @@ def check_views(page, ui, host, prompts):
     run_axe(page, f'{ui.label} privacy & maps')
 
 
-def check_radios(page, ui, host, requests):
+def check_radios(page, ui, host, requests, prompts):
     """Separation: each radio shows only its own observations; MeshCore has no traceroute; route paths are dashed."""
     root = page.locator('.obs-root')
     ui.switch('core')
@@ -267,8 +278,14 @@ def check_radios(page, ui, host, requests):
     assert not wrong, f'{ui.label}: requests for another radio while "core" was mounted: {wrong}'
     root.get_by_role('tab', name='Topology').click()
     panel = root.locator('#panel-topology')
-    expect(panel.get_by_role('button', name='Send traceroute')).to_be_disabled()
-    expect(panel.get_by_role('note').filter(has_text='MeshCore traceroute is not offered')).to_have_count(1)
+    # MeshCore trace: the plain simulator has no repeater with a stored path, so the radio refuses (without
+    # transmitting) and the server's reason is shown.
+    expect(panel.get_by_role('note').filter(has_text='Only saved repeaters with a stored path can be traced')).to_have_count(1)
+    expect(panel.get_by_label('Destination')).to_contain_text('not expected to be traceable')
+    panel.get_by_label('Destination').select_option(MC_PEER)
+    panel.get_by_role('button', name='Send traceroute').click()
+    expect(panel.get_by_role('alert').filter(has_text='only repeaters forward trace packets')).to_have_count(1, timeout=20000)
+    assert any('Send a traceroute to Demo peer' in p for p in prompts), prompts
     ui.switch('remote')
     expect(root).to_contain_text('Observations for radio "remote" only', timeout=20000)
     root.get_by_role('tab', name='Topology').click()
@@ -278,6 +295,16 @@ def check_radios(page, ui, host, requests):
     expect(root.locator('line.obs-link-confirmed')).to_have_count(0)
     expect(root.locator('.obs-topology')).to_contain_text('path, not adjacency')
     expect(root.get_by_role('region', name='Links')).to_contain_text('path, not adjacency')
+    # MeshCore trace out and back along the stored path to a saved repeater; intermediate hops are hashes.
+    rep = next(n['node'] for n in api(host, 'observe/nodes', 'remote') if n['name'] == 'Sim repeater')
+    dest = panel.get_by_label('Destination')
+    expect(dest.locator(f'option[value="{rep}"]')).to_contain_text('repeater with stored path')
+    dest.select_option(rep)
+    panel.get_by_role('button', name='Send traceroute').click()
+    result = panel.get_by_role('region', name='Traceroute result')
+    expect(result).to_contain_text('Towards: This radio → hash:ab (repeater hash) (6 dB) → Sim repeater (4.5 dB)', timeout=30000)
+    expect(result).to_contain_text('identified only by a hash prefix, which can match more than one repeater')
+    expect(panel.get_by_role('region', name='Earlier traceroutes')).to_contain_text('Earlier traceroutes to Sim repeater (1)')
     timing(ui.label, f'topology route paths ({len(paths)} links)', root.locator('p[role=status][data-render-ms]', has_text='link(s) between'))
     run_axe(page, f'{ui.label} topology (route paths)')
     log(f'{ui.label}: radio separation and MeshCore route paths ({len(paths)}) verified')
@@ -335,7 +362,7 @@ def watch_page(page, errors, csp):
 
 
 def browser_host_part(pw_browser, exe, remotesim_exe, tmp):
-    host = Host(exe, Path(tmp) / 'browser', LOG); (Path(tmp) / 'browser').mkdir(); host.start()
+    host = Host(exe, Path(tmp) / 'browser', LOG); plant_stray(Path(tmp) / 'browser'); host.start()
     remote = None
     try:
         u = urlsplit(host.url); origin = f'http://{u.netloc}'
@@ -376,7 +403,7 @@ def browser_host_part(pw_browser, exe, remotesim_exe, tmp):
         ui.import_file, ui.export = import_file, export
         check_maps(page, ui, host, tiles)
         check_views(page, ui, host, prompts)
-        check_radios(page, ui, host, requests)
+        check_radios(page, ui, host, requests, prompts)
         check_retention_delete(page, ui, host, prompts)
         assert any('Delete' in p for p in prompts)
         assert not external, f'external requests: {external}'
@@ -389,7 +416,7 @@ def browser_host_part(pw_browser, exe, remotesim_exe, tmp):
 
 
 def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
-    host = Host(exe, Path(tmp) / 'react', LOG); (Path(tmp) / 'react').mkdir(); host.start()
+    host = Host(exe, Path(tmp) / 'react', LOG); plant_stray(Path(tmp) / 'react'); host.start()
     remote = None
     class Static(http.server.SimpleHTTPRequestHandler):
         # Module scripts and the module worker need a JavaScript MIME type (Windows registries vary).
@@ -482,7 +509,7 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         ui.switch, ui.import_file, ui.export = switch, import_file, export
         check_maps(page, ui, host, tiles)
         check_views(page, ui, host, prompts)
-        check_radios(page, ui, host, requests)
+        check_radios(page, ui, host, requests, prompts)
         check_retention_delete(page, ui, host, prompts)
         assert not external, f'external requests: {external}'
         assert not csp, f'CSP violations: {csp}'

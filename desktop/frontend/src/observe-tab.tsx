@@ -25,10 +25,10 @@ function desktopHost(radio:string,live:()=>Live):ObserveHost{
 }
 
 /** Mounts the shared views for exactly one radio; remounts (never mixes) when the radio changes. */
-export function ObserveTab({radio,local,protocol}:{radio:string;local?:number;protocol?:Protocol}){
+export function ObserveTab({radio,local,coreKey,protocol}:{radio:string;local?:number;coreKey?:string;protocol?:Protocol}){
  const ref=useRef<HTMLDivElement>(null);const live=useRef<Live>({});
- // Traceroute needs the Meshtastic identity in !xxxxxxxx form; MeshCore radios have no traceroute.
- live.current={protocol,identity:protocol==='meshtastic'&&local?nodeID(local):undefined};
+ // Traceroute names this radio: the Meshtastic node as !xxxxxxxx, or the MeshCore companion's public key.
+ live.current={protocol,identity:protocol==='meshtastic'&&local?nodeID(local):protocol==='meshcore'?coreKey:undefined};
  useEffect(()=>{if(!ref.current)return;const v=mountObserve(ref.current,desktopHost(radio,()=>live.current));return()=>v.destroy()},[radio]);
  return <section aria-labelledby="observe-title"><h2 id="observe-title">Map, topology and telemetry</h2><div ref={ref}/></section>;
 }

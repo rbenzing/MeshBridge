@@ -1,0 +1,38 @@
+127.0.0.1 - - [11/Dec/2026 16:15:11] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:11] "GET /theme-boot.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:11] "GET /style.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:11] "GET /app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:11] "GET /app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /theme-boot.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /style.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /theme-boot.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /style.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /theme-boot.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /style.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /theme-boot.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /style.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:20] "GET /app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:21] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:21] "GET /theme-boot.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:21] "GET /style.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:21] "GET /app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 16:15:21] "GET /app.js HTTP/1.1" 200 -
+axe 4.14.1: no serious/critical violations in React desktop UI (console view, dark theme)
+axe 4.14.1: no serious/critical violations in React desktop UI (console view, light theme)
+native BLE scan running; cancelling
+themes: stored preference, live system theme and invalid-preferences fallback: PASS
+native BLE scan running; cancelling
+axe 4.14.1: no serious/critical violations in browser host MeshCore administration
+axe 4.14.1: no serious/critical violations in browser host Meshtastic settings
+React frontend + browser host native-BLE, MeshCore and Meshtastic administration + real Go backend smoke: PASS (test binding, not Wails)

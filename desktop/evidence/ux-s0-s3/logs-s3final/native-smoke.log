@@ -1,0 +1,169 @@
+
+added 37 packages in 3s
+
+> meshbridge-desktop@0.6.21 build
+> tsc --noEmit && node build.mjs
+
+
+> meshbridge-desktop@0.6.21 test
+> node --test "src/**/*.test.ts"
+
+✔ valid preferences pass (1.5345ms)
+✔ invalid preferences are refused like Go refuses them (0.6346ms)
+✔ parsePreferences: {} means defaults; invalid stored JSON throws (1.3947ms)
+✔ loadPreferences degrades to the defaults with a stated reason (54.0603ms)
+✔ savePreferences validates first and keeps the copy only after Go accepted (1.0941ms)
+✔ resolveTheme follows the preference, and the system for "system" (0.7221ms)
+✔ applyTheme sets data-theme and follows the system only while the preference is "system" (0.3557ms)
+✔ confirmed deliveries (1.3911ms)
+✔ unconfirmed outcomes never look delivered (0.2744ms)
+✔ failures look like errors (0.1797ms)
+✔ other labels are neutral (0.2221ms)
+✔ isUnverified matches the session error and its wrapped forms only (3.706ms)
+✔ needsKey matches both one-byte-key refusals (0.5472ms)
+✔ remoteError marks timeouts as unknown outcomes and passes other errors through (0.6697ms)
+✔ bleProblem classifies every internal/transport Bluetooth error (0.3326ms)
+✔ nodeID formats Meshtastic node numbers as !xxxxxxxx (2.2215ms)
+✔ parseNode accepts !, 0x and bare hex and refuses anything else (0.8218ms)
+✔ sameTarget requires identity, network and the same endpoint (0.21ms)
+✔ targetText describes the recorded identity (0.3637ms)
+✔ boundsText describes the metadata bounds (1.1733ms)
+✔ numbers: finite, whole for integer types, within bounds unless zeroDefault or extra (0.417ms)
+✔ enums: only allowed options (0.286ms)
+✔ strings and bytes: UTF-8 and base64 lengths, ASCII and blank rules (0.5777ms)
+✔ wire ranges and byte counting (1.0829ms)
+✔ times: RFC 3339 to seconds; Go zero time and garbage are "never" (1.2834ms)
+✔ Meshtastic identity form (0.2888ms)
+✔ export rules follow the API: positions need the location opt-in; KML has no telemetry (0.6176ms)
+✔ Meshtastic precision bits give the documented uncertainty (1.5995ms)
+✔ invalid, out-of-range and 0,0 coordinates are not drawable (0.8994ms)
+✔ great-circle distance is short across the antimeridian and correct at known points (0.503ms)
+✔ trails crossing the antimeridian stay continuous; invalid fixes split the trail (0.7598ms)
+✔ telemetry runs break at missing samples and at time gaps (0.4326ms)
+✔ credentials only for same-origin map routes (1.8995ms)
+✔ without credentials URLs are only resolved (0.2425ms)
+✔ prefix beats word start beats substring beats scattered letters (1.1036ms)
+✔ raw identifiers find settings (1.4715ms)
+✔ empty query lists recent items first, then the rest in order; at most the limit (0.3008ms)
+✔ the vendored icon set is exactly the required set (1.2361ms)
+✔ every icon is a non-empty list of SVG path data on the 24-unit grid (1.8118ms)
+✔ below the anchor, aligned to its start, when it fits (1.7863ms)
+✔ above when there is more room above (0.2193ms)
+✔ kept 8 px inside the viewport (0.3129ms)
+✔ at a pointer position (0.326ms)
+✔ Up/Down step within the bounds, Shift ×10 (0.7558ms)
+✔ empty or invalid text starts at the minimum (or 0) (0.1609ms)
+✔ all tabs show when they fit (1.511ms)
+✔ the rest moves into More, keeping the selected tab visible (0.1747ms)
+✔ single characters cycle through matching items; quick typing extends the search (0.8167ms)
+✔ only plain printable keys feed type-ahead (0.1739ms)
+ℹ tests 49
+ℹ suites 0
+ℹ pass 49
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 370.7522
+all modules verified
+ok  	github.com/rbenzing/meshbridge/desktop	1.956s
+[0;92mWails CLI[0m [0;31mv2.14.0[0m
+
+
+# [1;33m[1;33mBuild Options[0m
+[1;33m[0m[0m
+Platform(s)       [90m[90m | [0m[0mwindows/amd64                                                                                          
+Compiler          [90m[90m | [0m[0m<home>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe                          
+Skip Bindings     [90m[90m | [0m[0mfalse                                                                                                  
+Build Mode        [90m[90m | [0m[0mproduction                                                                                             
+Devtools          [90m[90m | [0m[0mfalse                                                                                                  
+Frontend Directory[90m[90m | [0m[0m<home>\AppData\Local\Temp\claude\s\627711410969\scratchpad\wp0\wt-s0\desktop\frontend
+Obfuscated        [90m[90m | [0m[0mfalse                                                                                                  
+Install Scope     [90m[90m | [0m[0mmachine                                                                                                
+Skip Frontend     [90m[90m | [0m[0mtrue                                                                                                   
+Compress          [90m[90m | [0m[0mfalse                                                                                                  
+Package           [90m[90m | [0m[0mtrue                                                                                                   
+Clean Bin Dir     [90m[90m | [0m[0mfalse                                                                                                  
+LDFlags           [90m[90m | [0m[0m                                                                                                       
+Tags              [90m[90m | [0m[0m[]                                                                                                     
+Race Detector     [90m[90m | [0m[0mfalse                                                                                                  
+
+
+# [1;33m[1;33mBuilding target: windows/amd64[0m
+[1;33m[0m[0m
+  [90m[90m•[0m[0m [39m[39mGenerating bindings: [0m[0mDone.
+  [90m[90m•[0m[0m [39m[39mGenerating application assets: [0m[0mDone.
+  [90m[90m•[0m[0m [39m[39mCompiling application: [0m[0mDone.
+[30;46m[30;46m INFO [0m[0m [96m[96mWails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags native_webview2loader`, but keep in mind this will be deprecated in the near future.[0m[0m
+Built '<home>\AppData\Local\Temp\claude\s\627711410969\scratchpad\wp0\wt-s0\desktop\build\bin\MeshBridge-desktop.exe' in 4.287s.
+
+[31;107m[31;107m ♥  [0m[0m [92m[92mIf Wails is useful to you or your company, please consider sponsoring the project:[0m[0m
+https://github.com/sponsors/leaanthony
+Production executable smoke-string check: PASS (none of 6 markers present)
+[0;92mWails CLI[0m [0;31mv2.14.0[0m
+
+
+# [1;33m[1;33mBuild Options[0m
+[1;33m[0m[0m
+Platform(s)       [90m[90m | [0m[0mwindows/amd64                                                                                          
+Compiler          [90m[90m | [0m[0m<home>\AppData\Local\Programs\golang\go1.27.5\go\bin\go.exe                          
+Skip Bindings     [90m[90m | [0m[0mtrue                                                                                                   
+Build Mode        [90m[90m | [0m[0mproduction                                                                                             
+Devtools          [90m[90m | [0m[0mfalse                                                                                                  
+Frontend Directory[90m[90m | [0m[0m<home>\AppData\Local\Temp\claude\s\627711410969\scratchpad\wp0\wt-s0\desktop\frontend
+Obfuscated        [90m[90m | [0m[0mfalse                                                                                                  
+Install Scope     [90m[90m | [0m[0mmachine                                                                                                
+Skip Frontend     [90m[90m | [0m[0mtrue                                                                                                   
+Compress          [90m[90m | [0m[0mfalse                                                                                                  
+Package           [90m[90m | [0m[0mtrue                                                                                                   
+Clean Bin Dir     [90m[90m | [0m[0mfalse                                                                                                  
+LDFlags           [90m[90m | [0m[0m                                                                                                       
+Tags              [90m[90m | [0m[0m[meshbridge_native_smoke]                                                                              
+Race Detector     [90m[90m | [0m[0mfalse                                                                                                  
+Output File       [90m[90m | [0m[0mMeshBridge-native-smoke.exe                                                                            
+
+
+# [1;33m[1;33mBuilding target: windows/amd64[0m
+[1;33m[0m[0m
+  [90m[90m•[0m[0m [39m[39mGenerating application assets: [0m[0mDone.
+  [90m[90m•[0m[0m [39m[39mCompiling application: [0m[0mDone.
+[30;46m[30;46m INFO [0m[0m [96m[96mWails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags meshbridge_native_smoke,native_webview2loader`, but keep in mind this will be deprecated in the near future.[0m[0m
+Built '<home>\AppData\Local\Temp\claude\s\627711410969\scratchpad\wp0\wt-s0\desktop\build\bin\MeshBridge-native-smoke.exe' in 1.959s.
+
+[31;107m[31;107m ♥  [0m[0m [92m[92mIf Wails is useful to you or your company, please consider sponsoring the project:[0m[0m
+https://github.com/sponsors/leaanthony
+remote simulator next: GET ble/next?radio=remote&lease=<lease>: 503 Application closed
+2026/12/11 16:21:20 [WebView2] Environment created successfully
+native smoke step: [version]
+native smoke step: [preferences, window theme and close guard]
+native smoke step: [raw console]
+native smoke step: [console export via native save dialog]
+native smoke step: [second radio and profile]
+native smoke step: [meshtastic chat]
+native smoke step: [history, search and export]
+native smoke step: [offline outbox and explicit release]
+native smoke step: [meshtastic settings: direct channel write and secrets]
+native smoke step: [meshtastic settings: stale value refused]
+native smoke step: [meshtastic settings: rebooting writes]
+native smoke step: [meshtastic settings: written, unverified (radio held down after reboot)]
+native smoke step: [meshtastic full backup and restore]
+native smoke step: [meshcore radio]
+native smoke step: [meshcore device administration]
+native smoke step: [meshcore contact approval]
+native smoke step: [meshcore channel administration]
+native smoke step: [meshcore local administration]
+native smoke step: [meshcore encrypted backup and restore]
+native smoke step: [meshcore remote administration (simulated remote nodes)]
+native smoke step: [observations: real simulator data with telemetry gaps (radio obs)]
+native smoke step: [observations: map package import through the native open dialog]
+native smoke step: [observations: offline tiles, nodes and the dateline trail]
+native smoke step: [observations: topology and Meshtastic traceroute]
+native smoke step: [observations: telemetry gaps]
+native smoke step: [observations: export location opt-in]
+native smoke step: [observations: retention and delete]
+native smoke step: [observations: radio separation and MeshCore trace]
+native smoke step: [observe render timings (ms, real simulator data): {"nodes":0.4,"trail":23.8,"trailText":"Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 23.8 ms","topology":0.6,"telemetry":0.4,"routePaths":0.4}]
+native smoke step: [remove radio with native confirmation]
+native smoke step: [native Bluetooth scan controls (no device required)]
+native smoke step: [radio isolation]
+Native WebView2 React/Go binding, native dialog path and SQLite restart smoke: PASS

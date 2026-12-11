@@ -1,0 +1,56 @@
+MeshBridge desktop redesign, WP-0 steps S0-S3 (docs/ux/07-implementation-plan.md §6) — implementer evidence
+=============================================================================================================
+
+This is implementer evidence, not a gate decision. Simulators only: no radio, serial port or Bluetooth device was
+opened by the new tests. The pre-existing desktop_frontend_smoke.py and the native smoke start and then cancel a
+native Bluetooth LE scan (no connection) as they did before this work; this host's adapter was on, so the scan ran
+for about 1.5 s before being cancelled.
+
+Branch: worktree-agent-a0f171b41f7d392f0 (from main 759a65a)
+Commits (SHA-256 object ids, short form):
+  S0  df3d305  unit-test glob, gallery build, vendored Lucide icons and axe-core
+  S1  edec55f  pure helpers moved into bridge/ and config/
+  S2  ce77ff2  preferences, window geometry, close guard, window theme; tokens and restyled views
+  S3  e69da29  design-system components, gallery, Playwright component tests
+  S3  b99e194  focus and keyboard fixes from an independent review (final tip of the step)
+Host: Windows 11 Pro x64 10.0.26300. Tools: go1.27.5 (GOTOOLCHAIN=local); Node v24.22.1; npm 11.19.1;
+Python 3.14.10; Playwright 1.66.0 with Chromium 160.0.8195.19; WebView2 158.0.4370.61; Wails v2.14.0;
+axe-core 4.14.1 (test/vendor, sha256 29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c).
+
+Gates run at the end of every step, each on a clean checkout of the step's commit (a separate git worktree):
+  go build -o <scratch>/meshbridge-console.exe ./cmd/meshbridge
+  desktop/frontend: npm run typecheck ; npm run build ; npm test ; npm run gallery ; npm audit
+  git diff --exit-code internal/webapp/ui                (observe bundle regenerates byte for byte; also after)
+  root: go vet ./... ; go test -count=1 ./...
+  desktop: go vet ./... ; go vet -tags meshbridge_native_smoke ./... ; go test -count=1 ./...
+  python test/desktop_frontend_smoke.py <console.exe> desktop/frontend/dist
+  python test/observe_ui_smoke.py <console.exe> desktop/frontend/dist
+  python test/e2e_browser_chat.py --exe <console.exe>
+  python test/desktop_components.py desktop/frontend/dist-gallery --screenshots <scratch>   (from S3)
+  powershell desktop/build-windows.ps1 -Locked -NativeSmoke
+  git status (no tracked file changed by the gates)
+Exit codes: gates-s0.txt, gates-s1.txt, gates-s2.txt, gates-s3.txt (e69da29), gates-s3final.txt (b99e194).
+All exit codes are 0, except gates-s3.txt native-smoke exit=1 (see below). Logs of the final run: logs-s3final/.
+
+Native smoke failure on e69da29 (native-smoke-e69da29-flake.log)
+  Step "meshtastic settings: written, unverified (radio held down after reboot)" timed out waiting for the
+  "written, unverified" warning; the simulator hold had engaged ("simulated radio already connected"). Between
+  ce77ff2 (S2, native smoke passed) and e69da29 the application code is identical (only desktop/frontend/src/ui,
+  src/gallery, README and tests changed; the app does not import ui/ yet), and the same smoke passed on b99e194.
+  This is a timing-dependent step of the pre-existing smoke and is reported here, not fixed: the pre-redesign
+  Settings view and the hold harness are outside S0-S3, and its root cause was not determined.
+
+Accessibility: axe-core runs by default in desktop_frontend_smoke.py (React UI in dark and light theme, browser
+host), observe_ui_smoke.py, e2e_browser_chat.py and desktop_components.py (gallery in both themes at 1280x800 and
+1024x700, plus open confirmation, typed acknowledgement, review dialog, command palette and slide-out). No serious or
+critical WCAG violations. Reported best-practice findings: landmark-unique (two "Breadcrumb" navigations shown side
+by side in the gallery).
+
+Screenshots (screenshots/): the pre-redesign UI restyled through the tokens (Settings and Console, dark and light,
+simulator data only) and a selection of gallery sections and open states. The complete set (every section, both
+themes, both sizes) is produced by desktop_components.py --screenshots and was reviewed locally; it is not committed.
+
+Not verified here: Windows forced-colours (contrast themes), screen readers, display scaling, WebView zoom by hand
+(06 §4.4 manual checks), window position restore across real multi-monitor changes (unit-tested with a fake window;
+the native smoke records geometry on close and checks the file after restart), and the gallery in WebView2 (it is
+exercised in Chromium only).

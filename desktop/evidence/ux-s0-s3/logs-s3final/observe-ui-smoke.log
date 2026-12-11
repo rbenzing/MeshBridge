@@ -1,0 +1,33 @@
+telemetry: 4 battery samples from 4 connections with an intentional gap
+browser host: offline map rendered from the imported package (tile requests: 1)
+browser host: node list + markers rendered in 4.0 ms (5 node(s) known to this radio)
+browser host: dateline trail (8 points) rendered in 11.2 ms (Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 11.2 ms)
+axe: no serious/critical violations in browser host map & nodes
+browser host: topology rendered in 1.2 ms (2 link(s) between 3 node(s))
+axe: no serious/critical violations in browser host topology
+browser host: telemetry chart + table rendered in 0.3 ms (4 sample(s) in 2 continuous run(s); gaps are shown as breaks)
+axe: no serious/critical violations in browser host telemetry
+browser host: export without location has 5 features with null geometry; with location 2 placed
+axe: no serious/critical violations in browser host export
+axe: no serious/critical violations in browser host privacy & maps
+browser host: topology route paths (7 links) rendered in 1.0 ms (11 link(s) between 8 node(s))
+axe: no serious/critical violations in browser host topology (route paths)
+browser host: radio separation and MeshCore route paths (7) verified
+browser host: retention applied; one node and then the whole "default" history deleted; "core" kept 5 nodes
+telemetry: 4 battery samples from 4 connections with an intentional gap
+React desktop: offline map rendered from the imported package (tile requests: 4)
+React desktop: node list + markers rendered in 4.8 ms (5 node(s) known to this radio)
+React desktop: dateline trail (8 points) rendered in 43.1 ms (Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 43.1 ms)
+axe: no serious/critical violations in React desktop map & nodes
+React desktop: topology rendered in 1.6 ms (2 link(s) between 3 node(s))
+axe: no serious/critical violations in React desktop topology
+React desktop: telemetry chart + table rendered in 0.8 ms (4 sample(s) in 2 continuous run(s); gaps are shown as breaks)
+axe: no serious/critical violations in React desktop telemetry
+React desktop: export without location has 5 features with null geometry; with location 2 placed
+axe: no serious/critical violations in React desktop export
+axe: no serious/critical violations in React desktop privacy & maps
+React desktop: topology route paths (7 links) rendered in 0.7 ms (11 link(s) between 8 node(s))
+axe: no serious/critical violations in React desktop topology (route paths)
+React desktop: radio separation and MeshCore route paths (7) verified
+React desktop: retention applied; one node and then the whole "default" history deleted; "core" kept 5 nodes
+Observation views (map, nodes, topology, telemetry, export, privacy) in both front ends against the real backend and simulators: PASS (offline; no external requests, no CSP violations)

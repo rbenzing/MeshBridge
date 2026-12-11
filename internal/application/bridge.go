@@ -43,6 +43,13 @@ var routes = map[string]string{
 	// Meshtastic settings administration (writes are long routes).
 	"meshtastic/sections": "GET", "meshtastic/section": "GET", "meshtastic/channels": "GET", "meshtastic/section/plan": "POST", "meshtastic/section/set": "POST",
 	"meshtastic/backup": "POST", "meshtastic/restore": "POST",
+	// Observation histories, traceroute (long route) and offline map packages.
+	// Map import uses Application.ImportMapPackage; tiles and styles use
+	// Application.MapHandler (binary responses never pass through the bridge).
+	"observe/nodes": "GET", "observe/positions": "GET", "observe/links": "GET", "observe/routes": "GET",
+	"observe/telemetry/metrics": "GET", "observe/telemetry": "GET", "observe/stats": "GET", "observe/retention": "GET",
+	"observe/retention/set": "POST", "observe/traceroute": "POST", "observe/export": "POST", "observe/delete": "POST",
+	"maps/packages": "GET", "maps/delete": "POST",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.
@@ -106,8 +113,11 @@ func (b *Bridge) Request(route, radio, body string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), bridgeTimeout(path))
 	defer cancel()
-	if path == "notifications/set" {
+	switch path {
+	case "notifications/set":
 		path = "notifications"
+	case "observe/retention/set":
+		path = "observe/retention"
 	}
 	// The caller's string is immutable; this copy is ours and may hold a remote
 	// login password, so clear it once handled.

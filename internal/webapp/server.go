@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/rbenzing/meshbridge/internal/chat"
+	"github.com/rbenzing/meshbridge/internal/maps"
 	"github.com/rbenzing/meshbridge/internal/notify"
 	mc "github.com/rbenzing/meshbridge/internal/protocol/meshcore"
 	"github.com/rbenzing/meshbridge/internal/radios"
@@ -30,13 +31,26 @@ func Handler(m *session.Manager, token, host, version string) http.Handler {
 	return HandlerHub(radios.New(m), p, token, host, version)
 }
 func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, notifications ...*notify.Service) http.Handler {
+	var o Options
+	if len(notifications) > 0 {
+		o.Notifications = notifications[0]
+	}
+	return HandlerWith(h, p, token, host, version, o)
+}
+
+// Options are the optional services of HandlerWith.
+type Options struct {
+	Notifications *notify.Service
+	Maps          *maps.Store // offline map packages; nil disables the maps API
+}
+
+func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string, opts Options) http.Handler {
 	radio := func(r *http.Request) *radios.Entry { return r.Context().Value(radioKey{}).(*radios.Entry) }
 	mux := http.NewServeMux()
 	ui, _ := fs.Sub(assets, "ui")
 	mux.Handle("/", http.FileServer(http.FS(ui)))
 	api := http.NewServeMux()
-	if len(notifications) > 0 && notifications[0] != nil {
-		n := notifications[0]
+	if n := opts.Notifications; n != nil {
 		api.HandleFunc("GET /api/notifications", func(w http.ResponseWriter, r *http.Request) { respond(w, n.Status(), nil) })
 		api.HandleFunc("POST /api/notifications", func(w http.ResponseWriter, r *http.Request) {
 			var v struct {
@@ -179,6 +193,8 @@ func HandlerHub(h *radios.Hub, p *radios.Profiles, token, host, version string, 
 	})
 	registerMeshCoreAdmin(api, h, radio)
 	registerMeshtasticAdmin(api, h, radio)
+	registerObserve(api, h, radio)
+	registerMaps(api, opts.Maps)
 	api.HandleFunc("POST /api/meshcore/chat", func(w http.ResponseWriter, r *http.Request) {
 		var s struct {
 			Peer    string `json:"peer"`
@@ -392,6 +408,8 @@ var LongRoutes = map[string]bool{
 	// (session.DefaultRebootWait); backup and restore read every section.
 	"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
 	"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true,
+	// A traceroute waits for a reply relayed across the mesh (session.TracerouteTimeout).
+	"observe/traceroute": true,
 }
 
 // LongRouteTimeout bounds a long route's handler; callers (HTTP write deadline,

@@ -1,0 +1,24 @@
+test_fixture_1.pmtiles
+  Source URL:  https://github.com/protomaps/PMTiles/raw/main/js/test/data/test_fixture_1.pmtiles
+               (fetched via https://raw.githubusercontent.com/protomaps/PMTiles/main/js/test/data/test_fixture_1.pmtiles)
+  Repository:  https://github.com/protomaps/PMTiles
+  Last commit touching the file: 7526a4b8b6617b978e53aec108a3c5d41810eb1b
+               (2022-10-05, "fix tests for spec magic number/compression changes")
+  Repository main at download time: 7f60940615abeb7f8ea0a655732b220cfa352c26
+  Downloaded:  2026-12-10
+  Size:        468 bytes
+  SHA-256:     f3f65093582c81625cdfab11b3d1a27c2fb6aadcf8bd9802b2ad694d4d7cdca5
+  License:     BSD-3-Clause. The repository LICENSE states: "The below license
+               (BSD-3) applies to the reference implementations in this
+               repository. The PMTiles specification itself is public domain,
+               or CC0 where applicable." (Copyright 2021 Protomaps LLC.) The
+               same LICENSE notes that "sample tilesets ... are subject to
+               their own license terms"; this file is not one of those sample
+               tilesets but a synthetic fixture of the JavaScript reference
+               implementation's test suite (js/test/data), so the BSD-3
+               terms of the reference implementation apply. Used unmodified
+               as a test fixture only.
+  Contents:    PMTiles v3, one gzip-compressed MVT tile at z0 (a single
+               synthetic polygon in layer "test_fixture_1pmtiles", generated
+               by tippecanoe v2.5.0), gzip internal compression, no leaf
+               directories, no attribution.

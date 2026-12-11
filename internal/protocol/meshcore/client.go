@@ -41,6 +41,7 @@ type request struct {
 }
 type Client struct {
 	observe         func(Self, Message) error
+	topology        func(TopologyEvent) // optional observation sink (topology.go)
 	mu              sync.Mutex
 	s               Snapshot
 	link            io.ReadWriteCloser
@@ -71,7 +72,10 @@ func StartObserved(l io.ReadWriteCloser, observe func(Self, Message) error) *Cli
 	return StartObservedWithNetwork(l, [32]byte{}, observe)
 }
 func StartObservedWithNetwork(l io.ReadWriteCloser, key [32]byte, observe func(Self, Message) error) *Client {
-	c := &Client{networkKey: key, networkSlots: make(map[byte]string), observe: observe, link: l, done: make(chan struct{}), stop: make(chan struct{}), req: make(chan request), channels: make(chan channelRequest), settings: make(chan deviceRequest), contactRequests: make(chan contactRequest), ops: make(chan opRequest), acks: newAckTracker(), remote: make(map[string]RemoteSession), pendingContacts: make(map[string][]byte), frames: make(chan []byte, 32), readErr: make(chan error, 1), s: Snapshot{Connected: true, Contacts: []Contact{}, Messages: []Message{}}}
+	return start(l, key, observe, nil)
+}
+func start(l io.ReadWriteCloser, key [32]byte, observe func(Self, Message) error, topology func(TopologyEvent)) *Client {
+	c := &Client{topology: topology, networkKey: key, networkSlots: make(map[byte]string), observe: observe, link: l, done: make(chan struct{}), stop: make(chan struct{}), req: make(chan request), channels: make(chan channelRequest), settings: make(chan deviceRequest), contactRequests: make(chan contactRequest), ops: make(chan opRequest), acks: newAckTracker(), remote: make(map[string]RemoteSession), pendingContacts: make(map[string][]byte), frames: make(chan []byte, 32), readErr: make(chan error, 1), s: Snapshot{Connected: true, Contacts: []Contact{}, Messages: []Message{}}}
 	go c.reader()
 	go c.run()
 	return c
@@ -172,6 +176,7 @@ func (c *Client) write(p []byte) error {
 	return nil
 }
 func (c *Client) push(p []byte) {
+	c.emitTopology(p)
 	switch p[0] {
 	case 0x8a:
 		c.recordAdvert(p)
@@ -287,6 +292,7 @@ func (c *Client) syncContacts() error {
 	c.mu.Lock()
 	c.s.Contacts = contacts
 	c.mu.Unlock()
+	c.emitContacts(contacts)
 	return nil
 }
 func (c *Client) append(m Message) uint64 {

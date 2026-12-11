@@ -1,0 +1,12 @@
+# source commit: 9ad0b3772b1bedc3987d0d38b1860bb67646923e; 2026-12-11T00:22:03Z
+$ go test -count=1 -v -tags meshbridge_native_smoke -run TestRemoteSim ./...
+=== RUN   TestRemoteSimSynchronizes
+    smoke_remote_test.go:74: meshcore/remote/login -> {"key":"4444444444444444444444444444444444444444444444444444444444444444","name":"Sim repeater","role":"repeater","admin":true,"accessLevel":"admin","permissions":3,"firmwareLevel":2,"serverTime":1796
+    smoke_remote_test.go:74: meshcore/remote/status -> {"role":"repeater","batteryMV":4012,"txQueueLen":0,"noiseFloor":-120,"lastRssi":-80,"packetsRecv":0,"packetsSent":0,"airTimeSecs":0,"uptimeSecs":86400,"sentFlood":0,"sentDirect":0,"recvFlood":0,"recvD
+    smoke_remote_test.go:74: meshcore/remote/telemetry -> {"records":[{"channel":1,"type":116,"name":"voltage","values":[4.12]},{"channel":1,"type":103,"name":"temperature","values":[-2.5]},{"channel":2,"type":136,"name":"gps","values":[45.1234,-122.5,10.5]}
+    smoke_remote_test.go:74: meshcore/remote/get -> {"key":"4444444444444444444444444444444444444444444444444444444444444444","name":"advert.interval","value":"120"}
+    smoke_remote_test.go:74: meshcore/remote/set -> {"key":"4444444444444444444444444444444444444444444444444444444444444444","name":"advert.interval","value":"240"}
+--- PASS: TestRemoteSimSynchronizes (0.51s)
+PASS
+ok  	github.com/rbenzing/meshbridge/desktop	1.293s
+EXIT=0

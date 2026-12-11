@@ -54,7 +54,9 @@ type sectionDef struct {
 	access  Access
 	note    string
 	rules   map[string]rule
-	check   func(m protoreflect.Message, changed map[string]bool) error
+	// check validates an edit (before: the section as read; m: after the
+	// changes) and may normalise m to the values firmware will store.
+	check func(before, m protoreflect.Message, changed map[string]bool) error
 }
 
 var (
@@ -376,6 +378,7 @@ func EditSection(section string, payload []byte, changes map[string]any, opt Edi
 	if e != nil {
 		return nil, SectionView{}, e
 	}
+	_, orig, _ := s.parse(payload) // unchanged copy for cross-field checks
 	leaves := map[string][]protoreflect.FieldDescriptor{}
 	walkLeaves(s.message(), "", func(p string, c []protoreflect.FieldDescriptor) { leaves[p] = c })
 	paths := make([]string, 0, len(changes))
@@ -397,19 +400,26 @@ func EditSection(section string, payload []byte, changes map[string]any, opt Edi
 			return nil, SectionView{}, fmt.Errorf("%s.%s is secret; explicit secret edit opt-in required", s.id, path)
 		}
 		fd := chain[len(chain)-1]
-		val, e := convertValue(fd, r, changes[path])
-		if e != nil {
-			return nil, SectionView{}, fmt.Errorf("%s.%s: %w", s.id, path, e)
-		}
 		target := m
 		for _, p := range chain[:len(chain)-1] {
 			target = target.Mutable(p).Message()
+		}
+		var val protoreflect.Value
+		if fd.IsList() {
+			var l protoreflect.List
+			l, e = convertList(fd, r, changes[path], target.NewField(fd).List())
+			val = protoreflect.ValueOfList(l)
+		} else {
+			val, e = convertValue(fd, r, changes[path])
+		}
+		if e != nil {
+			return nil, SectionView{}, fmt.Errorf("%s.%s: %w", s.id, path, e)
 		}
 		target.Set(fd, val)
 		changed[path] = true
 	}
 	if s.check != nil {
-		if e = s.check(m, changed); e != nil {
+		if e = s.check(orig, m, changed); e != nil {
 			return nil, SectionView{}, fmt.Errorf("%s: %w", s.id, e)
 		}
 	}
@@ -457,6 +467,56 @@ func integer(v any) (int64, error) {
 func convertValue(fd protoreflect.FieldDescriptor, r rule, v any) (protoreflect.Value, error) {
 	if fd.IsList() || fd.Kind() == protoreflect.MessageKind {
 		return protoreflect.Value{}, errors.New("repeated and message fields cannot be edited")
+	}
+	return convertScalar(fd, r, v)
+}
+
+// convertList converts a whole-list replacement for an editable repeated
+// scalar field into l (an empty list of the field).
+func convertList(fd protoreflect.FieldDescriptor, r rule, v any, l protoreflect.List) (protoreflect.List, error) {
+	if r.maxItems == 0 || fd.Kind() == protoreflect.MessageKind {
+		return nil, errors.New("this repeated field cannot be edited")
+	}
+	var items []any
+	switch x := v.(type) {
+	case []any:
+		items = x
+	case []uint32:
+		for _, n := range x {
+			items = append(items, n)
+		}
+	case []int:
+		for _, n := range x {
+			items = append(items, n)
+		}
+	case []int64:
+		for _, n := range x {
+			items = append(items, n)
+		}
+	default:
+		return nil, fmt.Errorf("expected a list, got %T", v)
+	}
+	if len(items) > r.maxItems {
+		return nil, fmt.Errorf("%d items exceed the limit of %d", len(items), r.maxItems)
+	}
+	seen := map[any]bool{}
+	for _, item := range items {
+		val, e := convertScalar(fd, r, item)
+		if e != nil {
+			return nil, e
+		}
+		if r.unique && seen[val.Interface()] {
+			return nil, fmt.Errorf("duplicate item %v", val.Interface())
+		}
+		seen[val.Interface()] = true
+		l.Append(val)
+	}
+	return l, nil
+}
+
+func convertScalar(fd protoreflect.FieldDescriptor, r rule, v any) (protoreflect.Value, error) {
+	if fd.Kind() == protoreflect.MessageKind {
+		return protoreflect.Value{}, errors.New("message fields cannot be edited")
 	}
 	switch fd.Kind() {
 	case protoreflect.BoolKind:

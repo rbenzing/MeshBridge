@@ -27,6 +27,7 @@ import (
 
 	"github.com/rbenzing/meshbridge/internal/networkproof"
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
+	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
 	"github.com/rbenzing/meshbridge/internal/transport"
 )
 
@@ -49,6 +50,14 @@ type meshtasticAdmin struct {
 	// open; writes are blocked until the reboot count exceeds txRebootCount.
 	txOpen        bool
 	txRebootCount uint32
+	// firmwareGen is the generation whose DeviceMetadata set firmware/model.
+	firmwareGen uint64
+	// syncNodes are the NodeInfo records of the latest configuration sync of
+	// syncGen (reset by MyNodeInfo, which starts every sync); syncStarted is
+	// when the current sync was requested (meshtastic_maintenance.go resync).
+	syncNodes   map[uint32]*pb.NodeInfo
+	syncGen     uint64
+	syncStarted time.Time
 }
 
 // ErrUnverified prefixes every error after which the radio may hold the new
@@ -72,8 +81,34 @@ func (m *Manager) observeMeshtasticLocked(u mt.Update) {
 			m.mta.txOpen = false // the restart closed the firmware transaction
 		}
 	case "config-13":
-		m.mta.firmware, m.mta.model = u.Firmware, u.HardwareModel
+		m.mta.firmware, m.mta.model, m.mta.firmwareGen = u.Firmware, u.HardwareModel, m.generation
 	}
+	if u.Type == "local" {
+		m.mta.syncNodes, m.mta.syncGen = map[uint32]*pb.NodeInfo{}, m.generation
+	} else if u.NodeInfo != nil && !m.ready && m.mta.syncGen == m.generation && len(m.mta.syncNodes) < maxNodes {
+		m.mta.syncNodes[u.NodeInfo.GetNum()] = u.NodeInfo
+	}
+}
+
+// firmwareSupport reports the write gate for generation g: the version must
+// come from this session's DeviceMetadata.
+func (m *Manager) firmwareSupport(g uint64) mt.FirmwareSupport {
+	m.mu.Lock()
+	f := m.mta.firmware
+	if m.mta.firmwareGen != g {
+		f = ""
+	}
+	m.mu.Unlock()
+	return mt.CheckFirmware(f)
+}
+
+// writeGate refuses writes and maintenance commands to firmware outside the
+// validated range (AGENTS.md: no write commands to unknown firmware).
+func (m *Manager) writeGate(g uint64) error {
+	if f := m.firmwareSupport(g); !f.InRange {
+		return errors.New(f.Reason)
+	}
+	return nil
 }
 
 // MeshtasticSection is a fresh, redacted (unless requested) section read.
@@ -177,6 +212,11 @@ type MeshtasticEdit struct {
 // MeshtasticCommit is a committed transactional write that still needs its
 // reboot wait and verification.
 type MeshtasticCommit struct {
+	// op is a maintenance operation (meshtastic_maintenance.go); "" for a
+	// settings write.
+	op          string
+	args        mt.OperationArgs
+	started     time.Time
 	section     string
 	local       uint32
 	generation  uint64
@@ -321,6 +361,11 @@ func (m *Manager) WriteMeshtastic(edit MeshtasticEdit, canReconnect bool) (Mesht
 	m.displayMu.Lock()
 	defer m.displayMu.Unlock()
 	if e := m.transactionBlocked(); e != nil {
+		return MeshtasticWrite{}, e
+	}
+	if s, e := m.adminState(); e != nil {
+		return MeshtasticWrite{}, e
+	} else if e = m.writeGate(s.g); e != nil {
 		return MeshtasticWrite{}, e
 	}
 	p, e := m.prepare(edit, true)
@@ -510,7 +555,11 @@ func (m *Manager) AwaitMeshtasticReboot(t *MeshtasticCommit, alive func() bool) 
 		m.mu.Lock()
 		m.mta.pending = false
 		m.mu.Unlock()
-		return fmt.Errorf("%w: radio rebooting/unreachable (%s); the settings were committed and may be active; read them after the radio reconnects and do not retry blindly", ErrUnverified, reason)
+		what := "the settings were committed and may be active; read them"
+		if t.op != "" {
+			what = "the " + t.op + " command was sent and may have taken effect; check the radio"
+		}
+		return fmt.Errorf("%w: radio rebooting/unreachable (%s); %s after the radio reconnects and do not retry blindly", ErrUnverified, reason, what)
 	}
 	forced := map[uint64]bool{}
 	for {
@@ -519,10 +568,13 @@ func (m *Manager) AwaitMeshtasticReboot(t *MeshtasticCommit, alive func() bool) 
 		rc, rcGen := m.mta.rebootCount, m.mta.rebootGen
 		m.mu.Unlock()
 		if g != t.generation && ready && local != 0 {
-			if local != t.local {
+			// A factory reset may change the node number and, on ESP32 with
+			// factory_reset_device, restarts the reboot counter (NVS erased).
+			reset := t.op == mt.OpFactoryResetConfig || t.op == mt.OpFactoryResetDevice
+			if local != t.local && !reset {
 				return fail(fmt.Sprintf("a different radio %08x connected", local))
 			}
-			if rcGen == g && rc > t.rebootCount {
+			if rcGen == g && (rc > t.rebootCount || (reset && rc != t.rebootCount)) {
 				return nil
 			}
 		}

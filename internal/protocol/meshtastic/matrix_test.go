@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -41,6 +42,11 @@ radio yet.
 - Every edit preserves unedited fields and unknown fields (newer firmware) at
   every nesting level; payloads with ambiguous encodings (duplicate fields,
   several oneof members, wrong wire types, out-of-range varints) are rejected.
+  Exception: a ` + "`config.lora`" + ` edit also writes the values firmware derives on
+  set and restart (coding_rate, spread_factor, bandwidth, modem_preset,
+  use_preset, tx_power, tx_enabled, ignore_mqtt; see "LoRa regions" below), so
+  the radio stores exactly what MeshBridge sent and the readback matches.
+- Repeated fields marked editable are replaced as a whole list.
 
 ## Write protocol (session layer, internal/session/meshtastic_settings.go)
 
@@ -74,6 +80,10 @@ radio yet.
 
 Locally connected clients (from = 0) are not passkey-checked by firmware
 v2.7.26; MeshBridge always echoes the passkey, which remote admin requires.
+
+Firmware gating: writes and maintenance operations are refused unless the
+radio reported (DeviceMetadata, in the current session) a firmware version in
+the validated range ` + "`mt.ValidatedFirmware()`" + `; reads always work.
 `
 
 func cell(s string) string {
@@ -169,6 +179,69 @@ func renderConfigMatrix() string {
 	b.WriteString("\n")
 	b.WriteString(strings.Join(rows, "\n"))
 	b.WriteString("\n")
+	b.WriteString(renderAdminCoverage())
+	b.WriteString(renderOperations())
+	b.WriteString(renderRegions())
+	return b.String()
+}
+
+func renderAdminCoverage() string {
+	var b strings.Builder
+	counts := map[string]int{}
+	var rows []string
+	for _, c := range AdminCoverage() {
+		counts[c.Status]++
+		rows = append(rows, fmt.Sprintf("| `%s` | %d | %s | %s | %s | %s |", c.Variant, c.Number, c.Status, c.Since, cell(c.API), cell(c.Rationale)))
+	}
+	fmt.Fprintf(&b, "\n## AdminMessage coverage\n\nEvery `AdminMessage.payload_variant` of the pinned schema (%d variants: %d implemented, %d excluded). "+
+		"\"Since\" 0.6 = implemented before the 0.8 radio-administration ticket, 0.8 = added by it. Rendered from `admin_coverage.go`.\n\n",
+		counts[CoverageImplemented]+counts[CoverageExcluded], counts[CoverageImplemented], counts[CoverageExcluded])
+	b.WriteString("| Variant | # | Status | Since | API | Rationale / firmware v2.7.26 |\n|---|---|---|---|---|---|\n")
+	b.WriteString(strings.Join(rows, "\n"))
+	b.WriteString("\n")
+	return b.String()
+}
+
+func renderOperations() string {
+	var b strings.Builder
+	b.WriteString("\n## Maintenance operations\n\nRendered from `maintenance.go`; session behaviour in docs/MESHTASTIC-ADMIN.md.\n\n")
+	b.WriteString("| Operation | Variant | Risk | Restart | Bluetooth off | Effect | Verification | Firmware v2.7.26 |\n|---|---|---|---|---|---|---|---|\n")
+	yes := func(v bool) string {
+		if v {
+			return "yes"
+		}
+		return ""
+	}
+	for _, o := range Operations() {
+		fmt.Fprintf(&b, "| `%s` | `%s` | %s | %s | %s | %s | %s | %s |\n", o.ID, o.Variant, o.Risk, yes(o.Reboots), yes(o.BluetoothOff), cell(o.Effect), cell(o.Verification), cell(o.Citation))
+	}
+	return b.String()
+}
+
+func renderRegions() string {
+	var b strings.Builder
+	b.WriteString("\n## LoRa regions\n\nFirmware region table (" + RegionCitation + "), pinned by `TestRegionTableMatchesFirmwareSource`. " +
+		"These checks mirror firmware limits; they are not regulatory certification. Slots: frequency slots at the LONG_FAST bandwidth " +
+		"(250 kHz), the range of `channel_num` (1–N).\n\n")
+	b.WriteString("| Region | # | MHz | Duty cycle % | Power limit dBm | Slots (250 kHz) | Audio | Settable | Note |\n|---|---|---|---|---|---|---|---|---|\n")
+	for _, r := range Regions() {
+		settable := "yes"
+		if !r.Settable {
+			settable = "no"
+		}
+		fmt.Fprintf(&b, "| %s | %d | %g–%g | %g | %d | %d | %t | %s | %s |\n", r.Code, r.Number, r.FreqStartMHz, r.FreqEndMHz, r.DutyCyclePercent, r.PowerLimitDBm,
+			NumChannels(r, 250), r.AudioPermitted, settable, cell(r.Note))
+	}
+	b.WriteString("\nSchema region codes without a row (")
+	var missing []string
+	ev := (&pb.Config_LoRaConfig{}).ProtoReflect().Descriptor().Fields().ByName("region").Enum().Values()
+	for i := 0; i < ev.Len(); i++ {
+		if _, ok := regionOf(pb.Config_LoRaConfig_RegionCode(ev.Get(i).Number())); !ok {
+			missing = append(missing, string(ev.Get(i).Name()))
+		}
+	}
+	b.WriteString(strings.Join(missing, ", "))
+	b.WriteString(") are refused: firmware v2.7.26 would use the UNSET row (902–928 MHz).\n")
 	return b.String()
 }
 
@@ -196,5 +269,40 @@ func TestConfigMatrixDoc(t *testing.T) {
 	got, e := os.ReadFile(path)
 	if e != nil || !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), want) {
 		t.Fatalf("%s is out of date (%v); regenerate with MESHBRIDGE_UPDATE_DOCS=1", path, e)
+	}
+}
+
+// Every AdminMessage variant of the schema has exactly one coverage entry with
+// a reason, and implemented entries name their API.
+func TestAdminCoverageMatchesSchema(t *testing.T) {
+	o := adminDesc.Oneofs().ByName("payload_variant")
+	if len(adminCoverage) != o.Fields().Len() {
+		t.Errorf("%d coverage entries for %d variants", len(adminCoverage), o.Fields().Len())
+	}
+	for name := range adminCoverage {
+		if o.Fields().ByName(protoreflect.Name(name)) == nil {
+			t.Errorf("coverage entry %q names no AdminMessage variant", name)
+		}
+	}
+	for _, c := range AdminCoverage() {
+		switch {
+		case c.Status != CoverageImplemented && c.Status != CoverageExcluded:
+			t.Errorf("%s: status %q", c.Variant, c.Status)
+		case c.Rationale == "":
+			t.Errorf("%s: no rationale", c.Variant)
+		case c.Status == CoverageImplemented && (c.API == "" || (c.Since != "0.6" && c.Since != "0.8")):
+			t.Errorf("%s: implemented without API or version", c.Variant)
+		}
+	}
+	// Every maintenance operation builds its documented variant.
+	for _, op := range Operations() {
+		pos := FixedPosition{LatitudeI: 1, LongitudeI: 1}
+		m, e := OperationMessage(op.ID, 1, OperationArgs{Node: 2, Position: &pos}, nil)
+		if e != nil {
+			t.Fatal(op.ID, e)
+		}
+		if fd := m.ProtoReflect().WhichOneof(o); fd == nil || string(fd.Name()) != op.Variant || adminCoverage[op.Variant].status != CoverageImplemented {
+			t.Errorf("%s builds %v, documented %s", op.ID, fd, op.Variant)
+		}
 	}
 }

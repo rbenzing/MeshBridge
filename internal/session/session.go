@@ -213,6 +213,9 @@ func (m *Manager) maintain(g uint64) {
 		m.mu.Lock()
 		valid := m.generation == g && m.link != nil
 		ready := m.ready
+		if m.mta.syncGen == g && m.mta.syncStarted.After(start) {
+			start = m.mta.syncStarted // a resynchronisation restarts the sync timeout
+		}
 		if valid && !ready && now.Sub(start) > 20*time.Second {
 			m.eventLocked("system", "Meshtastic sync timed out; verify firmware and reconnect", nil)
 		}

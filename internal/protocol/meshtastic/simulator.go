@@ -42,6 +42,11 @@ type SimOptions struct {
 	BootTime    time.Duration // the radio is unreachable for this long
 	NodeNum     uint32        // local node number (default 0x12345678)
 	TrackPoints int           // extra Distant-node positions per connection (sim_observe.go)
+	// Firmware is the reported DeviceMetadata.firmware_version (default SimulatorFirmware).
+	Firmware string
+	// Factory starts the radio in its factory state (region UNSET, default
+	// names and channel, no PKI keys), as after factory_reset_config.
+	Factory bool
 }
 
 // SimDevice is a simulated radio whose settings persist across connections,
@@ -51,8 +56,11 @@ type SimOptions struct {
 // commit and after reboot-causing sets outside a transaction (FirmwareEffect),
 // routing ACK/NAK correlation, the session passkey (checked only for remote
 // requests, from != 0, as firmware does) and firmware value clamps. It drops
-// the link on reboot and refuses connections while booting or down. It is not
-// independent firmware validation and does not model Bluetooth.
+// the link on reboot and refuses connections while booting or down. It also
+// models the maintenance commands (maintenance.go): reboot, shutdown, both
+// factory resets, node database commands and the fixed position, and the
+// firmware's LoRa normalisation (normalizeLoRa, regions.go) on set and boot.
+// It is not independent firmware validation and does not model Bluetooth.
 type SimDevice struct {
 	mu          sync.Mutex
 	opts        SimOptions
@@ -64,11 +72,19 @@ type SimDevice struct {
 	down        bool
 	rebootCount uint32
 	commits     int
+	shutdowns   int
 	failNext    *pb.Routing_Error // see FailNextSet
+	// Node database (NodeDB): other nodes in firmware order, and the local
+	// node's position (set_fixed_position).
+	nodes    []*pb.NodeInfo
+	position *pb.Position
+	// keyGen numbers the PKI key pair; factory_reset_device discards it.
+	keyGen  byte
+	hasKeys bool
 }
 
 // FailNextSet makes the next set_config/module_config/channel/owner request
-// fail without being applied: with a routing NAK carrying code, or, for code
+// or maintenance command fail without being applied: with a routing NAK carrying code, or, for code
 // 0, with no reply at all (a lost or timed-out request).
 func (d *SimDevice) FailNextSet(code uint32) {
 	d.mu.Lock()
@@ -88,9 +104,68 @@ func NewSimDevice(o SimOptions) *SimDevice {
 	if o.NodeNum == 0 {
 		o.NodeNum = simLocal
 	}
-	r := newSimRadio()
-	r.owner.Id = fmt.Sprintf("!%08x", o.NodeNum)
-	return &SimDevice{opts: o, radio: r}
+	if o.Firmware == "" {
+		o.Firmware = SimulatorFirmware
+	}
+	d := &SimDevice{opts: o, keyGen: 1, hasKeys: !o.Factory, nodes: simPeers()}
+	if o.Factory {
+		d.radio = factoryRadio(o.NodeNum)
+	} else {
+		d.radio = newSimRadio()
+		d.radio.owner.Id = fmt.Sprintf("!%08x", o.NodeNum)
+		d.setKeys()
+	}
+	return d
+}
+
+// simPeers is the initial node database (besides the local node).
+func simPeers() []*pb.NodeInfo {
+	lat, lon := int32(265620000), int32(-818620000)
+	return []*pb.NodeInfo{
+		{Num: simPeer, Snr: 6.25, User: &pb.User{LongName: "Demo peer", ShortName: "PEER"}, Position: &pb.Position{LatitudeI: &lat, LongitudeI: &lon}},
+		{Num: SimChatty, User: &pb.User{Id: "!13572468", LongName: "Chatty peer", ShortName: "CHAT"}},
+		{Num: SimOffline, User: &pb.User{Id: "!0badc0de", LongName: "Offline node", ShortName: "OFFL"}},
+		{Num: SimDistant, HopsAway: proto.Uint32(3), User: &pb.User{Id: "!0d15ea5e", LongName: "Distant node", ShortName: "DIST"}},
+	}
+}
+
+// SimPublicKey is the simulated local node's public key for key generation
+// gen (test value, not derived with Curve25519).
+func SimPublicKey(node uint32, gen byte) []byte {
+	k := make([]byte, 32)
+	for i := range k {
+		k[i] = byte(node>>(8*(i%4))) ^ byte(i) ^ (gen * 0x5b)
+	}
+	return k
+}
+
+// setKeys installs the public key of keyGen in the security config and owner
+// (firmware generates or regenerates the pair when a region is set,
+// AdminModule.cpp:817-836). The private key is not modelled.
+func (d *SimDevice) setKeys() {
+	pub := SimPublicKey(d.opts.NodeNum, d.keyGen)
+	d.radio.configs["config.security"].GetSecurity().PublicKey = pub
+	d.radio.owner.PublicKey = append([]byte(nil), pub...)
+	d.hasKeys = true
+}
+
+// Shutdowns returns how many shutdown commands took effect.
+func (d *SimDevice) Shutdowns() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.shutdowns
+}
+
+// NodeNumbers returns the node numbers in the simulated node database
+// (excluding the local node) and their favourite/ignored flags.
+func (d *SimDevice) NodeNumbers() map[uint32][2]bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := map[uint32][2]bool{}
+	for _, n := range d.nodes {
+		out[n.GetNum()] = [2]bool{n.GetIsFavorite(), n.GetIsIgnored()}
+	}
+	return out
 }
 
 var (
@@ -176,7 +251,7 @@ func (d *SimDevice) serve(b net.Conn) {
 	buf := make([]byte, 4096)
 	// Like the firmware PhoneAPI, nothing is sent to a client before it asks
 	// for the configuration (want_config_id); requests are still processed.
-	synced := false
+	synced, syncs := false, 0
 	texts := 0 // client texts on this connection (deterministic traffic triggers)
 	send := func(m *pb.FromRadio) {
 		if f, e := Frame(mustMarshal(m)); e == nil && synced {
@@ -201,7 +276,8 @@ func (d *SimDevice) serve(b net.Conn) {
 			switch v := tr.PayloadVariant.(type) {
 			case *pb.ToRadio_WantConfigId:
 				synced = true
-				d.sync(v.WantConfigId, send)
+				syncs++
+				d.sync(v.WantConfigId, send, syncs == 1)
 			case *pb.ToRadio_Packet:
 				d.packet(v.Packet, send, &texts)
 			}
@@ -223,6 +299,11 @@ func (d *SimDevice) rebootLocked() {
 		d.bootUntil = time.Now().Add(d.opts.BootTime)
 		if d.editOpen {
 			d.radio, d.saved, d.editOpen = d.saved, nil, false
+		}
+		// Boot: preset bootstrap and applied tx power (NodeDB.cpp:1320-1324,
+		// RadioInterface.cpp:782-843).
+		if l := d.radio.configs["config.lora"].GetLora(); l != nil {
+			normalizeLoRa(l, l)
 		}
 		d.conn = nil
 		if conn != nil {
@@ -263,7 +344,9 @@ func newSimRadio() *simRadio {
 	r.configs["config.power"] = &pb.Config{PayloadVariant: &pb.Config_Power{Power: &pb.Config_PowerConfig{MinWakeSecs: 10}}}
 	r.configs["config.network"] = &pb.Config{PayloadVariant: &pb.Config_Network{Network: &pb.Config_NetworkConfig{NtpServer: "meshtastic.pool.ntp.org"}}}
 	r.configs["config.display"] = &pb.Config{PayloadVariant: &pb.Config_Display{Display: &pb.Config_DisplayConfig{ScreenOnSecs: 60, Oled: pb.Config_DisplayConfig_OLED_SSD1306}}}
-	r.configs["config.lora"] = &pb.Config{PayloadVariant: &pb.Config_Lora{Lora: &pb.Config_LoRaConfig{UsePreset: true, Region: pb.Config_LoRaConfig_US, HopLimit: 3, TxEnabled: true}}}
+	lora := &pb.Config_LoRaConfig{UsePreset: true, Region: pb.Config_LoRaConfig_US, HopLimit: 3, TxEnabled: true}
+	normalizeLoRa(lora, lora) // as reported after boot (RadioInterface.cpp:508-534, 832-843)
+	r.configs["config.lora"] = &pb.Config{PayloadVariant: &pb.Config_Lora{Lora: lora}}
 	r.configs["config.bluetooth"] = &pb.Config{PayloadVariant: &pb.Config_Bluetooth{Bluetooth: &pb.Config_BluetoothConfig{Enabled: true, Mode: pb.Config_BluetoothConfig_RANDOM_PIN}}}
 	r.configs["config.security"] = &pb.Config{PayloadVariant: &pb.Config_Security{Security: &pb.Config_SecurityConfig{SerialEnabled: true}}}
 	r.configs["config.sessionkey"] = &pb.Config{PayloadVariant: &pb.Config_Sessionkey{Sessionkey: &pb.Config_SessionkeyConfig{}}}
@@ -282,22 +365,26 @@ func newSimRadio() *simRadio {
 	return r
 }
 
-func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
+func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio), first bool) {
 	r := d.radio
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_MyInfo{MyInfo: &pb.MyNodeInfo{MyNodeNum: d.opts.NodeNum, RebootCount: d.rebootCount}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: d.opts.NodeNum, User: proto.Clone(r.owner).(*pb.User)}}})
-	lat, lon := int32(265620000), int32(-818620000)
+	self := &pb.NodeInfo{Num: d.opts.NodeNum, User: proto.Clone(r.owner).(*pb.User)}
+	if d.position != nil {
+		self.Position = proto.Clone(d.position).(*pb.Position)
+	}
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: self}})
 	heard := uint32(time.Now().Unix()) - 300
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: simPeer, LastHeard: heard, Snr: 6.25,
-		User:     &pb.User{LongName: "Demo peer", ShortName: "PEER"},
-		Position: &pb.Position{LatitudeI: &lat, LongitudeI: &lon, Time: heard}}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimChatty,
-		User: &pb.User{Id: "!13572468", LongName: "Chatty peer", ShortName: "CHAT"}}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimOffline,
-		User: &pb.User{Id: "!0badc0de", LongName: "Offline node", ShortName: "OFFL"}}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimDistant, HopsAway: proto.Uint32(3),
-		User: &pb.User{Id: "!0d15ea5e", LongName: "Distant node", ShortName: "DIST"}}}})
-	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Metadata{Metadata: &pb.DeviceMetadata{FirmwareVersion: SimulatorFirmware, HwModel: r.owner.HwModel}}})
+	for _, n := range d.nodes {
+		n = proto.Clone(n).(*pb.NodeInfo)
+		if n.Num == simPeer {
+			n.LastHeard = heard
+			if n.Position != nil {
+				n.Position.Time = heard
+			}
+		}
+		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: n}})
+	}
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Metadata{Metadata: &pb.DeviceMetadata{FirmwareVersion: d.opts.Firmware, HwModel: r.owner.HwModel}}})
 	for _, ch := range r.channels {
 		if ch.GetRole() != pb.Channel_DISABLED {
 			send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Channel{Channel: ch}})
@@ -307,7 +394,9 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 		send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Config{Config: r.configs[id]}})
 	}
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_ConfigCompleteId{ConfigCompleteId: nonce}})
-	d.observations(send)
+	if first {
+		d.observations(send)
+	}
 }
 
 func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio), texts *int) {
@@ -384,10 +473,20 @@ func (d *SimDevice) set(a *pb.AdminMessage, from uint32) (code pb.Routing_Error,
 	case *pb.AdminMessage_SetConfig, *pb.AdminMessage_SetModuleConfig, *pb.AdminMessage_SetChannel, *pb.AdminMessage_SetOwner,
 		*pb.AdminMessage_BeginEditSettings, *pb.AdminMessage_CommitEditSettings:
 	default:
-		return 0, false
+		if !maintenanceVariant(a) {
+			return 0, false
+		}
 	}
 	if from != 0 && !bytes.Equal(a.SessionPasskey, simPasskey) {
 		return pb.Routing_ADMIN_BAD_SESSION_KEY, true
+	}
+	if maintenanceVariant(a) {
+		if f := d.failNext; f != nil {
+			d.failNext = nil
+			return *f, *f != pb.Routing_NONE
+		}
+		d.maintenance(a)
+		return pb.Routing_NONE, true
 	}
 	switch a.PayloadVariant.(type) {
 	case *pb.AdminMessage_BeginEditSettings:
@@ -407,6 +506,13 @@ func (d *SimDevice) set(a *pb.AdminMessage, from uint32) (code pb.Routing_Error,
 		return *f, *f != pb.Routing_NONE
 	}
 	section, before, code := d.radio.apply(a)
+	if section == "config.lora" && code == pb.Routing_NONE {
+		var old pb.Config
+		_ = proto.Unmarshal(before, &old)
+		if old.GetLora().GetRegion() == pb.Config_LoRaConfig_UNSET && d.radio.configs[section].GetLora().GetRegion() != pb.Config_LoRaConfig_UNSET {
+			d.setKeys() // first region set: PKI keys (re)generated, AdminModule.cpp:817-836
+		}
+	}
 	if code == pb.Routing_NONE && section != "" && !d.editOpen {
 		if plan, err := PlanWrite(section, before, d.radio.payload(section)); err == nil && plan.Reboot {
 			d.rebootLocked()
@@ -448,6 +554,9 @@ func (r *simRadio) apply(a *pb.AdminMessage) (string, []byte, pb.Routing_Error) 
 		}
 		before := r.payload(id)
 		c := proto.Clone(v.SetConfig).(*pb.Config)
+		if l := c.GetLora(); l != nil {
+			normalizeLoRa(r.configs[id].GetLora(), l) // set-time clamps and first region set; boot-time part at reboot
+		}
 		if dev := c.GetDevice(); dev != nil {
 			if dev.NodeInfoBroadcastSecs < 3600 {
 				dev.NodeInfoBroadcastSecs = 3600 // min_node_info_broadcast_secs

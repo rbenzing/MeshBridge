@@ -1,0 +1,18 @@
+$ go test -count=1 ./...
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/application	21.284s
+ok  	github.com/rbenzing/meshbridge/internal/chat	2.694s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	0.297s
+ok  	github.com/rbenzing/meshbridge/internal/notify	0.472s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	18.030s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	4.209s
+?   	github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/radios	64.491s
+ok  	github.com/rbenzing/meshbridge/internal/session	11.808s
+ok  	github.com/rbenzing/meshbridge/internal/storage	0.475s
+ok  	github.com/rbenzing/meshbridge/internal/transport	3.750s
+ok  	github.com/rbenzing/meshbridge/internal/vault	1.154s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	1.186s
+EXIT=0
+$ go vet ./...
+EXIT=0

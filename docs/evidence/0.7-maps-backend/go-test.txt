@@ -1,17 +1,17 @@
 ?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
-ok  	github.com/rbenzing/meshbridge/internal/application	23.702s
-ok  	github.com/rbenzing/meshbridge/internal/chat	2.923s
-ok  	github.com/rbenzing/meshbridge/internal/maps	2.702s
-ok  	github.com/rbenzing/meshbridge/internal/networkproof	0.321s
-ok  	github.com/rbenzing/meshbridge/internal/notify	0.484s
-ok  	github.com/rbenzing/meshbridge/internal/observe	17.753s
-ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	18.073s
-ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	4.272s
+ok  	github.com/rbenzing/meshbridge/internal/application	23.561s
+ok  	github.com/rbenzing/meshbridge/internal/chat	2.925s
+ok  	github.com/rbenzing/meshbridge/internal/maps	2.324s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	0.370s
+ok  	github.com/rbenzing/meshbridge/internal/notify	0.599s
+ok  	github.com/rbenzing/meshbridge/internal/observe	17.023s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	18.063s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	4.312s
 ?   	github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb	[no test files]
-ok  	github.com/rbenzing/meshbridge/internal/radios	65.449s
-ok  	github.com/rbenzing/meshbridge/internal/session	12.740s
-ok  	github.com/rbenzing/meshbridge/internal/storage	0.577s
-ok  	github.com/rbenzing/meshbridge/internal/transport	4.225s
-ok  	github.com/rbenzing/meshbridge/internal/vault	1.211s
-ok  	github.com/rbenzing/meshbridge/internal/webapp	1.645s
+ok  	github.com/rbenzing/meshbridge/internal/radios	65.490s
+ok  	github.com/rbenzing/meshbridge/internal/session	12.756s
+ok  	github.com/rbenzing/meshbridge/internal/storage	0.588s
+ok  	github.com/rbenzing/meshbridge/internal/transport	4.197s
+ok  	github.com/rbenzing/meshbridge/internal/vault	1.326s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	1.664s
 exit=0

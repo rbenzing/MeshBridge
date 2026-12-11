@@ -180,9 +180,18 @@ func (l *NativeBLELink) Write(p []byte) (int, error) {
 		return 0, fmt.Errorf("%w (%d > %d bytes)", ErrBLEPayloadTooLarge, len(payload), limit)
 	}
 	withResponse := l.tx.Properties()&PropWrite != 0
+	// The OS call may outlive this Write (timeout or link failure). Hand it a
+	// buffer the link owns, never the caller's slice, which may hold a secret
+	// such as a MeshCore remote-login password; the buffer is zeroed once the
+	// OS call has actually returned, however late. It is written at most once.
+	owned := append(make([]byte, 0, len(payload)), payload...)
 	ctx, cancel = l.bounded(l.timing.write)
 	defer cancel()
-	if err = await(ctx, func() error { return l.tx.Write(payload, withResponse) }); err != nil {
+	returned, err := awaitOwned(ctx, owned, func() error { return l.tx.Write(owned, withResponse) })
+	if returned {
+		clear(owned)
+	}
+	if err != nil {
 		if e := l.closedErr(); e != nil {
 			return 0, e
 		}
@@ -195,6 +204,41 @@ func (l *NativeBLELink) Write(p []byte) (int, error) {
 		l.signal()
 	}
 	return len(p), nil
+}
+
+// awaitOwned runs fn, which uses the link-owned buffer buf, on its own
+// goroutine and waits for it or for ctx. returned reports whether fn finished
+// within the wait; only then do buf and anything fn assigned belong to the
+// caller again. When the wait is abandoned, buf is zeroed as soon as fn
+// actually returns, even long after the caller has given up, so a stuck OS
+// call cannot leave frame contents behind.
+func awaitOwned(ctx context.Context, buf []byte, fn func() error) (returned bool, err error) {
+	var mu sync.Mutex
+	finished, abandoned := false, false
+	ch := make(chan error, 1)
+	go func() {
+		e := fn()
+		mu.Lock()
+		finished = true
+		if abandoned {
+			clear(buf)
+		}
+		mu.Unlock()
+		ch <- e
+	}()
+	select {
+	case e := <-ch:
+		return true, e
+	case <-ctx.Done():
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if finished {
+		// fn returned as ctx ended; its result is discarded and buf cleared.
+		clear(buf)
+	}
+	abandoned = true
+	return false, ctx.Err()
 }
 
 // Close releases the OS connection. Frames already queued stay readable.
@@ -317,26 +361,36 @@ func (l *NativeBLELink) pull() {
 			buf := make([]byte, l.prof.maxFrame+1)
 			var n int
 			ctx, cancel := l.bounded(l.timing.read)
-			err := await(ctx, func() (e error) { n, e = l.rx.Read(buf); return })
+			returned, err := awaitOwned(ctx, buf, func() (e error) { n, e = l.rx.Read(buf); return })
 			cancel()
+			if !returned {
+				// Abandoned: n and buf still belong to the OS call, which
+				// zeroes buf when it returns. Never read them here.
+				if l.closedErr() == nil {
+					l.fail(gattErr("read", ErrBLETimeout))
+				}
+				return
+			}
 			if l.closedErr() != nil {
+				clear(buf)
 				return
 			}
 			switch {
 			case errors.Is(err, io.ErrShortBuffer) || n > l.prof.maxFrame:
+				clear(buf)
 				l.fail(ErrBLEFrameTooLarge)
 				return
-			case errors.Is(err, context.DeadlineExceeded):
-				l.fail(gattErr("read", ErrBLETimeout))
-				return
 			case err != nil:
+				clear(buf)
 				l.fail(gattErr("read", err))
 				return
 			case n == 0:
 				i = bleDrainBurst
 				continue
 			}
-			if !l.deliver(buf[:n]) {
+			ok := l.deliver(buf[:n]) // deliver copies the payload into a new frame
+			clear(buf)
+			if !ok {
 				return
 			}
 			if i == bleDrainBurst-1 {

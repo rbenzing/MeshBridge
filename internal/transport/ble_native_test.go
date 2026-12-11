@@ -23,13 +23,20 @@ type fakeChar struct {
 	withResp []bool
 	reads    [][]byte // FromRadio values; empty value once drained
 	readErr  error
-	write    func(p []byte) error // optional hook, may block
+	write    func(p []byte) error        // optional hook, may block
+	read     func(p []byte) (int, error) // optional hook replacing reads, may block
 	subErr   error
 	cb       func([]byte)
 }
 
 func (c *fakeChar) Properties() GATTProperty { return c.props }
 func (c *fakeChar) Read(p []byte) (int, error) {
+	c.mu.Lock()
+	hook := c.read
+	c.mu.Unlock()
+	if hook != nil {
+		return hook(p)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.readErr != nil {

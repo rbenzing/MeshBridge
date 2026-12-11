@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,7 +33,10 @@ type Entry struct {
 	next      time.Time
 	delay     time.Duration
 	lastError string
-	ble       *transport.BLELink
+	// ble is read lock-free by the browser lease pump (BLE), because admin
+	// operations hold mu for a whole device round trip that the pump must carry.
+	// Writes still happen under mu.
+	ble       atomic.Pointer[transport.BLELink]
 	removed   bool
 	backupKey [32]byte
 }
@@ -241,15 +245,15 @@ func (h *Hub) open(ctx context.Context, e *Entry) error {
 		if err != nil {
 			return err
 		}
-		e.ble = b
+		e.ble.Store(b)
 		err = e.Manager.ConnectUsing(ctx, e.spec, func(context.Context, transport.Spec) (transport.Link, error) { return b, nil })
 		if err != nil {
 			b.Close()
-			e.ble = nil
+			e.ble.Store(nil)
 		}
 		return err
 	}
-	e.ble = nil
+	e.ble.Store(nil)
 	return e.Manager.ConnectUsing(ctx, e.spec, h.dial)
 }
 func (h *Hub) failed(e *Entry, err error) {
@@ -272,9 +276,8 @@ func (h *Hub) Disconnect(e *Entry) error {
 	e.desired = false
 	e.auto = false
 	e.lastError = ""
-	if e.ble != nil {
-		e.ble.Close()
-		e.ble = nil
+	if b := e.ble.Swap(nil); b != nil {
+		b.Close()
 	}
 	err := e.Manager.Disconnect()
 	h.release(e)
@@ -293,8 +296,8 @@ func (h *Hub) Remove(e *Entry) error {
 	clear(e.backupKey[:])
 	e.desired = false
 	e.auto = false
-	if e.ble != nil {
-		e.ble.Close()
+	if b := e.ble.Load(); b != nil {
+		b.Close()
 	}
 	err := e.Manager.Disconnect()
 	h.release(e)
@@ -304,12 +307,11 @@ func (h *Hub) Remove(e *Entry) error {
 	return err
 }
 func (e *Entry) BLE() (*transport.BLELink, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.ble == nil || e.ble.Closed() {
+	b := e.ble.Load()
+	if b == nil || b.Closed() {
 		return nil, errors.New("BLE session closed")
 	}
-	return e.ble, nil
+	return b, nil
 }
 func (h *Hub) loop() {
 	defer close(h.done)

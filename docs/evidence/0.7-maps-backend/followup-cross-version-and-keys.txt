@@ -1,0 +1,17 @@
+Source: commit 51904fe (binary built from it); baseline: main 8fa21c0 built from git archive
+OLD sha256 f49fe9eac8ba9d00348f149d685b971dd15087ff5c7757affad5856c9375f415
+NEW sha256 3cd89f5cb6a59032b146287a5bd21189971c2b4c386b65b193493305bf51dbc4
+== python coordinator-cross-version-compat.py OLD NEW
+old-binary records (3) all readable and identical in new binary; profile intact
+cross-version compatibility: PASS
+exit=0
+== python profiles-cross-version-compat.py OLD NEW
+4 profiles written by OLD listed identically by NEW; NEW write listed identically by OLD (5 profiles)
+profile cross-version compatibility: PASS
+exit=0
+== python key-recovery-cli.py NEW
+chat: export, loss refused ("history: encrypted store key missing; restore the original key"), wrong passphrase refused, restore, restart: PASS
+profiles: export, loss refused ("profiles: encrypted store key missing; restore the original key"), wrong passphrase refused, restore, restart: PASS
+observations: export, loss refused ("observations: encrypted store key missing; restore the original key"), wrong passphrase refused, restore, restart: PASS
+key recovery CLI: PASS
+exit=0

@@ -298,6 +298,6 @@ These are deliberate product qualities. The redesign keeps each one and the test
 | F5, F6, F7, F9, F10 | One configuration-editing model with auto-read, dirty tracking, review-and-apply, in-app confirmation and verified/unverified results ([05 §3](05-modes-onboarding-config.md#3-the-configuration-editing-model)) |
 | F8, F11 | Plain-language field catalog, Standard/Advanced classification, unsupported fields out of the way ([05 §1](05-modes-onboarding-config.md#1-standard-and-advanced-experience)) |
 | F12, F13 | Scoped pending state, a job centre, status bar and Overview with attention items ([03](03-information-architecture.md), [07 §4](07-implementation-plan.md#4-state-jobs-and-backend-updates)) |
-| F20, F21 | One Messages page over the persistent history with name-based recipients ([03](03-information-architecture.md#45-messages)) |
+| F20, F21 | One Messages page over the persistent history with name-based recipients ([03](03-information-architecture.md#44-messages)) |
 | F22–F25 | Token-based design system with light/dark/system themes and AA contrast ([04](04-design-system.md), [06](06-accessibility.md)) |
 | F26–F28 | Central poller, persisted preferences and window state ([07](07-implementation-plan.md)) |

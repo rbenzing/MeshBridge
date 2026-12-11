@@ -106,20 +106,21 @@ func (m *Manager) adminExchange(g uint64, local uint32, section string, build fu
 	}
 }
 
-// DisplaySettings reads (edit == nil) or edits the display settings. An edit
-// commits through the reboot-verified path (see meshtastic_settings.go).
+// DisplaySettings reads (edit == nil) or edits the display settings with the
+// write strategy of meshtastic_settings.go; an edit returns a fresh read after
+// verification.
 func (m *Manager) DisplaySettings(edit *mt.DisplayEdit) (mt.DisplaySettings, error) {
 	if edit == nil {
 		return m.readDisplay()
 	}
-	t, e := m.CommitDisplay(*edit)
+	w, e := m.WriteDisplay(*edit, true)
+	if e == nil {
+		_, e = m.finishWrite(w)
+	}
 	if e != nil {
 		return mt.DisplaySettings{}, e
 	}
-	if e = m.AwaitMeshtasticReboot(t, nil); e != nil {
-		return mt.DisplaySettings{}, e
-	}
-	return m.VerifyDisplay(t)
+	return m.readDisplay()
 }
 
 func (m *Manager) readDisplay() (mt.DisplaySettings, error) {
@@ -177,23 +178,15 @@ func (m *Manager) legacyEdit(section, label string, local uint32, revision strin
 	return MeshtasticEdit{Local: local, Section: section, Revision: v.Revision, Expected: expected, Changes: changes, Confirm: confirm, ConfirmReboot: confirmReboot}, nil
 }
 
-// CommitDisplay is the first step of a display edit (see CommitMeshtastic).
-func (m *Manager) CommitDisplay(edit mt.DisplayEdit) (*MeshtasticCommit, error) {
+// WriteDisplay writes a legacy display edit (see WriteMeshtastic).
+func (m *Manager) WriteDisplay(edit mt.DisplayEdit, canReconnect bool) (MeshtasticWrite, error) {
 	changes, e := mt.DisplayChanges(edit)
 	if e != nil {
-		return nil, e
+		return MeshtasticWrite{}, e
 	}
 	g, e := m.legacyEdit("config.display", "mt-display", edit.Local, edit.Revision, edit.Confirm, edit.ConfirmReboot, changes)
 	if e != nil {
-		return nil, e
+		return MeshtasticWrite{}, e
 	}
-	return m.CommitMeshtastic(g)
-}
-
-// VerifyDisplay verifies a display commit and returns the fresh settings.
-func (m *Manager) VerifyDisplay(t *MeshtasticCommit) (mt.DisplaySettings, error) {
-	if _, e := m.VerifyMeshtastic(t); e != nil {
-		return mt.DisplaySettings{}, e
-	}
-	return m.readDisplay()
+	return m.WriteMeshtastic(g, canReconnect)
 }

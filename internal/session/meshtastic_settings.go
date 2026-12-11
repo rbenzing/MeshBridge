@@ -2,15 +2,18 @@ package session
 
 // Meshtastic settings administration for the connected (local) radio.
 //
-// Every write follows the firmware v2.7.26 transaction protocol:
-// fresh read (session passkey, stale/identity checks) → begin_edit_settings →
-// set_* → commit_edit_settings. Commit always reboots the radio
-// (mt.CommitCitation), so a write needs explicit reboot confirmation, ends in
-// a disconnect, and is reported as verified only after the radio is back in a
-// new session, reports a higher reboot count and a fresh read matches the
-// requested settings. Nothing is retried. Callers that hold a lock which the
-// reconnect needs (the radio hub's entry lock) split the write into
-// CommitMeshtastic, AwaitMeshtasticReboot and VerifyMeshtastic.
+// Each write is planned from the firmware v2.7.26 table (mt.PlanWrite) on
+// the live payload:
+//   - direct: the set would not reboot the radio (channels, security,
+//     statusmessage, or only non-reboot fields of device/power/display/lora).
+//     set → ACK → immediate readback in the same session.
+//   - transaction: the set would reboot anyway. begin_edit_settings → set →
+//     commit_edit_settings; commit always reboots (mt.CommitCitation), so the
+//     write needs ConfirmReboot and automatic reconnect, and is verified only
+//     after the radio is back with a higher reboot count and a matching read.
+// Nothing is retried. Callers that hold a lock which the reconnect needs (the
+// radio hub's entry lock) split a transactional write into WriteMeshtastic,
+// AwaitMeshtasticReboot and VerifyMeshtastic.
 
 import (
 	"crypto/subtle"
@@ -42,6 +45,10 @@ type meshtasticAdmin struct {
 	firmware, model string
 	pending         bool // a committed write awaits its reboot and verification
 	rebootWait      time.Duration
+	// txOpen: an interrupted write may have left the firmware edit transaction
+	// open; writes are blocked until the reboot count exceeds txRebootCount.
+	txOpen        bool
+	txRebootCount uint32
 }
 
 // ErrUnverified prefixes every error after which the radio may hold the new
@@ -61,6 +68,9 @@ func (m *Manager) observeMeshtasticLocked(u mt.Update) {
 	switch u.Type {
 	case "local":
 		m.mta.rebootCount, m.mta.rebootGen = u.RebootCount, m.generation
+		if m.mta.txOpen && u.RebootCount > m.mta.txRebootCount {
+			m.mta.txOpen = false // the restart closed the firmware transaction
+		}
 	case "config-13":
 		m.mta.firmware, m.mta.model = u.Firmware, u.HardwareModel
 	}
@@ -150,8 +160,9 @@ func (m *Manager) MeshtasticChannels(includeSecrets bool) ([]MeshtasticSection, 
 
 // MeshtasticEdit changes one section. Revision comes from a fresh read in
 // this session; Expected holds the values the user saw for every changed
-// non-secret field (stale protection); Confirm and ConfirmReboot are explicit
-// operator confirmations; AllowSecrets is required to change secret fields.
+// non-secret field (stale protection); Confirm is the explicit operator
+// confirmation; ConfirmReboot is required when the plan reboots the radio;
+// AllowSecrets is required to change secret fields.
 type MeshtasticEdit struct {
 	Local         uint32         `json:"local"`
 	Section       string         `json:"section"`
@@ -163,7 +174,8 @@ type MeshtasticEdit struct {
 	AllowSecrets  bool           `json:"allowSecrets"`
 }
 
-// MeshtasticCommit is a committed write that still needs verification.
+// MeshtasticCommit is a committed transactional write that still needs its
+// reboot wait and verification.
 type MeshtasticCommit struct {
 	section     string
 	local       uint32
@@ -172,6 +184,7 @@ type MeshtasticCommit struct {
 	committed   time.Time
 	want        mt.SectionView // with secrets; never exported
 	before      MeshtasticSection
+	plan        mt.WritePlan
 }
 
 // MeshtasticEditResult reports a verified write.
@@ -179,30 +192,54 @@ type MeshtasticEditResult struct {
 	Section  string            `json:"section"`
 	Status   string            `json:"status"`
 	Rebooted bool              `json:"rebooted"`
+	Plan     mt.WritePlan      `json:"plan"`
 	Before   MeshtasticSection `json:"before"`
 	After    MeshtasticSection `json:"after"`
+}
+
+// MeshtasticWrite is the outcome of WriteMeshtastic: a direct write is
+// already verified (Result); a transactional one (Commit) must be completed
+// with AwaitMeshtasticReboot and VerifyMeshtastic.
+type MeshtasticWrite struct {
+	Result *MeshtasticEditResult
+	Commit *MeshtasticCommit
 }
 
 func networkSection(section string) bool {
 	return section == "config.lora" || strings.HasPrefix(section, "channel.")
 }
 
-// CommitMeshtastic validates the edit against a fresh read and runs the
-// begin/set/commit transaction. On success the radio is rebooting; call
-// AwaitMeshtasticReboot and VerifyMeshtastic.
-func (m *Manager) CommitMeshtastic(edit MeshtasticEdit) (*MeshtasticCommit, error) {
-	effect, e := mt.FirmwareEffectOf(edit.Section)
-	if e != nil {
+// prepared is a validated edit on a fresh read; the caller holds displayMu.
+type prepared struct {
+	s      adminSnapshot
+	reply  *mt.AdminDisplayReply
+	before MeshtasticSection
+	out    []byte
+	want   mt.SectionView
+	plan   mt.WritePlan
+}
+
+func (p *prepared) clear() {
+	if p.reply != nil {
+		clear(p.reply.Config)
+		clear(p.reply.Passkey)
+	}
+	clear(p.out)
+}
+
+// prepare reads the section, applies the changes and plans the write. With
+// strict set it also enforces confirmation, identity, revision and expected
+// values (a write); without, only the changes are validated (a plan).
+func (m *Manager) prepare(edit MeshtasticEdit, strict bool) (*prepared, error) {
+	if _, e := mt.FirmwareEffectOf(edit.Section); e != nil {
 		return nil, e
 	}
-	if !edit.Confirm || edit.Revision == "" || len(edit.Changes) == 0 {
+	if len(edit.Changes) == 0 {
+		return nil, errors.New("no changes requested")
+	}
+	if strict && (!edit.Confirm || edit.Revision == "") {
 		return nil, errors.New("fresh read, changes and explicit confirmation required")
 	}
-	if !edit.ConfirmReboot {
-		return nil, errors.New("saving Meshtastic settings restarts the radio (commit_edit_settings); confirmReboot required")
-	}
-	m.displayMu.Lock()
-	defer m.displayMu.Unlock()
 	s, e := m.adminState()
 	if e != nil {
 		return nil, e
@@ -210,47 +247,148 @@ func (m *Manager) CommitMeshtastic(edit MeshtasticEdit) (*MeshtasticCommit, erro
 	if edit.Local != s.local {
 		return nil, errors.New("radio identity changed; refresh before editing")
 	}
-	if effect.BluetoothDropOnSet && transport.IsBLE(s.kind) {
-		return nil, fmt.Errorf("%s: firmware turns Bluetooth off when this section is set (%s), so the change could not be committed over Bluetooth; use USB or TCP", edit.Section, effect.Citation)
-	}
 	a, before, e := m.readSection(s, edit.Section, true)
 	if e != nil {
 		return nil, e
 	}
+	p := &prepared{s: s, reply: a, before: before}
+	fail := func(e error) (*prepared, error) { p.clear(); return nil, e }
+	if strict {
+		if subtle.ConstantTimeCompare([]byte(before.Revision), []byte(edit.Revision)) != 1 {
+			return fail(errors.New("settings changed or radio reconnected; refresh before editing"))
+		}
+		if e = checkExpected(edit, before.SectionView); e != nil {
+			return fail(e)
+		}
+	}
+	if p.out, _, e = mt.EditSection(edit.Section, a.Config, edit.Changes, mt.EditOptions{AllowSecrets: edit.AllowSecrets}); e != nil {
+		return fail(e)
+	}
+	if p.want, e = mt.DecodeSection(edit.Section, p.out, mt.ViewOptions{IncludeSecrets: true}); e != nil {
+		return fail(e)
+	}
+	if same, _ := mt.SameView(p.want, before.SectionView); same {
+		return fail(errors.New("requested values equal the current settings; nothing to write"))
+	}
+	// Computed here from the live payload, never taken from the client.
+	if p.plan, e = mt.PlanWrite(edit.Section, a.Config, p.out); e != nil {
+		return fail(e)
+	}
+	return p, nil
+}
+
+// PlanMeshtastic reports how an edit would be written — directly, or in a
+// transaction that reboots the radio — without writing anything.
+func (m *Manager) PlanMeshtastic(edit MeshtasticEdit) (mt.WritePlan, error) {
+	m.displayMu.Lock()
+	defer m.displayMu.Unlock()
+	p, e := m.prepare(edit, false)
+	if e != nil {
+		return mt.WritePlan{}, e
+	}
+	defer p.clear()
+	return p.plan, nil
+}
+
+// WriteMeshtastic validates the edit against a fresh read and writes it with
+// the strategy the firmware table dictates. Direct writes (no reboot) are
+// verified by an immediate readback. Transactional writes need ConfirmReboot
+// and canReconnect (the caller's automatic reconnect) and return a commit to
+// await and verify.
+func (m *Manager) WriteMeshtastic(edit MeshtasticEdit, canReconnect bool) (MeshtasticWrite, error) {
+	m.displayMu.Lock()
+	defer m.displayMu.Unlock()
+	if e := m.transactionBlocked(); e != nil {
+		return MeshtasticWrite{}, e
+	}
+	p, e := m.prepare(edit, true)
+	if e != nil {
+		return MeshtasticWrite{}, e
+	}
+	defer p.clear()
+	if !p.plan.Reboot {
+		r, e := m.writeDirect(edit, p)
+		return MeshtasticWrite{Result: r}, e
+	}
+	if !edit.ConfirmReboot {
+		return MeshtasticWrite{}, fmt.Errorf("this change restarts the radio (%s; %s); confirmReboot required", p.plan.Reason, p.plan.Citation)
+	}
+	if !canReconnect {
+		return MeshtasticWrite{}, errors.New("this change restarts the radio; connect with automatic reconnect so it can be verified")
+	}
+	if p.plan.BluetoothDropOnSet && transport.IsBLE(p.s.kind) {
+		return MeshtasticWrite{}, fmt.Errorf("%s: firmware turns Bluetooth off when this section is set (%s), so the change could not be committed over Bluetooth; use USB or TCP", edit.Section, p.plan.Citation)
+	}
+	t, e := m.writeTransaction(edit, p)
+	return MeshtasticWrite{Commit: t}, e
+}
+
+// writeDirect sends the set alone (firmware saves it without rebooting) and
+// verifies it with an immediate readback in the same session.
+func (m *Manager) writeDirect(edit MeshtasticEdit, p *prepared) (*MeshtasticEditResult, error) {
+	s := p.s
+	if _, e := m.adminExchange(s.g, s.local, "", func(id uint32) ([]byte, error) {
+		return mt.WriteSectionRequest(s.local, id, edit.Section, p.out, p.reply.Passkey)
+	}); e != nil {
+		var nak routingError
+		if errors.As(e, &nak) {
+			return nil, fmt.Errorf("not written: %w", e)
+		}
+		return nil, fmt.Errorf("%w: outcome of the set unknown (%v); read the settings before retrying", ErrUnverified, e)
+	}
+	a, after, e := m.readSection(s, edit.Section, true)
+	if e != nil {
+		return nil, fmt.Errorf("%w: readback failed: %v", ErrUnverified, e)
+	}
 	defer clear(a.Config)
 	defer clear(a.Passkey)
-	if subtle.ConstantTimeCompare([]byte(before.Revision), []byte(edit.Revision)) != 1 {
-		return nil, errors.New("settings changed or radio reconnected; refresh before editing")
+	if same, path := mt.SameView(after.SectionView, p.want); !same {
+		return nil, fmt.Errorf("written, but the radio reports a different %s; read the settings before retrying", path)
 	}
-	if e = checkExpected(edit, before.SectionView); e != nil {
-		return nil, e
-	}
-	out, _, e := mt.EditSection(edit.Section, a.Config, edit.Changes, mt.EditOptions{AllowSecrets: edit.AllowSecrets})
-	if e != nil {
-		return nil, e
-	}
-	defer clear(out)
-	want, e := mt.DecodeSection(edit.Section, out, mt.ViewOptions{IncludeSecrets: true})
-	if e != nil {
-		return nil, e
-	}
-	if same, _ := mt.SameView(want, before.SectionView); same {
-		return nil, errors.New("requested values equal the current settings; nothing to write")
-	}
-	write := func(step string, build func(id uint32) ([]byte, error)) error {
-		_, err := m.adminExchange(s.g, s.local, "", build)
-		if err != nil {
-			return fmt.Errorf("%s: %w", step, err)
+	// Apply the verified readback as the radio's own report, so channel
+	// inventory, display and network proof follow the change at once.
+	if frame, err := mt.ReportedFromRadio(edit.Section, a.Config); err == nil {
+		m.mu.Lock()
+		if m.generation == s.g {
+			m.updateLocked(frame)
 		}
-		return nil
+		m.mu.Unlock()
 	}
-	if e = write("begin_edit_settings", func(id uint32) ([]byte, error) { return mt.BeginEditRequest(s.local, id, a.Passkey) }); e != nil {
-		return nil, fmt.Errorf("not written: %w", e)
+	return &MeshtasticEditResult{Section: edit.Section, Status: "verified", Plan: p.plan, Before: redacted(p.before), After: redacted(after)}, nil
+}
+
+// writeTransaction runs begin, set and commit. An interrupted transaction
+// stays open in firmware until commit or a restart (AdminModule.cpp:330-339;
+// hasOpenEditTransaction has no other writer), during which direct sets are
+// neither saved nor rebooted; further writes are then blocked until the radio
+// reports a restart.
+func (m *Manager) writeTransaction(edit MeshtasticEdit, p *prepared) (*MeshtasticCommit, error) {
+	s := p.s
+	send := func(build func(id uint32) ([]byte, error)) error {
+		_, err := m.adminExchange(s.g, s.local, "", build)
+		return err
 	}
-	if e = write("set", func(id uint32) ([]byte, error) {
-		return mt.WriteSectionRequest(s.local, id, edit.Section, out, a.Passkey)
+	begin := func(id uint32) ([]byte, error) { return mt.BeginEditRequest(s.local, id, p.reply.Passkey) }
+	commit := func(id uint32) ([]byte, error) { return mt.CommitEditRequest(s.local, id, p.reply.Passkey) }
+	var nak routingError
+	if e := send(begin); e != nil {
+		if errors.As(e, &nak) {
+			return nil, fmt.Errorf("not written: begin_edit_settings: %w", e)
+		}
+		m.blockTransaction()
+		return nil, fmt.Errorf("not written: begin_edit_settings unacknowledged (%v); %s", e, blockedText)
+	}
+	if e := send(func(id uint32) ([]byte, error) {
+		return mt.WriteSectionRequest(s.local, id, edit.Section, p.out, p.reply.Passkey)
 	}); e != nil {
-		return nil, fmt.Errorf("not committed (outcome of the set unknown); the firmware edit transaction stays open until the radio restarts; read before retrying: %w", e)
+		if errors.As(e, &nak) && send(commit) == nil {
+			// Nothing was applied; the confirmed commit closes the transaction
+			// and restarts the radio without changing settings.
+			m.blockTransaction()
+			return nil, fmt.Errorf("not written: set rejected (%w); the edit transaction was closed with commit_edit_settings, which restarts the radio without changes", e)
+		}
+		m.blockTransaction()
+		return nil, fmt.Errorf("not committed: set failed (%v); %s", e, blockedText)
 	}
 	m.mu.Lock()
 	if m.generation == s.g {
@@ -265,18 +403,35 @@ func (m *Manager) CommitMeshtastic(edit MeshtasticEdit) (*MeshtasticCommit, erro
 		rc = 0
 	}
 	m.mu.Unlock()
-	t := &MeshtasticCommit{section: edit.Section, local: s.local, generation: s.g, rebootCount: rc, committed: time.Now(), want: want, before: redacted(before)}
-	e = write("commit_edit_settings", func(id uint32) ([]byte, error) { return mt.CommitEditRequest(s.local, id, a.Passkey) })
-	var nak routingError
-	if errors.As(e, &nak) {
+	t := &MeshtasticCommit{section: edit.Section, local: s.local, generation: s.g, rebootCount: rc, committed: time.Now(), want: p.want, before: redacted(p.before), plan: p.plan}
+	if e := send(commit); errors.As(e, &nak) {
 		m.mu.Lock()
 		m.mta.pending = false
 		m.mu.Unlock()
-		return nil, fmt.Errorf("set applied to the running configuration but the commit was rejected; it is lost when the radio restarts: %w", e)
+		m.blockTransaction()
+		return nil, fmt.Errorf("set applied to the running configuration but the commit was rejected (%w); %s", e, blockedText)
 	}
 	// A missing commit ACK is expected over Bluetooth: firmware turns
 	// Bluetooth off before acknowledging. Verification decides.
 	return t, nil
+}
+
+const blockedText = "the firmware edit transaction may still be open (only commit_edit_settings or a restart closes it); settings writes to this radio are blocked until it restarts"
+
+// blockTransaction blocks writes until the radio reports a higher reboot count.
+func (m *Manager) blockTransaction() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mta.txOpen, m.mta.txRebootCount = true, m.mta.rebootCount
+}
+
+func (m *Manager) transactionBlocked() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mta.txOpen {
+		return errors.New(blockedText)
+	}
+	return nil
 }
 
 func redacted(v MeshtasticSection) MeshtasticSection {
@@ -387,20 +542,28 @@ func (m *Manager) VerifyMeshtastic(t *MeshtasticCommit) (MeshtasticEditResult, e
 	if same, path := mt.SameView(after.SectionView, t.want); !same {
 		return MeshtasticEditResult{}, fmt.Errorf("written and committed, but the radio reports a different %s; read the settings before retrying", path)
 	}
-	return MeshtasticEditResult{Section: t.section, Status: "verified", Rebooted: true, Before: t.before, After: redacted(after)}, nil
+	return MeshtasticEditResult{Section: t.section, Status: "verified", Rebooted: true, Plan: t.plan, Before: t.before, After: redacted(after)}, nil
 }
 
-// EditMeshtastic runs commit, reboot wait and verification. Use it only when
-// nothing holds a lock the reconnect needs.
+// EditMeshtastic writes an edit and, for a transactional write, waits for the
+// reboot and verifies it. Use it only when the caller reconnects the radio and
+// holds no lock the reconnect needs.
 func (m *Manager) EditMeshtastic(edit MeshtasticEdit) (MeshtasticEditResult, error) {
-	t, e := m.CommitMeshtastic(edit)
+	w, e := m.WriteMeshtastic(edit, true)
 	if e != nil {
 		return MeshtasticEditResult{}, e
 	}
-	if e = m.AwaitMeshtasticReboot(t, nil); e != nil {
+	return m.finishWrite(w)
+}
+
+func (m *Manager) finishWrite(w MeshtasticWrite) (MeshtasticEditResult, error) {
+	if w.Result != nil {
+		return *w.Result, nil
+	}
+	if e := m.AwaitMeshtasticReboot(w.Commit, nil); e != nil {
 		return MeshtasticEditResult{}, e
 	}
-	return m.VerifyMeshtastic(t)
+	return m.VerifyMeshtastic(w.Commit)
 }
 
 // MeshtasticIdentity reports the identity used by backups: node number,

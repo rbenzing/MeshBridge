@@ -61,43 +61,41 @@ func (h *Hub) DisplaySettings(e *Entry, change *mt.DisplayEdit) (mt.DisplaySetti
 	return h.displayWrite(e, change)
 }
 
-// displayWrite commits a display edit; the caller holds e.mu.
+// displayWrite writes a display edit; the caller holds e.mu.
 func (h *Hub) displayWrite(e *Entry, change *mt.DisplayEdit) (mt.DisplaySettings, error) {
-	if err := requireAuto(e); err != nil {
-		return mt.DisplaySettings{}, err
-	}
-	t, err := e.Manager.CommitDisplay(*change)
+	w, err := e.Manager.WriteDisplay(*change, e.auto)
 	if err == nil {
-		err = h.awaitReboot(e, t)
+		_, err = h.finish(e, w)
 	}
 	if err != nil {
 		return mt.DisplaySettings{}, err
 	}
-	return e.Manager.VerifyDisplay(t)
+	return e.Manager.DisplaySettings(nil)
 }
 
-// localConfigWrite commits a legacy local-config edit; the caller holds e.mu.
+// localConfigWrite writes a legacy local-config edit; the caller holds e.mu.
 func (h *Hub) localConfigWrite(e *Entry, section string, change *mt.LocalConfigEdit) (mt.LocalConfig, error) {
-	if err := requireAuto(e); err != nil {
-		return mt.LocalConfig{}, err
-	}
-	t, err := e.Manager.CommitLocalConfig(section, *change)
+	w, err := e.Manager.WriteLocalConfig(section, *change, e.auto)
 	if err == nil {
-		err = h.awaitReboot(e, t)
+		_, err = h.finish(e, w)
 	}
 	if err != nil {
 		return mt.LocalConfig{}, err
 	}
-	return e.Manager.VerifyLocalConfig(section, t)
+	return e.Manager.LocalConfig(section, nil)
 }
 
-// Every Meshtastic settings commit restarts the radio; only a session with
-// automatic reconnect can come back and verify the change.
-func requireAuto(e *Entry) error {
-	if !e.auto {
-		return errors.New("saving Meshtastic settings restarts the radio; connect with automatic reconnect so the change can be verified")
+// finish completes a write: a direct write is already verified; a
+// transactional one waits for the reboot and reconnect, then verifies. The
+// caller holds e.mu.
+func (h *Hub) finish(e *Entry, w session.MeshtasticWrite) (session.MeshtasticEditResult, error) {
+	if w.Result != nil {
+		return *w.Result, nil
 	}
-	return nil
+	if err := h.awaitReboot(e, w.Commit); err != nil {
+		return session.MeshtasticEditResult{}, err
+	}
+	return e.Manager.VerifyMeshtastic(w.Commit)
 }
 
 // awaitReboot waits for the radio to reboot after a committed write and for
@@ -143,8 +141,8 @@ func (h *Hub) MeshtasticChannels(e *Entry, secrets bool) ([]session.MeshtasticSe
 	return e.Manager.MeshtasticChannels(secrets)
 }
 
-// EditMeshtastic commits a section edit, waits for the reboot and the
-// automatic reconnect, and verifies the readback.
+// EditMeshtastic writes a section edit with the planned strategy and
+// verifies it (after the reboot and automatic reconnect when transactional).
 func (h *Hub) EditMeshtastic(e *Entry, edit session.MeshtasticEdit) (session.MeshtasticEditResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -155,17 +153,31 @@ func (h *Hub) editMeshtasticLocked(e *Entry, edit session.MeshtasticEdit) (sessi
 	if e.removed {
 		return session.MeshtasticEditResult{}, errors.New("radio removed")
 	}
-	if err := requireAuto(e); err != nil {
-		return session.MeshtasticEditResult{}, err
-	}
-	t, err := e.Manager.CommitMeshtastic(edit)
-	if err == nil {
-		err = h.awaitReboot(e, t)
-	}
+	w, err := e.Manager.WriteMeshtastic(edit, e.auto)
 	if err != nil {
 		return session.MeshtasticEditResult{}, err
 	}
-	return e.Manager.VerifyMeshtastic(t)
+	return h.finish(e, w)
+}
+
+// MeshtasticPlan tells a client, before it writes, whether an edit is
+// written directly or in a transaction that restarts the radio. The write
+// recomputes the plan from the live settings.
+type MeshtasticPlan struct {
+	mt.WritePlan
+	RequiresConfirmReboot bool `json:"requiresConfirmReboot"`
+	AutoReconnect         bool `json:"autoReconnect"`
+}
+
+// PlanMeshtastic plans an edit on a fresh read without writing.
+func (h *Hub) PlanMeshtastic(e *Entry, edit session.MeshtasticEdit) (MeshtasticPlan, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.removed {
+		return MeshtasticPlan{}, errors.New("radio removed")
+	}
+	p, err := e.Manager.PlanMeshtastic(edit)
+	return MeshtasticPlan{WritePlan: p, RequiresConfirmReboot: p.Reboot, AutoReconnect: e.auto}, err
 }
 
 func (h *Hub) CoreContacts(e *Entry, change *mc.ContactChange) (mc.ContactAdmin, error) {

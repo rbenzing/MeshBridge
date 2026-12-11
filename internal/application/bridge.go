@@ -41,7 +41,7 @@ var routes = map[string]string{
 	"meshcore/remote/capabilities": "GET", "meshcore/remote/sessions": "GET", "meshcore/remote/settings": "GET", "meshcore/remote/login": "POST",
 	"meshcore/remote/logout": "POST", "meshcore/remote/status": "POST", "meshcore/remote/telemetry": "POST", "meshcore/remote/get": "POST", "meshcore/remote/set": "POST",
 	// Meshtastic settings administration (writes are long routes).
-	"meshtastic/sections": "GET", "meshtastic/section": "GET", "meshtastic/channels": "GET", "meshtastic/section/set": "POST",
+	"meshtastic/sections": "GET", "meshtastic/section": "GET", "meshtastic/channels": "GET", "meshtastic/section/plan": "POST", "meshtastic/section/set": "POST",
 	"meshtastic/backup": "POST", "meshtastic/restore": "POST",
 }
 

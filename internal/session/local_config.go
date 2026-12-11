@@ -6,20 +6,20 @@ import (
 )
 
 // LocalConfig reads (edit == nil) or edits the legacy device/position/power
-// view. An edit commits through the reboot-verified path. Never expose raw
-// config or session keys.
+// view with the write strategy of meshtastic_settings.go; an edit returns a
+// fresh read after verification. Never expose raw config or session keys.
 func (m *Manager) LocalConfig(section string, edit *mt.LocalConfigEdit) (mt.LocalConfig, error) {
 	if edit == nil {
 		return m.readLocalConfig(section)
 	}
-	t, e := m.CommitLocalConfig(section, *edit)
+	w, e := m.WriteLocalConfig(section, *edit, true)
+	if e == nil {
+		_, e = m.finishWrite(w)
+	}
 	if e != nil {
 		return mt.LocalConfig{}, e
 	}
-	if e = m.AwaitMeshtasticReboot(t, nil); e != nil {
-		return mt.LocalConfig{}, e
-	}
-	return m.VerifyLocalConfig(section, t)
+	return m.readLocalConfig(section)
 }
 
 func legacySection(section string) (string, error) {
@@ -53,26 +53,18 @@ func (m *Manager) readLocalConfig(section string) (mt.LocalConfig, error) {
 	return mt.LocalConfig{Local: s.local, Section: section, Revision: s.revision("mt-local-"+section, a.Config), Fields: fields}, nil
 }
 
-// CommitLocalConfig is the first step of a legacy local-config edit.
-func (m *Manager) CommitLocalConfig(section string, edit mt.LocalConfigEdit) (*MeshtasticCommit, error) {
+// WriteLocalConfig writes a legacy local-config edit (see WriteMeshtastic).
+func (m *Manager) WriteLocalConfig(section string, edit mt.LocalConfigEdit, canReconnect bool) (MeshtasticWrite, error) {
 	id, changes, e := mt.LocalConfigChanges(section, edit)
 	if e != nil {
-		return nil, e
+		return MeshtasticWrite{}, e
 	}
 	if edit.Section != section {
-		return nil, errors.New("fresh local configuration and confirmation required")
+		return MeshtasticWrite{}, errors.New("fresh local configuration and confirmation required")
 	}
 	g, e := m.legacyEdit(id, "mt-local-"+section, edit.Local, edit.Revision, edit.Confirm, edit.ConfirmReboot, changes)
 	if e != nil {
-		return nil, e
+		return MeshtasticWrite{}, e
 	}
-	return m.CommitMeshtastic(g)
-}
-
-// VerifyLocalConfig verifies a local-config commit and returns a fresh read.
-func (m *Manager) VerifyLocalConfig(section string, t *MeshtasticCommit) (mt.LocalConfig, error) {
-	if _, e := m.VerifyMeshtastic(t); e != nil {
-		return mt.LocalConfig{}, e
-	}
-	return m.readLocalConfig(section)
+	return m.WriteMeshtastic(g, canReconnect)
 }

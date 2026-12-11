@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"time"
 
@@ -67,6 +68,9 @@ type MeshtasticRestoreSection struct {
 	Changes       []FieldChange  `json:"changes"`
 	SecretChanges []string       `json:"secretChanges,omitempty"`
 	Skipped       []SkippedField `json:"skipped,omitempty"`
+	// Plan says whether restoring every listed change (secret changes
+	// included) restarts the radio; the write recomputes it.
+	Plan *mt.WritePlan `json:"plan,omitempty"`
 }
 type MeshtasticRestorePreview struct {
 	Local       uint32                        `json:"local"`
@@ -203,15 +207,16 @@ func openMeshtasticBundle(r MeshtasticRestoreRequest) (meshtasticBackup, [32]byt
 
 // RestoreMeshtastic previews (Section == "") or applies one section of a
 // backup. A write needs the preview revision (valid for about two minutes and
-// for one write), Confirm and ConfirmReboot; secret fields additionally need
+// for one write) and Confirm, plus ConfirmReboot when the section's plan
+// restarts the radio; secret fields additionally need
 // AllowSecrets.
 func (h *Hub) RestoreMeshtastic(e *Entry, r MeshtasticRestoreRequest) (MeshtasticRestorePreview, error) {
 	var out MeshtasticRestorePreview
 	if r.Section == "" && (r.Confirm || r.ConfirmReboot || r.Revision != "") {
 		return out, errors.New("preview cannot confirm a write")
 	}
-	if r.Section != "" && (!r.Confirm || !r.ConfirmReboot || r.Revision == "") {
-		return out, errors.New("preview, confirmation and reboot confirmation required")
+	if r.Section != "" && (!r.Confirm || r.Revision == "") {
+		return out, errors.New("preview and explicit confirmation required")
 	}
 	desired, digest, err := openMeshtasticBundle(r)
 	if err != nil {
@@ -277,11 +282,14 @@ func (h *Hub) RestoreMeshtastic(e *Entry, r MeshtasticRestoreRequest) (Meshtasti
 	if section == nil || len(section.Changes)+len(section.SecretChanges) == 0 {
 		return out, errors.New("section is unchanged or unsupported")
 	}
+	if p := section.Plan; p != nil && p.Reboot && !r.ConfirmReboot {
+		return out, fmt.Errorf("restoring %s restarts the radio (%s; %s); confirmReboot required", r.Section, p.Reason, p.Citation)
+	}
 	if len(section.SecretChanges) > 0 && !r.AllowSecrets && len(section.Changes) == 0 {
 		return out, errors.New("only secret fields differ; allowSecrets required")
 	}
 	edit := session.MeshtasticEdit{Local: current.Local, Section: r.Section, Revision: reads[r.Section].Revision, Expected: map[string]any{}, Changes: map[string]any{},
-		Confirm: true, ConfirmReboot: true, AllowSecrets: r.AllowSecrets}
+		Confirm: true, ConfirmReboot: r.ConfirmReboot, AllowSecrets: r.AllowSecrets}
 	for _, c := range section.Changes {
 		edit.Changes[c.Path], edit.Expected[c.Path] = c.Desired, c.Current
 	}
@@ -339,5 +347,20 @@ func diffSection(id string, cur session.MeshtasticSection, want map[string]any, 
 		}
 	}
 	sort.Slice(d.Skipped, func(i, j int) bool { return d.Skipped[i].Path < d.Skipped[j].Path })
+	if changed := append(slices.Clone(d.SecretChanges), changePaths(d.Changes)...); len(changed) > 0 {
+		plan, err := mt.PlanChanges(id, changed)
+		if err != nil {
+			return d, err
+		}
+		d.Plan = &plan
+	}
 	return d, nil
+}
+
+func changePaths(c []FieldChange) []string {
+	out := make([]string, 0, len(c))
+	for _, x := range c {
+		out = append(out, x.Path)
+	}
+	return out
 }

@@ -24,6 +24,8 @@ package meshtastic
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -95,39 +97,81 @@ func FirmwareEffectOf(section string) (FirmwareEffect, error) {
 	return e, nil
 }
 
-// RebootsWithoutTransaction reports whether a set of after (outside a
-// transaction) reboots firmware v2.7.26 that currently holds before.
-func RebootsWithoutTransaction(section string, before, after []byte) (bool, error) {
+// WritePlan is how MeshBridge writes one section edit, derived from the
+// firmware table: "direct" (set, ACK, readback in the same session, no reboot)
+// when firmware would not reboot for the change, otherwise "transaction"
+// (begin, set, commit, reboot, reconnect, readback).
+type WritePlan struct {
+	Section  string `json:"section"`
+	Strategy string `json:"strategy"`
+	Reboot   bool   `json:"reboot"`
+	// RebootFields lists the changed fields that make the set reboot.
+	RebootFields       []string `json:"rebootFields,omitempty"`
+	BluetoothDropOnSet bool     `json:"bluetoothDropOnSet,omitempty"`
+	Reason             string   `json:"reason"`
+	Citation           string   `json:"citation"`
+}
+
+func planFor(e FirmwareEffect, changedRebootFields []string) WritePlan {
+	p := WritePlan{Section: e.Section, Strategy: "direct", BluetoothDropOnSet: e.BluetoothDropOnSet, Citation: e.Citation}
+	switch {
+	case e.RebootWithoutTransaction == "always":
+		p.Reboot, p.Reason = true, "firmware reboots after every set of this section"
+	case len(changedRebootFields) > 0:
+		p.Reboot, p.RebootFields = true, changedRebootFields
+		p.Reason = "firmware reboots when " + strings.Join(changedRebootFields, ", ") + " change"
+	case e.RebootWithoutTransaction == "never":
+		p.Reason = "firmware saves this section without rebooting"
+	default:
+		p.Reason = "none of the changed fields makes firmware reboot"
+	}
+	if p.Reboot {
+		p.Strategy = "transaction"
+		p.Citation += "; " + CommitCitation
+	}
+	return p
+}
+
+// PlanChanges plans an edit from the paths whose values change.
+func PlanChanges(section string, changed []string) (WritePlan, error) {
 	e, err := FirmwareEffectOf(section)
 	if err != nil {
-		return false, err
+		return WritePlan{}, err
 	}
-	switch e.RebootWithoutTransaction {
-	case "always":
-		return true, nil
-	case "never":
-		return false, nil
+	var hit []string
+	for _, f := range e.RebootFields {
+		if slices.Contains(changed, f) {
+			hit = append(hit, f)
+		}
+	}
+	return planFor(e, hit), nil
+}
+
+// PlanWrite plans the set of after on a radio that currently holds before,
+// comparing the firmware's reboot fields exactly (including presence).
+func PlanWrite(section string, before, after []byte) (WritePlan, error) {
+	e, err := FirmwareEffectOf(section)
+	if err != nil {
+		return WritePlan{}, err
 	}
 	s := sectionByID[section]
 	_, b, err := s.parse(before)
 	if err != nil {
-		return false, err
+		return WritePlan{}, err
 	}
 	_, a, err := s.parse(after)
 	if err != nil {
-		return false, err
+		return WritePlan{}, err
 	}
+	var hit []string
 	for _, name := range e.RebootFields {
 		fd := s.message().Fields().ByName(protoreflect.Name(name))
 		if fd == nil {
-			return false, errors.New("reboot table names unknown field " + name)
+			return WritePlan{}, errors.New("reboot table names unknown field " + name)
 		}
-		if fd.HasPresence() && b.Has(fd) != a.Has(fd) {
-			return true, nil
-		}
-		if !b.Get(fd).Equal(a.Get(fd)) {
-			return true, nil
+		if (fd.HasPresence() && b.Has(fd) != a.Has(fd)) || !b.Get(fd).Equal(a.Get(fd)) {
+			hit = append(hit, name)
 		}
 	}
-	return false, nil
+	return planFor(e, hit), nil
 }

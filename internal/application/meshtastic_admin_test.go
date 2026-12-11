@@ -72,11 +72,26 @@ func TestBridgeMeshtasticSettings(t *testing.T) {
 	if raw = h.call("meshtastic/section?section=channel.0&secrets=1", nil, nil); !strings.Contains(raw, `"value":"AQ=="`) {
 		t.Fatal("explicit secret read", raw)
 	}
+	// The plan tells the UI whether to ask for reboot confirmation: hop_limit
+	// is not a LoRa reboot field, modem_preset is (AdminModule.cpp:778-787).
 	set := session.MeshtasticEdit{Local: lora.Local, Section: "config.lora", Revision: lora.Revision, Confirm: true,
 		Expected: map[string]any{"hop_limit": 3}, Changes: map[string]any{"hop_limit": 5}}
-	h.rejected("meshtastic/section/set", set, "confirmReboot")
-	set.ConfirmReboot = true
+	var plan radios.MeshtasticPlan
+	h.call("meshtastic/section/plan", set, &plan)
+	if plan.Strategy != "direct" || plan.Reboot || plan.RequiresConfirmReboot || !plan.AutoReconnect {
+		t.Fatalf("%+v", plan)
+	}
+	preset := set
+	preset.Expected, preset.Changes = map[string]any{"modem_preset": "LONG_FAST"}, map[string]any{"modem_preset": "MEDIUM_FAST"}
+	h.call("meshtastic/section/plan", preset, &plan)
+	if plan.Strategy != "transaction" || !plan.RequiresConfirmReboot || len(plan.RebootFields) != 1 || plan.RebootFields[0] != "modem_preset" || !strings.Contains(plan.Citation, "AdminModule.cpp:778-787") {
+		t.Fatalf("%+v", plan)
+	}
+	h.rejected("meshtastic/section/set", preset, "confirmReboot")
+	h.rejected("meshtastic/section/plan", map[string]any{"local": lora.Local, "section": "config.lora", "changes": map[string]any{"region": "EU_868"}}, "unsupported")
 	h.rejected("meshtastic/section/set", map[string]any{"local": lora.Local, "unknown": true}, "unknown field")
+	// The client cannot supply a plan: the server always recomputes it.
+	h.rejected("meshtastic/section/set", map[string]any{"local": lora.Local, "section": "config.lora", "strategy": "direct"}, "unknown field")
 	bad := set
 	bad.Changes = map[string]any{"region": "EU_868"}
 	bad.Expected = map[string]any{"region": "US"}
@@ -86,10 +101,16 @@ func TestBridgeMeshtasticSettings(t *testing.T) {
 	h.rejected("meshtastic/section/set", bad, "changed since it was read")
 	var res session.MeshtasticEditResult
 	h.call("meshtastic/section/set", set, &res)
-	if res.Status != "verified" || !res.Rebooted || fieldValue(res.After, "hop_limit") != float64(5) {
+	if res.Status != "verified" || res.Rebooted || res.Plan.Strategy != "direct" || fieldValue(res.After, "hop_limit") != float64(5) {
 		t.Fatalf("%+v", res)
 	}
-	h.rejected("meshtastic/section/set", set, "refresh") // revision from before the reboot
+	h.rejected("meshtastic/section/set", set, "refresh") // revision of the old settings
+	h.call("meshtastic/section?section=config.lora", nil, &lora)
+	preset.Revision, preset.ConfirmReboot = lora.Revision, true
+	h.call("meshtastic/section/set", preset, &res)
+	if res.Status != "verified" || !res.Rebooted || res.Plan.Strategy != "transaction" || fieldValue(res.After, "modem_preset") != "MEDIUM_FAST" {
+		t.Fatalf("%+v", res)
+	}
 	// Channel name, role and key with explicit secret opt-in.
 	var ch session.MeshtasticSection
 	h.call("meshtastic/section?section=channel.2", nil, &ch)
@@ -132,8 +153,7 @@ func TestBridgeMeshtasticSettings(t *testing.T) {
 		}
 	}
 	write := radios.MeshtasticRestoreRequest{Bundle: bundle.Bundle, Passphrase: pass, Section: "config.lora", Revision: preview.Revision, Confirm: true}
-	h.rejected("meshtastic/restore", write, "reboot confirmation")
-	write.ConfirmReboot = true
+	// hop_limit restores directly: no reboot confirmation needed.
 	h.call("meshtastic/restore", write, &preview)
 	if preview.Applied != "config.lora" || preview.Result == nil || fieldValue(preview.Result.After, "hop_limit") != float64(5) {
 		t.Fatalf("%+v", preview)
@@ -150,16 +170,23 @@ func TestBridgeMeshtasticSettings(t *testing.T) {
 	}
 }
 
-// Without automatic reconnect a write could never be verified: refused.
+// Without automatic reconnect a rebooting write could never be verified.
 func TestBridgeMeshtasticWriteNeedsReconnect(t *testing.T) {
 	h := meshtasticBridge(t, "bridge-meshtastic-no-auto", false)
 	var lora session.MeshtasticSection
 	h.call("meshtastic/section?section=config.lora", nil, &lora)
 	h.rejected("meshtastic/section/set", session.MeshtasticEdit{Local: lora.Local, Section: "config.lora", Revision: lora.Revision, Confirm: true, ConfirmReboot: true,
-		Expected: map[string]any{"hop_limit": 3}, Changes: map[string]any{"hop_limit": 5}}, "automatic reconnect")
+		Expected: map[string]any{"modem_preset": "LONG_FAST"}, Changes: map[string]any{"modem_preset": "SHORT_FAST"}}, "automatic reconnect")
 	var after session.MeshtasticSection
 	h.call("meshtastic/section?section=config.lora", nil, &after)
-	if fieldValue(after, "hop_limit") != float64(3) {
+	if fieldValue(after, "modem_preset") != "LONG_FAST" {
 		t.Fatal("refused write reached the radio")
+	}
+	// A change firmware saves without rebooting needs no reconnect.
+	var res session.MeshtasticEditResult
+	h.call("meshtastic/section/set", session.MeshtasticEdit{Local: lora.Local, Section: "config.lora", Revision: after.Revision, Confirm: true,
+		Expected: map[string]any{"hop_limit": 3}, Changes: map[string]any{"hop_limit": 5}}, &res)
+	if res.Rebooted || fieldValue(res.After, "hop_limit") != float64(5) {
+		t.Fatalf("%+v", res)
 	}
 }

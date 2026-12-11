@@ -71,8 +71,7 @@ func TestHubMeshtasticChannelOwnerEdit(t *testing.T) {
 		Expected: map[string]any{"settings.name": "", "role": "DISABLED"},
 		Changes:  map[string]any{"settings.name": "Ops", "role": "SECONDARY", "settings.psk": psk}}
 	for name, bad := range map[string]func(*session.MeshtasticEdit){
-		"secret without opt-in":  func(x *session.MeshtasticEdit) {},
-		"missing reboot confirm": func(x *session.MeshtasticEdit) { x.AllowSecrets, x.ConfirmReboot = true, false },
+		"secret without opt-in": func(x *session.MeshtasticEdit) {},
 		"stale expected value": func(x *session.MeshtasticEdit) {
 			x.AllowSecrets, x.Expected = true, map[string]any{"settings.name": "Other", "role": "DISABLED"}
 		},
@@ -93,14 +92,16 @@ func TestHubMeshtasticChannelOwnerEdit(t *testing.T) {
 	edit.AllowSecrets = true
 	start := time.Now()
 	res, err := h.EditMeshtastic(e, edit)
-	if err != nil || res.Status != "verified" || !res.Rebooted || value(res.After, "settings.name") != "Ops" {
+	// Channels never reboot (AdminModule.cpp:1022-1030): direct write, no
+	// reboot confirmation needed, verified in the same session.
+	if err != nil || res.Status != "verified" || res.Rebooted || res.Plan.Strategy != "direct" || value(res.After, "settings.name") != "Ops" {
 		t.Fatalf("%+v %v", res, err)
 	}
-	t.Logf("verified channel write including reboot and reconnect in %v", time.Since(start))
+	t.Logf("verified direct channel write in %v", time.Since(start))
 	if b, _ := json.Marshal(res); strings.Contains(string(b), "AAECAwQFBgcICQoLDA0ODw") {
 		t.Fatal("psk leaked in result")
 	}
-	if reboots, commits := dev.Stats(); reboots != 1 || commits != 1 {
+	if reboots, commits := dev.Stats(); reboots != 0 || commits != 0 {
 		t.Fatalf("reboots %d commits %d", reboots, commits)
 	}
 	if after := e.Manager.Snapshot(0).Network; after == "" || after == proof {
@@ -113,12 +114,30 @@ func TestHubMeshtasticChannelOwnerEdit(t *testing.T) {
 	if k, _ := value(withKey, "settings.psk").([]byte); string(k) != string(psk) {
 		t.Fatal("psk not written or not returned on explicit request")
 	}
+	// Security never reboots (the comparison at AdminModule.cpp:897-899 runs
+	// after the new values were applied): direct.
+	sec := current(t, h, e, "config.security")
+	res, err = h.EditMeshtastic(e, session.MeshtasticEdit{Local: sec.Local, Section: "config.security", Revision: sec.Revision, Confirm: true,
+		Expected: map[string]any{"debug_log_api_enabled": false}, Changes: map[string]any{"debug_log_api_enabled": true}})
+	if err != nil || res.Rebooted || value(res.After, "debug_log_api_enabled") != true {
+		t.Fatalf("%+v %v", res, err)
+	}
+	// A changed owner name reboots (AdminModule.cpp:599-610, 627-629 with the
+	// default saveChanges reboot, AdminModule.h:44): transactional.
 	owner := current(t, h, e, "owner")
+	ownerEdit := session.MeshtasticEdit{Local: owner.Local, Section: "owner", Revision: owner.Revision, Confirm: true,
+		Expected: map[string]any{"long_name": value(owner, "long_name")}, Changes: map[string]any{"long_name": "Bridge Node"}}
+	if _, err = h.EditMeshtastic(e, ownerEdit); err == nil || !strings.Contains(err.Error(), "confirmReboot") {
+		t.Fatal("owner rename without reboot confirmation", err)
+	}
 	res, err = h.EditMeshtastic(e, session.MeshtasticEdit{Local: owner.Local, Section: "owner", Revision: owner.Revision, Confirm: true, ConfirmReboot: true,
 		Expected: map[string]any{"long_name": value(owner, "long_name"), "short_name": value(owner, "short_name")},
 		Changes:  map[string]any{"long_name": "Bridge Node", "short_name": "BRDG"}})
-	if err != nil || value(res.After, "long_name") != "Bridge Node" || value(res.After, "short_name") != "BRDG" {
+	if err != nil || !res.Rebooted || res.Plan.Strategy != "transaction" || value(res.After, "long_name") != "Bridge Node" || value(res.After, "short_name") != "BRDG" {
 		t.Fatalf("%+v %v", res, err)
+	}
+	if reboots, commits := dev.Stats(); reboots != 1 || commits != 1 {
+		t.Fatalf("only the owner write may reboot: reboots %d commits %d", reboots, commits)
 	}
 }
 
@@ -129,7 +148,7 @@ func TestHubMeshtasticRebootFailureAndPolicy(t *testing.T) {
 	d := current(t, h, e, "config.display")
 	dev.SetDown(true)
 	_, err := h.EditMeshtastic(e, session.MeshtasticEdit{Local: d.Local, Section: "config.display", Revision: d.Revision, Confirm: true, ConfirmReboot: true,
-		Expected: map[string]any{"heading_bold": false}, Changes: map[string]any{"heading_bold": true}})
+		Expected: map[string]any{"screen_on_secs": 60}, Changes: map[string]any{"screen_on_secs": 120}})
 	if !errors.Is(err, session.ErrUnverified) || !strings.Contains(err.Error(), "rebooting/unreachable") {
 		t.Fatalf("unexpected result %v", err)
 	}
@@ -138,15 +157,21 @@ func TestHubMeshtasticRebootFailureAndPolicy(t *testing.T) {
 	}
 	dev.SetDown(false)
 	waitFor(t, func() bool { return e.Manager.Snapshot(0).Ready })
-	if v := current(t, h, e, "config.display"); value(v, "heading_bold") != true {
+	if v := current(t, h, e, "config.display"); value(v, "screen_on_secs") != uint32(120) {
 		t.Fatal("committed change missing after the radio returned")
 	}
 	// Without automatic reconnect a write could never be verified: refused.
 	h2, e2 := meshtasticHub(t, mt.NewSimDevice(mt.SimOptions{}), serialSpec, false)
 	d = current(t, h2, e2, "config.display")
 	if _, err = h2.EditMeshtastic(e2, session.MeshtasticEdit{Local: d.Local, Section: "config.display", Revision: d.Revision, Confirm: true, ConfirmReboot: true,
-		Expected: map[string]any{"heading_bold": false}, Changes: map[string]any{"heading_bold": true}}); err == nil || !strings.Contains(err.Error(), "automatic reconnect") {
+		Expected: map[string]any{"screen_on_secs": 60}, Changes: map[string]any{"screen_on_secs": 120}}); err == nil || !strings.Contains(err.Error(), "automatic reconnect") {
 		t.Fatal(err)
+	}
+	// ... but a change firmware saves without rebooting is written directly.
+	d = current(t, h2, e2, "config.display")
+	if res, err := h2.EditMeshtastic(e2, session.MeshtasticEdit{Local: d.Local, Section: "config.display", Revision: d.Revision, Confirm: true,
+		Expected: map[string]any{"heading_bold": false}, Changes: map[string]any{"heading_bold": true}}); err != nil || res.Rebooted {
+		t.Fatal(res, err)
 	}
 	// Over Bluetooth, sections whose set turns Bluetooth off are refused.
 	ble := transport.Spec{Kind: transport.KindNativeBLE, Address: "AA:BB:CC:DD:EE:FF", Protocol: "meshtastic"}
@@ -202,7 +227,7 @@ func TestHubMeshtasticBackupRestore(t *testing.T) {
 		t.Fatal("secret in preview")
 	}
 	write := MeshtasticRestoreRequest{Bundle: plain.Bundle, Passphrase: pass, Section: "config.display", Revision: preview.Revision, Confirm: true}
-	if _, err = h.RestoreMeshtastic(e, write); err == nil || !strings.Contains(err.Error(), "reboot") {
+	if _, err = h.RestoreMeshtastic(e, write); err == nil || !strings.Contains(err.Error(), "confirmReboot") {
 		t.Fatal("restore without reboot confirmation", err)
 	}
 	write.ConfirmReboot = true

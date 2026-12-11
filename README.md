@@ -1,83 +1,93 @@
 # MeshBridge
 
-**Development handoff (v0.6.20):** Start with [agent instructions](AGENTS.md), [handoff](docs/HANDOFF.md) and [GA execution plan](docs/GA-EXECUTION-PLAN.md). 13 preceding-milestone criteria unresolved; 0.7.0 remains locked.
-Offline-first Go mesh radio client. Initial development UI is embedded HTML/CSS/JS served only on loopback with a random per-run bearer token. Wails/React TypeScript desktop integration preview source is available in `desktop/`; see [desktop build instructions](desktop/README.md). The packaged Windows executable still uses the browser host: Go/npm dependency resolution and the native build are blocked in this environment. Use `./desktop/build-windows.ps1 -NativeSmoke` on a connected Windows 11 development machine to build the preview and exercise the actual WebView2 bindings. This verification has not yet run.
+<div align="center">
 
-Linux/macOS source builds need cgo and system SQLite development headers; Windows uses system winsqlite3.dll. See docs/STORAGE.md. Run `go run ./cmd/meshbridge` or build `go build -o meshbridge.exe ./cmd/meshbridge` on Windows. The browser opens automatically; keep the terminal running. Use simulator echo to test the console. TCP connects to a user-selected trusted device; transport is plaintext. No cloud services. Console history is bounded, in memory only, and can be exported explicitly. Never share the session URL.
+[![Go](https://img.shields.io/badge/Go-1.25%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://go.dev/)
+[![License](https://img.shields.io/badge/License-GPL--3.0--only-blue?style=for-the-badge)](LICENSE)
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/russellbenzing)
 
-See docs/PHASE-TRACKER.md for actual implementation status.
+**An offline-first client for Meshtastic and MeshCore companion radios**
 
-## USB serial
-Select USB / COM, Scan ports, choose the CP2102 device or type COM5 (your port may differ), baud 115200, and connect. Windows uses Win32 serial APIs with 8N1/no flow control and PnP metadata where available. Linux uses termios and sysfs. Close any other serial program first. The Silicon Labs VCP driver must be installed if Windows does not enumerate the bridge. Serial opening can affect modem control lines; avoid opening a device during flashing. Windows physical serial testing is outstanding; Linux/macOS GUI not certified. macOS serial is not implemented.
+🛰️ **Multi-radio sessions** • 💬 **Local chat and history** • 🔌 **USB, TCP and experimental BLE** • 🔐 **Encrypted local storage**
 
-## Meshtastic (experimental)
-Select Meshtastic protocol with USB, TCP (normally port 4403), or simulator. Synchronization must complete before chat sends. Use `ffffffff` for broadcast, or an 8-digit hexadecimal node ID. The app limits text to 200 UTF-8 bytes. Message status "submitted to transport" does not prove RF delivery. The simulator is synthetic; it does not validate interoperability. Configuration frames are counted; 0.6.6 exposes read-only channel names, roles, key format and MQTT bridge flags plus radio/module section inventory. Keys and raw settings are not exported. 0.6.12 adds local display timeout and flip read/edit/readback with explicit confirmation and stale revision checks; see docs/DEVICE-SETTINGS.md. 0.6.13 adds carousel interval, bold headings and motion wake to the same verified edit path. Other Meshtastic settings remain read-only or unsupported. Only a bounded subset of PhoneAPI protobuf fields is implemented pending generated upstream schemas. See https://github.com/meshtastic/protobufs/blob/master/meshtastic/mesh.proto and https://github.com/meshtastic/meshtastic-sdk/blob/main/docs/protocol.md. Manual protocol selection is intentional to avoid sending unknown firmware commands. Only connect to a trusted TCP device.
+[Features](#-features) • [Build](#-build) • [Use](#-use) • [Limitations](#-limitations) • [Documentation](#-documentation)
 
-## MeshCore companion (experimental)
-Select MeshCore companion with USB / COM (115200 baud), Bluetooth LE, or simulator. Use USB companion firmware, not repeater or room server firmware. The client requests protocol version 3, reads device/self information and synchronizes contacts before enabling chat. Select a channel index or a known full-key contact. Channel sends are not delivery-confirmed; direct sends display an ACK only when a matching pending ACK is observed. The app limits text to 133 UTF-8 bytes or less depending on node name. No channel keys or BLE PINs are retained in structured mode. No automatic RF retries. Incoming queued messages are polled every two seconds; contact changes trigger a full inventory refresh. A command timeout closes the connection rather than risking a late response matching the wrong request. Device information, frequency, bandwidth (API), modulation, and battery are read-only. 0.6.6 supports local companion channel read/create/update/delete with explicit confirmation, identity and revision validation, and readback; see docs/CHANNELS.md. Full administration is later work; local message history is available in 0.6.0. The simulator does not validate real hardware or RF performance.
+</div>
 
-Meshtastic device telemetry (port 67) now exposes the last decoded battery, voltage, channel utilization, air utilization and uptime when available; data may be replayed or stale. It is not a time-series store.
+---
 
-Protocol references: https://docs.meshcore.io/companion_protocol/ and https://github.com/meshcore-dev/MeshCore/wiki/Companion-Radio-Protocol ; Meshtastic https://github.com/meshtastic/protobufs/blob/master/meshtastic/telemetry.proto .
+MeshBridge connects to radios through a local browser-based interface. The app serves that interface on loopback with a random per-run bearer token; it uses no cloud service or account. Keep the app running while you use it, and never share the session URL.
 
-## Multi-radio and saved profiles (0.5.0)
-Add a named radio session, choose transport and protocol, and connect. Switch the active radio to view its own console, nodes and chat. Up to 16 sessions are supported. Identical literal serial/TCP/BLE endpoint identifiers cannot be reserved twice; aliases or separate interfaces on the same physical device are not automatically identified. Do not attach to a single radio through two transports at once. For USB/TCP only, opt in to automatic reconnection; manual disconnect disables retries. Retry delay backs off to 30 seconds. Reconnect resets the live node/message snapshot and does not resend messages; saved chat history survives. COM port numbers and TCP endpoints can be reassigned; verify the radio identity after reconnect. Profiles store only transport address, baud, protocol and reconnect preference in the user configuration directory (MeshBridge/profiles.json.sqlite3); `-profiles PATH` specifies the legacy JSON path and the database uses its `.sqlite3` suffix. BLE profiles and browser permissions are not persisted by the backend.
+## ✨ Features
 
-## Experimental Bluetooth LE
-Native Go BLE dependencies are unavailable in the build environment. Use a browser with Web Bluetooth (e.g. compatible Chrome/Edge on Windows 11), a working Bluetooth adapter, and the appropriate BLE-capable firmware. In the local UI choose Bluetooth LE and the matching Meshtastic or MeshCore protocol, click Connect, select the device and complete any OS/browser pairing prompt. Keep the tab open. No raw UART over BLE; no BLE automatic reconnect yet. Closing the tab or loss of browser polling expires the backend lease (15 seconds plus monitor interval); actual GATT disconnect timing is browser-controlled. A BLE write queued in Go is not proof of radio acceptance or RF delivery. See docs/BLE.md.
+- **🛰️ Multiple radios** — manage up to 16 sessions, each with its own console, nodes and chat; save profiles and optionally reconnect USB/TCP sessions.
+- **🔌 Flexible connections** — connect over USB serial or TCP. Browser-mediated Bluetooth LE is experimental and requires Web Bluetooth support.
+- **💬 Radio messaging** — use the supported Meshtastic and MeshCore companion protocol subsets for synchronization and chat.
+- **📚 Local chat history** — keep searchable, encrypted message history, manage unread conversations and export records. An optional outbox holds drafts for explicit release; messages are never automatically retried.
+- **⚙️ Device tools** — view available telemetry and make selected, validated settings changes with confirmation and readback. Encrypted settings backups cover supported fields, not a complete firmware image.
+- **🧪 Simulator** — try the interface and console without a radio. Simulator behavior is synthetic and does not establish hardware or over-the-air compatibility.
 
-## Persistent chat and outbox (0.6.0)
-Messages are captured by the protocol handlers independently of the browser. Immediate sends from the API are saved before transmission. The Persistent chat & outbox panel supports search, conversation filters, current identity filtering, unread counts, page export (JSON), marking read and deleting local records. Browser notifications are opt-in and cover newly archived incoming messages across all radio histories while the tab runs; notification text contains no message contents. The unread total and arrival counter are independent of the selected radio. Native notifications (0.6.8) are opt-in, use the Windows notification area or OS helpers on Linux/macOS, and contain only a new-message count. Native display remains unverified.
+## 🏗️ Build
 
-After first synchronizing a radio and opening the history panel, you may save drafts while offline. Select the correct destination/channel, save to outbox, reconnect, and explicitly release each queued item. Release requires the same recorded protocol, local node ID/public key, transport endpoint and installation-keyed fingerprint of reported RF/channel settings. Missing or changed fingerprints block release; pre-0.6.8 drafts must be reviewed and re-created rather than automatically rebound. This compares reported settings, not authenticated device attestation or atomic live verification of physical RF configuration. See docs/NETWORK-IDENTITY.md. Messages are never automatically retried, including after an ambiguous send or crash. A transport submission or channel acceptance is not proof of RF delivery. Direct acknowledgments are only recorded when correlated by the existing driver. No cross-network bridging is performed.
+Requires the Go version specified in [`go.mod`](go.mod). Linux and macOS source builds need cgo and SQLite development headers; Windows uses the system `winsqlite3.dll`.
 
-Storage (0.6.3): Relational SQLite tables for individual messages, historical radio identities, current bindings, tombstones and saved profiles replace the 0.6.2 snapshot store. Back up databases and original JSON before upgrade. Migration is transactional per database, preferring the snapshot over stale JSON; original JSON is unchanged. Paths remain `messages.json.sqlite3` and `profiles.json.sqlite3` in the configuration directory (`%APPDATA%/MeshBridge` on Windows). Do not downgrade or delete these databases to clear history. Existing archive limits and in-memory search remain. Since 0.6.7 message bodies are encrypted using AES-256-GCM; record metadata is authenticated but remains visible. Windows uses a DPAPI-wrapped key, Linux/macOS a restricted local key file. Back up the database and `messages.json.sqlite3.key` together. 0.6.8 migrates the encrypted history schema to v2 for network fingerprints. Full database encryption and Windows runtime validation remain outstanding. See [encryption and recovery](docs/ENCRYPTION.md). See docs/STORAGE.md and docs/CHAT.md for upgrade, backup and lock details.
-
-## Strict milestone gates (0.6.1)
-
-Development is frozen at 0.6.x until all prior acceptance criteria pass. See `docs/MILESTONE-GATES.json` and `docs/PHASE-TRACKER.md`. Run `python scripts/milestone_gate.py 0.7.0` before beginning the next minor; `--release` additionally checks its own acceptance criteria. A pass requires reviewed evidence; the script checks the ledger, not the authenticity of hardware evidence. Patch builds do not represent milestone sign-off.
-
-### 0.6.9 device settings
-For MeshCore Companion, Read device retrieves the current name and UTC clock. Rename and verify requires explicit confirmation, a matching live identity/name and readback. Sync clock sets the radio to the host UTC clock and verifies the result. No automatic time writes. Meshtastic OLED diagnostics display reported settings only (no firmware write or screen repair is implied). Native desktop source still requires dependencies. See [device settings](docs/DEVICE-SETTINGS.md).
-
-### 0.6.10 profile encryption and configuration reporting
-Saved profile names, addresses and other settings are now encrypted at rest. Keep `profiles.json.sqlite3.key` with its database, in addition to the existing message database/key pair. Back up before migration; legacy JSON remains untouched and plaintext. Both firmware settings views support a redacted reported-settings JSON export (not a restorable backup). Windows runtime and full chat metadata encryption remain outstanding.
-
-### 0.6.11 protected chat archive and key recovery
-The chat database now encrypts complete messages, identities, radio bindings and tombstones with AES-256-GCM; keyed opaque indexes support relational references. An authenticated archive manifest detects row deletion and reordering on reopen. Record counts, order, equality of opaque indexes, ciphertext lengths and schema remain visible. Portable passphrase-encrypted key recovery is available through the offline CLI; see [recovery commands](docs/ENCRYPTION.md#0611-protected-chat-schema-and-portable-key-recovery). Back up databases and keys before upgrading. Legacy plaintext backups and disk remnants are not securely erased. Windows DPAPI runtime is still unverified.
-
-MeshCore local advertised position: read device first, then enter latitude/longitude manually and confirm. The firmware may include these coordinates in later advertisements. No automatic location lookup or explicit advertisement is triggered; the normal status and settings report exclude this position. See docs/DEVICE-SETTINGS.md.
-
-## 0.6.14: Companion privacy policy and host validation
-Read MeshCore device settings before editing contact discovery, location sharing, telemetry or extra ACK policies. Controls are restricted by reported protocol version; writes require explicit confirmation and readback. Manual contact approval requires a compatible external client. See `docs/DEVICE-SETTINGS.md`.
-
-To gather actual runtime evidence on Windows from the source directory (requires Go and Python; `--native` also needs Node/npm, WebView2, and dependency access):
-
-```powershell
-python scripts/collect_validation.py --output validation-0.6.14 --native
+```bash
+go run ./cmd/meshbridge
 ```
 
-Return `report.json` and its referenced logs for review. Omit `--native` for a dependency-free storage/backend test run. The collector never signs off hardware or changes the milestone ledger. Review logs before sharing.
+The browser opens automatically. Keep the terminal running while using MeshBridge. To build an executable:
 
-### 0.6.15 manual contact management
-Use **Refresh saved and pending contacts** under MeshCore settings after enabling manual contact policy. Review the full public key, then approve or dismiss the pending advertisement, or remove a saved contact. Pending entries are in-memory and limited to 128 per connection. Approval does not authenticate the human identity and does not copy telemetry permissions or cached routes. Explicit removal identifies a saved public key. No automatic advertisement is sent by the app. Supported wire subset: companion protocol v3–v7; simulator tested only. See docs/DEVICE-SETTINGS.md.
+```bash
+# Linux / macOS
+go build -o meshbridge ./cmd/meshbridge
 
-### 0.6.16 encrypted local settings backup
-Connect and synchronize, open the backup panel, enter a unique passphrase (16–1024 UTF-8 bytes), and export a JSON bundle. To restore, select that bundle and enter the passphrase, preview live and saved values, and confirm one changed section. Preview again before each subsequent section. Restores use existing validated local writes and readback. Backups cover editable Meshtastic display fields and MeshCore name, advertised position and privacy policy only. Not a full configuration or firmware backup; RF, channel secrets, security keys, modules and remote administration are excluded. Meshtastic matching is based on reported node number, not hardware attestation or firmware version. See `docs/SETTINGS-BACKUP.md`.
+# Windows
+go build -o meshbridge.exe ./cmd/meshbridge
+```
 
-### 0.6.17 encrypted MeshCore channel backup
-In the backup panel optionally enter one MeshCore channel slot to include its secret in the encrypted bundle; blank excludes channels. Preview displays the slot, name, key presence and whether the key changes, never the secret. Confirm the channel section to restore that same slot, including an explicitly backed-up empty secondary slot. Primary deletion is prohibited. Legacy backups do not change channels. This is still a scoped backup, not full firmware administration. See `docs/SETTINGS-BACKUP.md`.
+The Wails/React desktop preview and its build instructions are in [`desktop/`](desktop/README.md).
 
-### 0.6.18 full MeshCore channel inventory backup
-Select all channel slots explicitly to include their keys in the encrypted bundle. Restore one slot at a time with a new preview. Not an atomic firmware snapshot.
+## 🚀 Use
 
-### 0.6.19 MeshCore RF settings
-Read device, adjust frequency (kHz), bandwidth (Hz), spreading factor and coding rate, confirm and verify; TX power is a separate operation. Only conservative same-band modem changes and power 0–22 dBm within the reported device limit are accepted. This does not establish legal or board/antenna suitability. Reconnect after modem changes to refresh network identity. Encrypted configuration backups now include reported RF settings; restore modem and power individually. Older backup files remain supported. Native desktop and real radio behavior remain unverified.
+1. Start MeshBridge using the command above.
+2. Add a radio session, choose its protocol and transport, then connect.
+3. Wait for synchronization before using protocol features that require it. For simulator testing, choose the simulator and use its echo function.
 
-### 0.6.20 Meshtastic device, position and power
+For MeshCore, use companion firmware rather than repeater or room-server firmware. For USB serial, close other programs using the port before connecting. For TCP, connect only to a device you trust.
 
-In the Meshtastic settings panel, select a section, read live settings, then edit allowlisted fields and explicitly confirm. Read-only fields are shown for context. Optional extended encrypted backup includes the supported editable values in all three sections; restore one changed section per preview. Values outside conservative client ranges are not backed up. Changes may affect battery operation and future position broadcasts; no automatic location acquisition. Not a full firmware backup. Native Wails/React and physical devices remain unverified.
+## ⚠️ Limitations
 
-## License
+- MeshBridge implements bounded protocol subsets; it is not a full Meshtastic or MeshCore administration suite. Some settings and operations are read-only, unsupported or firmware-dependent.
+- Bluetooth LE uses browser Web Bluetooth and remains experimental. macOS serial is not implemented; Linux/macOS GUI support is not certified. Check the [current handoff](docs/HANDOFF.md) for what has and has not been verified.
+- TCP transport is plaintext. A successful transport submission or channel acceptance does not prove RF delivery. MeshCore direct acknowledgments are recorded only when a matching acknowledgment is observed.
+- The simulator is synthetic. Test results against it do not demonstrate interoperability with physical radios.
+- Local radio and device settings can affect radio behavior. Review each confirmation and use lawful, device-compatible radio parameters.
 
-MeshBridge is licensed under the GNU General Public License, version 3 only (GPL-3.0-only; see `LICENSE`). Releases up to and including 0.6.20 were published under Apache-2.0. From 0.6.21 the project is GPL-3.0, because it includes code generated from the GPL-3.0 Meshtastic protobuf schema (`third_party/meshtastic-protobufs/`).
+## 🔐 Local data
+
+Chat and saved profiles are encrypted at rest, with keys stored separately. Keep each database together with its matching key file and back them up before upgrading. Legacy plaintext copies or disk remnants are not securely erased by migration. See [storage](docs/STORAGE.md) and [encryption and recovery](docs/ENCRYPTION.md).
+
+## 📖 Documentation
+
+- [USB, TCP and Bluetooth LE](docs/BLE.md)
+- [Chat, history and outbox](docs/CHAT.md)
+- [Network identity and outbox safety](docs/NETWORK-IDENTITY.md)
+- [Device settings](docs/DEVICE-SETTINGS.md)
+- [Encrypted settings backup](docs/SETTINGS-BACKUP.md)
+- [Channels](docs/CHANNELS.md)
+- [Project status and verification handoff](docs/HANDOFF.md)
+- [Milestone gates](docs/MILESTONE-GATES.json) and [phase tracker](docs/PHASE-TRACKER.md)
+
+## 📄 License
+
+The current source is licensed under **GPL-3.0-only**; see [`LICENSE`](LICENSE). Releases through 0.6.20 were published under Apache-2.0.
+
+## ❤️ Support
+
+If MeshBridge is useful to you, you can support the work:
+
+<div align="center">
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/russellbenzing)
+
+</div>

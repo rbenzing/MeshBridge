@@ -93,6 +93,9 @@ func TestBridgeLifecycle(t *testing.T) {
 		}
 	}
 	call("chat", "second", `{"to":4294967295,"channel":0,"text":"native-bridge"}`)
+	// The archive wait has its own window from the send; the earlier steps
+	// (including confirmed settings writes) must not consume it.
+	until = time.Now().Add(5 * time.Second)
 	for !strings.Contains(call("history", "second", ""), "Echo: native-bridge") {
 		if time.Now().After(until) {
 			t.Fatal("not archived")

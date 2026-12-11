@@ -195,6 +195,7 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 	registerMeshtasticAdmin(api, h, radio)
 	registerObserve(api, h, radio)
 	registerMaps(api, opts.Maps)
+	registerAdmin(api, h, radio)
 	api.HandleFunc("POST /api/meshcore/chat", func(w http.ResponseWriter, r *http.Request) {
 		var s struct {
 			Peer    string `json:"peer"`
@@ -410,6 +411,8 @@ var LongRoutes = map[string]bool{
 	"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true,
 	// A traceroute waits for a reply relayed across the mesh (session.TracerouteTimeout).
 	"observe/traceroute": true,
+	// A privileged operation may restart the radio and wait for it to return.
+	"admin/execute": true,
 }
 
 // LongRouteTimeout bounds a long route's handler; callers (HTTP write deadline,
@@ -570,6 +573,18 @@ func respond(w http.ResponseWriter, data any, e error) {
 	w.Header().Set("Content-Type", "application/json")
 	if e != nil {
 		w.WriteHeader(400)
+		// An operation whose receipt could not be finalised reports both
+		// facts: its outcome (with its result when it succeeded) and the
+		// receipt error.
+		var re *radios.ReceiptError
+		if errors.As(e, &re) {
+			body := map[string]any{"error": e.Error(), "receiptError": true, "outcome": re.Outcome}
+			if re.Op == nil && data != nil {
+				body["result"] = data
+			}
+			json.NewEncoder(w).Encode(body)
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]string{"error": e.Error()})
 		return
 	}

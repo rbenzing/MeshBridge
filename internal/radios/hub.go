@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rbenzing/meshbridge/internal/approval"
+	"github.com/rbenzing/meshbridge/internal/audit"
 	"github.com/rbenzing/meshbridge/internal/chat"
 	"github.com/rbenzing/meshbridge/internal/observe"
 	"github.com/rbenzing/meshbridge/internal/session"
@@ -40,6 +42,11 @@ type Entry struct {
 	ble       atomic.Pointer[transport.BLELink]
 	removed   bool
 	backupKey [32]byte
+	// epoch counts connections opened by the hub; approvals bind to it so a
+	// reconnect invalidates them. inventory is the last inventoried
+	// connection state (audit.go). Both are guarded by mu.
+	epoch     uint64
+	inventory string
 }
 type Summary struct {
 	ID        string         `json:"id"`
@@ -53,15 +60,20 @@ type Summary struct {
 type Hub struct {
 	history *chat.Store
 	obs     *observe.Store // optional observation histories; see observe.go
-	mu      sync.Mutex
-	entries map[string]*Entry
-	owners  map[string]string
-	ctx     context.Context
-	cancel  context.CancelFunc
-	done    chan struct{}
-	closed  bool
-	workers sync.WaitGroup
-	dial    func(context.Context, transport.Spec) (transport.Link, error)
+	audit   *audit.Store   // optional administration receipts; see audit.go
+	// approvals issues approvals for registered privileged operations
+	// (admin_operations.go); ops is the registry, guarded by mu.
+	approvals *approval.Authority
+	ops       map[string]AdminOperation
+	mu        sync.Mutex
+	entries   map[string]*Entry
+	owners    map[string]string
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{}
+	closed    bool
+	workers   sync.WaitGroup
+	dial      func(context.Context, transport.Spec) (transport.Link, error)
 }
 
 func New(initial *session.Manager) *Hub { return NewWithHistory(initial, nil) }
@@ -70,7 +82,8 @@ func NewWithHistory(initial *session.Manager, history *chat.Store) *Hub {
 		initial = new(session.Manager)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{history: history, entries: map[string]*Entry{"default": {ID: "default", Manager: initial}}, owners: map[string]string{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), dial: transport.Open}
+	h := &Hub{history: history, entries: map[string]*Entry{"default": {ID: "default", Manager: initial}}, owners: map[string]string{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), dial: transport.Open,
+		approvals: approval.New(), ops: map[string]AdminOperation{}}
 	if history != nil {
 		initial.SetHistory("default", history.Observe)
 		initial.SetNetworkKey(history.NetworkKey())
@@ -245,6 +258,7 @@ func (h *Hub) Connect(ctx context.Context, e *Entry, s transport.Spec, auto bool
 }
 func (h *Hub) open(ctx context.Context, e *Entry) error {
 	clear(e.backupKey[:])
+	e.epoch++
 	if e.spec.Kind == "ble" {
 		b, err := transport.NewBLELink(e.spec.Protocol)
 		if err != nil {
@@ -335,12 +349,16 @@ func (h *Hub) loop() {
 					e.mu.Unlock()
 					continue
 				}
-				if e.Manager.Snapshot(0).Connected {
-					if e.Manager.Snapshot(0).Ready {
+				if s := e.Manager.Snapshot(0); s.Connected {
+					if s.Ready {
 						e.delay = time.Second
 						e.lastError = ""
 					}
+					report, due := h.inventoryDue(e, s)
 					e.mu.Unlock()
+					if due {
+						h.recordInventory(report)
+					}
 					continue
 				}
 				if !e.auto {

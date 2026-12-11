@@ -21,6 +21,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/rbenzing/meshbridge/internal/audit"
 	"github.com/rbenzing/meshbridge/internal/networkproof"
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
 	"github.com/rbenzing/meshbridge/internal/session"
@@ -211,6 +212,20 @@ func openMeshtasticBundle(r MeshtasticRestoreRequest) (meshtasticBackup, [32]byt
 // restarts the radio; secret fields additionally need
 // AllowSecrets.
 func (h *Hub) RestoreMeshtastic(e *Entry, r MeshtasticRestoreRequest) (MeshtasticRestorePreview, error) {
+	if r.Section == "" {
+		return h.restoreMeshtastic(e, r) // a preview writes nothing
+	}
+	b := audit.Begin{Protocol: "meshtastic", Operation: "meshtastic.restore", Target: r.Section, Risk: "write",
+		Acknowledged: acks("confirmReboot", r.ConfirmReboot, "allowSecrets", r.AllowSecrets)}
+	return audited(h, e, b, func() (MeshtasticRestorePreview, error) { return h.restoreMeshtastic(e, r) }, func(v MeshtasticRestorePreview) audit.Final {
+		if v.Result == nil {
+			return audit.Final{}
+		}
+		return meshtasticFinal(*v.Result)
+	})
+}
+
+func (h *Hub) restoreMeshtastic(e *Entry, r MeshtasticRestoreRequest) (MeshtasticRestorePreview, error) {
 	var out MeshtasticRestorePreview
 	if r.Section == "" && (r.Confirm || r.ConfirmReboot || r.Revision != "") {
 		return out, errors.New("preview cannot confirm a write")

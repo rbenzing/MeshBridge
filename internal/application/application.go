@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rbenzing/meshbridge/internal/audit"
 	"github.com/rbenzing/meshbridge/internal/chat"
 	"github.com/rbenzing/meshbridge/internal/maps"
 	"github.com/rbenzing/meshbridge/internal/notify"
@@ -23,6 +24,7 @@ import (
 const Version = "0.6.21"
 
 type Application struct {
+	audit         *audit.Store
 	observations  *observe.Store
 	maps          *maps.Store
 	hub           *radios.Hub
@@ -54,7 +56,8 @@ func Paths(historyFile, profileFile string) (string, string, error) {
 		return "", "", err
 	}
 	op, md := observationPaths(hp)
-	paths := []string{hp, pp, hp + ".sqlite3", hp + ".sqlite3.key", pp + ".sqlite3", pp + ".sqlite3.key", hp + ".lock", pp + ".sqlite3.lock", op, op + ".key", md}
+	ap := auditPath(hp)
+	paths := []string{hp, pp, hp + ".sqlite3", hp + ".sqlite3.key", pp + ".sqlite3", pp + ".sqlite3.key", hp + ".lock", pp + ".sqlite3.lock", op, op + ".key", md, ap, ap + ".key"}
 	for i, a := range paths {
 		for _, b := range paths[:i] {
 			if a == b || (runtime.GOOS == "windows" && strings.EqualFold(a, b)) {
@@ -94,9 +97,25 @@ func Open(historyFile, profileFile string) (*Application, error) {
 		_ = errors.Join(o.Close(), p.Close(), h.Close())
 		return nil, fmt.Errorf("map packages: %w", err)
 	}
+	// Administrative writes are refused without their receipts, so the
+	// application does not start without the audit store. An installation
+	// that predates it gets a new store (and key) on first open.
+	au, err := audit.Open(auditPath(hp), audit.Options{AppVersion: Version})
+	if err != nil {
+		hub.Close()
+		_ = errors.Join(m.Close(), o.Close(), p.Close(), h.Close())
+		return nil, err
+	}
 	hub.SetObservations(o)
+	hub.SetAudit(au)
 	n := notify.New(func() uint64 { return h.UnreadSummary().Arrivals }, notify.OpenPlatform, time.Second)
-	return &Application{hub: hub, history: h, profiles: p, notifications: n, observations: o, maps: m}, nil
+	return &Application{hub: hub, history: h, profiles: p, notifications: n, observations: o, maps: m, audit: au}, nil
+}
+
+// auditPath places the administration audit database beside the chat
+// history database.
+func auditPath(history string) string {
+	return filepath.Join(filepath.Dir(history), "audit.sqlite3")
 }
 
 // observationPaths places the observation database and the map package
@@ -156,6 +175,6 @@ func (a *Application) Close() error {
 	a.closed = true
 	a.notifications.Close()
 	a.hub.Close()
-	a.closeErr = errors.Join(a.observations.Close(), a.maps.Close(), a.profiles.Close(), a.history.Close())
+	a.closeErr = errors.Join(a.audit.Close(), a.observations.Close(), a.maps.Close(), a.profiles.Close(), a.history.Close())
 	return a.closeErr
 }

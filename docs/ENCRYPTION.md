@@ -91,3 +91,21 @@ What is not protected:
 - **Outside the process.** OS swap, hibernation files, crash dumps, the Windows Bluetooth stack, and webview or browser memory are outside MeshBridge's control.
 
 The audit greps and findings are recorded in `docs/evidence/0.6.21-security/secret-audit.txt`.
+## 0.8 administration audit store (code complete, verification pending)
+
+A fourth encrypted store holds the administration receipts, the device inventory and the firmware history: `audit.sqlite3` with key `audit.sqlite3.key`, beside the chat history database. Its recovery purpose is `audit` (bundle purpose byte 4; an older MeshBridge cannot restore an `audit` bundle). **Back up all four database/key pairs.**
+
+| Purpose | Database | Key file |
+|---|---|---|
+| `audit` | `audit.sqlite3` (receipts, inventory, firmware history) | `audit.sqlite3.key` |
+
+```sh
+meshbridge -key-export audit.mbkey -key-purpose audit < /secure/passphrase-input
+meshbridge -key-restore audit.mbkey -key-purpose audit < /secure/passphrase-input
+```
+
+Format (`audit-aead`, schema 1, `internal/audit`): the same row encryption as the other stores (`internal/vault/rows.go`), with four HMAC-derived subkeys: row encryption, opaque device index, entry/state digests and the receipt chain. A key check fails closed on a wrong or missing key even for an empty store; a key without its database, a database without its key, a foreign database and a newer schema are refused. Encrypted: every receipt's content (radio session name, device identity, addressed node, target, changed field names, acknowledgements, digests, restart plan, error class, application version), every inventory record (identity, model, firmware, transport) and every firmware event. Plaintext, but bound into each entry's digest and authenticated encryption: sequence number, receipt ID (random), entry kind, time, opaque device index (HMAC of protocol and identity), operation ID and outcome; the retention settings are plaintext. Secret values (keys, passwords, PINs, passphrases) are never given to the store: receipts carry field names and keyed digests of redacted states only.
+
+Tamper evidence: receipts are an append-only hash chain (each entry's link is an HMAC over its sequence, digest and the previous link, under a store-derived key), with an authenticated chain-state record (anchor and head). `GET /api/audit/verify` reports the first break: a modified, removed, reordered or inserted entry, a forged deletion, a truncated end or a modified chain state. A damaged chain state blocks new receipts, and so every administrative write, until the operator deletes all receipts. Limits: replacing the whole database and its chain state with an older copy (whole-file rollback) is not detectable; retention and deletion remove entries whose integrity can no longer be checked; anyone holding the key (the user's account) can write a valid chain. See [ADMIN-AUDIT.md](ADMIN-AUDIT.md).
+
+Tests (`internal/audit/store_test.go`): wrong key, missing key, key without database, foreign database, newer schema, tamper cases for each break reason, chain-state tamper fails closed and recovery by delete-all, secrets and identifiers absent from the database file, retention, paging bounds, export redaction, concurrent writers. `internal/application/audit_test.go`: an installation without the audit store opens unchanged and gets a new store (other key files byte-identical), a newer audit schema stops startup, and the `audit` key recovery round trip. `TestKeyRegistryCoversEveryStore` covers the new key file. Windows DPAPI runtime and cross-account behaviour of this key are covered by the same open `sqlite-encrypted-storage` evidence as the other keys; no separate claim is made.

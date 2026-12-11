@@ -50,6 +50,11 @@ var routes = map[string]string{
 	"observe/telemetry/metrics": "GET", "observe/telemetry": "GET", "observe/stats": "GET", "observe/retention": "GET",
 	"observe/retention/set": "POST", "observe/traceroute": "POST", "observe/export": "POST", "observe/delete": "POST",
 	"maps/packages": "GET", "maps/problems": "GET", "maps/delete": "POST",
+	// Radio administration: capabilities, audit receipts, inventory, firmware
+	// history and privileged operations (admin/execute is a long route).
+	"capabilities": "GET", "audit/receipts": "GET", "audit/verify": "GET", "audit/export": "POST", "audit/devices": "GET",
+	"audit/firmware": "GET", "audit/retention": "GET", "audit/retention/set": "POST", "audit/delete": "POST",
+	"admin/plan": "POST", "admin/execute": "POST",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.
@@ -118,6 +123,8 @@ func (b *Bridge) Request(route, radio, body string) (string, error) {
 		path = "notifications"
 	case "observe/retention/set":
 		path = "observe/retention"
+	case "audit/retention/set":
+		path = "audit/retention"
 	}
 	// The caller's string is immutable; this copy is ours and may hold a remote
 	// login password, so clear it once handled.

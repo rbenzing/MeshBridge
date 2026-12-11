@@ -504,9 +504,24 @@ func (d exportData) csv(kind string, loc bool) ([]byte, error) {
 			}
 		}
 	case "links":
-		write("a", "b", "kind", "snr", "rssi", "observedAt", "source", "confirmed")
+		h := []string{"a", "b", "kind", "snr", "rssi", "observedAt", "source", "confirmed"}
+		if loc {
+			h = append(h, "aLat", "aLon", "bLat", "bLon")
+		}
+		write(h...)
+		pos := d.positionOf()
 		for _, l := range d.links {
-			write(redact(l.A), redact(l.B), l.Kind, num(l.SNR), num(l.RSSI), iso(l.ObservedAt), l.Source, strconv.FormatBool(l.Confirmed))
+			rec := []string{redact(l.A), redact(l.B), l.Kind, num(l.SNR), num(l.RSSI), iso(l.ObservedAt), l.Source, strconv.FormatBool(l.Confirmed)}
+			if loc {
+				for _, p := range []*Position{pos[l.A], pos[l.B]} {
+					if p != nil {
+						rec = append(rec, num(&p.Lat), num(&p.Lon))
+					} else {
+						rec = append(rec, "", "")
+					}
+				}
+			}
+			write(rec...)
 		}
 	case "telemetry":
 		write("node", "metric", "unit", "t", "v")

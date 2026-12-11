@@ -152,6 +152,7 @@ func newSimWith(version byte, remote, behaviours bool) (*sim, io.ReadWriteCloser
 		}
 	}
 	peer := simContact(simPeerByte, 1, "Demo peer", 255)
+	le.PutUint32(peer[132:], uint32(time.Now().Unix())-600) // last_advert (sim_observe.go)
 	le.PutUint32(peer[136:], 26562000)
 	le.PutUint32(peer[140:], uint32(4213051296))
 	s.saved[string(peer[1:33])] = peer
@@ -174,6 +175,9 @@ func newSimWith(version byte, remote, behaviours bool) (*sim, io.ReadWriteCloser
 			{simSensorByte, 4, "Sim sensor", 1, false, false}, {simLegacyByte, 2, "Sim legacy", 0, true, false},
 			{simSilentByte, 2, "Sim silent", 2, false, true}, {simUnknownByte, 9, "Sim unknown", 0, false, false}} {
 			c := simContact(n.b, n.role, n.name, 1)
+			if n.b == simRepeaterByte {
+				simDatelineAdvert(c)
+			}
 			s.saved[string(c[1:33])] = c
 			role := "repeater"
 			if n.role == 3 {
@@ -309,6 +313,7 @@ func (s *sim) handle(p []byte) {
 			s.send(c)
 		}
 		s.send([]byte{4, 0, 0, 0, 0})
+		s.rxLog()
 	case 9:
 		if len(p) != 144 {
 			s.fail(6)

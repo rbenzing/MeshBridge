@@ -26,7 +26,8 @@ const (
 // Bounds on what one radio may hold, independent of the user's retention.
 const (
 	maxNodesPerRadio = 4096
-	queueSize        = 1024
+	queueSize        = 4096
+	groupMax         = 256 // batches per group commit
 	maxBatchItems    = 512
 	enforceInterval  = time.Minute
 )
@@ -297,19 +298,27 @@ func (s *Store) Close() error {
 	return s.closeErr
 }
 
+// worker writes queued batches. Batches already waiting are committed
+// together (group commit: one synchronous commit per burst rather than per
+// frame); if that transaction fails, each batch is retried alone so one bad
+// batch cannot discard the others.
 func (s *Store) worker() {
 	defer close(s.done)
 	for j := range s.queue {
-		if j.flush != nil {
-			close(j.flush)
-			continue
+		group := []job{j}
+	fill:
+		for len(group) < groupMax {
+			select {
+			case k, ok := <-s.queue:
+				if !ok {
+					break fill
+				}
+				group = append(group, k)
+			default:
+				break fill
+			}
 		}
-		if e := s.write(j.b); e != nil {
-			s.failed.Add(1)
-			s.setError(e)
-		} else {
-			s.written.Add(1)
-		}
+		s.commit(group)
 		s.mu.Lock()
 		due := s.now().Sub(s.lastEnf) >= enforceInterval
 		s.mu.Unlock()
@@ -317,6 +326,42 @@ func (s *Store) worker() {
 			if e := s.Enforce(); e != nil {
 				s.setError(e)
 			}
+		}
+	}
+}
+
+func (s *Store) commit(group []job) {
+	var batches []*Batch
+	for _, j := range group {
+		if j.b != nil {
+			batches = append(batches, j.b)
+		}
+	}
+	if len(batches) > 0 {
+		e := s.db.Transaction(func(tx *storage.Tx) error {
+			for _, b := range batches {
+				if e := s.writeTx(tx, b); e != nil {
+					return e
+				}
+			}
+			return nil
+		})
+		if e == nil {
+			s.written.Add(uint64(len(batches)))
+		} else {
+			for _, b := range batches {
+				if e = s.db.Transaction(func(tx *storage.Tx) error { return s.writeTx(tx, b) }); e != nil {
+					s.failed.Add(1)
+					s.setError(e)
+				} else {
+					s.written.Add(1)
+				}
+			}
+		}
+	}
+	for _, j := range group {
+		if j.flush != nil {
+			close(j.flush)
 		}
 	}
 }
@@ -336,7 +381,7 @@ func (r *nodeRecord) newer(field string, at time.Time) bool {
 	return true
 }
 
-func (s *Store) write(b *Batch) error {
+func (s *Store) writeTx(tx *storage.Tx, b *Batch) error {
 	now := b.Received
 	if now.IsZero() {
 		now = s.now()
@@ -347,191 +392,189 @@ func (s *Store) write(b *Batch) error {
 		network = s.index("network", b.Network)
 	}
 	nodes := map[string]*nodeRecord{}
-	return s.db.Transaction(func(tx *storage.Tx) error {
-		node := func(id string) (*nodeRecord, error) {
-			if r := nodes[id]; r != nil {
-				return r, nil
-			}
-			key := s.index("node", b.Radio, id)
-			rows, e := tx.Query(`SELECT payload FROM obs_nodes WHERE id=?`, key)
-			if e != nil {
-				return nil, e
-			}
-			r := &nodeRecord{V: Node{Node: id, Firmware: b.Firmware}, At: map[string]time.Time{}}
-			if len(rows) == 1 {
-				var p string
-				if e = rows[0].Scan(&p); e != nil {
-					return nil, e
-				}
-				if e = s.unseal(p, aad("node", key, radio), r); e != nil {
-					return nil, e
-				}
-				if r.At == nil {
-					r.At = map[string]time.Time{}
-				}
-			}
-			if b.Network != "" && r.newer("network", now) {
-				r.V.Network = b.Network
-			}
-			r.V.Firmware = b.Firmware
-			nodes[id] = r
+	node := func(id string) (*nodeRecord, error) {
+		if r := nodes[id]; r != nil {
 			return r, nil
 		}
-		count := 0
-		for _, o := range b.Nodes {
-			if count++; count > maxBatchItems || !validNodeID(o.Node) {
-				continue
+		key := s.index("node", b.Radio, id)
+		rows, e := tx.Query(`SELECT payload FROM obs_nodes WHERE id=?`, key)
+		if e != nil {
+			return nil, e
+		}
+		r := &nodeRecord{V: Node{Node: id, Firmware: b.Firmware}, At: map[string]time.Time{}}
+		if len(rows) == 1 {
+			var p string
+			if e = rows[0].Scan(&p); e != nil {
+				return nil, e
 			}
-			r, e := node(o.Node)
-			if e != nil {
-				return e
+			if e = s.unseal(p, aad("node", key, radio), r); e != nil {
+				return nil, e
 			}
-			at := o.Heard
-			if at.IsZero() {
-				at = now
-			}
-			if o.Heard.After(now) {
-				o.Heard = now
-			}
-			if o.Heard.After(r.V.LastHeard) {
-				r.V.LastHeard = o.Heard.UTC()
-			}
-			for _, f := range []struct {
-				name string
-				v    string
-				dst  *string
-			}{{"name", o.Name, &r.V.Name}, {"shortName", o.ShortName, &r.V.ShortName}, {"role", o.Role, &r.V.Role}} {
-				if f.v != "" && r.newer(f.name, at) {
-					*f.dst = f.v
-				}
-			}
-			if o.SNR != nil && r.newer("snr", at) {
-				r.V.SNR = o.SNR
-			}
-			if o.RSSI != nil && r.newer("rssi", at) {
-				r.V.RSSI = o.RSSI
-			}
-			if o.Hops != nil && r.newer("hops", at) {
-				r.V.Hops = o.Hops
+			if r.At == nil {
+				r.At = map[string]time.Time{}
 			}
 		}
-		for _, p := range b.Positions {
-			if count++; count > maxBatchItems || !validNodeID(p.Node) || ValidatePosition(p.Position) != nil || p.ObservedAt.After(now.Add(maxClockSkew)) {
-				s.rejected.Add(1)
-				continue
-			}
-			p.ObservedAt = p.ObservedAt.UTC()
-			r, e := node(p.Node)
-			if e != nil {
-				return e
-			}
-			if r.newer("position", p.ObservedAt) {
-				v := p.Position
-				r.V.Position = &v
-			}
-			nid := s.index("node", b.Radio, p.Node)
-			t := strconv.FormatInt(ms(p.ObservedAt), 10)
-			id := s.index("position", b.Radio, p.Node, t, p.Source, strconv.FormatFloat(p.Lat, 'g', -1, 64), strconv.FormatFloat(p.Lon, 'g', -1, 64))
-			enc, e := s.seal(p.Position, aad("position", id, radio, nid, t))
-			if e != nil {
-				return e
-			}
-			if e = tx.Exec(`INSERT OR IGNORE INTO obs_positions VALUES(?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, nid, ms(p.ObservedAt), enc); e != nil {
-				return e
+		if b.Network != "" && r.newer("network", now) {
+			r.V.Network = b.Network
+		}
+		r.V.Firmware = b.Firmware
+		nodes[id] = r
+		return r, nil
+	}
+	count := 0
+	for _, o := range b.Nodes {
+		if count++; count > maxBatchItems || !validNodeID(o.Node) {
+			continue
+		}
+		r, e := node(o.Node)
+		if e != nil {
+			return e
+		}
+		at := o.Heard
+		if at.IsZero() {
+			at = now
+		}
+		if o.Heard.After(now) {
+			o.Heard = now
+		}
+		if o.Heard.After(r.V.LastHeard) {
+			r.V.LastHeard = o.Heard.UTC()
+		}
+		for _, f := range []struct {
+			name string
+			v    string
+			dst  *string
+		}{{"name", o.Name, &r.V.Name}, {"shortName", o.ShortName, &r.V.ShortName}, {"role", o.Role, &r.V.Role}} {
+			if f.v != "" && r.newer(f.name, at) {
+				*f.dst = f.v
 			}
 		}
-		for _, l := range b.Links {
-			if count++; count > maxBatchItems || !validNodeID(l.A) || !validNodeID(l.B) || l.A == l.B || l.ObservedAt.IsZero() ||
-				(l.Kind != KindNeighbor && l.Kind != KindTraceroute && l.Kind != KindRoutePath) || (l.SNR != nil && !finite(*l.SNR)) {
-				s.rejected.Add(1)
-				continue
+		if o.SNR != nil && r.newer("snr", at) {
+			r.V.SNR = o.SNR
+		}
+		if o.RSSI != nil && r.newer("rssi", at) {
+			r.V.RSSI = o.RSSI
+		}
+		if o.Hops != nil && r.newer("hops", at) {
+			r.V.Hops = o.Hops
+		}
+	}
+	for _, p := range b.Positions {
+		if count++; count > maxBatchItems || !validNodeID(p.Node) || ValidatePosition(p.Position) != nil || p.ObservedAt.After(now.Add(maxClockSkew)) {
+			s.rejected.Add(1)
+			continue
+		}
+		p.ObservedAt = p.ObservedAt.UTC()
+		r, e := node(p.Node)
+		if e != nil {
+			return e
+		}
+		if r.newer("position", p.ObservedAt) {
+			v := p.Position
+			r.V.Position = &v
+		}
+		nid := s.index("node", b.Radio, p.Node)
+		t := strconv.FormatInt(ms(p.ObservedAt), 10)
+		id := s.index("position", b.Radio, p.Node, t, p.Source, strconv.FormatFloat(p.Lat, 'g', -1, 64), strconv.FormatFloat(p.Lon, 'g', -1, 64))
+		enc, e := s.seal(p.Position, aad("position", id, radio, nid, t))
+		if e != nil {
+			return e
+		}
+		if e = tx.Exec(`INSERT OR IGNORE INTO obs_positions VALUES(?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, nid, ms(p.ObservedAt), enc); e != nil {
+			return e
+		}
+	}
+	for _, l := range b.Links {
+		if count++; count > maxBatchItems || !validNodeID(l.A) || !validNodeID(l.B) || l.A == l.B || l.ObservedAt.IsZero() ||
+			(l.Kind != KindNeighbor && l.Kind != KindTraceroute && l.Kind != KindRoutePath) || (l.SNR != nil && !finite(*l.SNR)) {
+			s.rejected.Add(1)
+			continue
+		}
+		if l.Kind == KindRoutePath {
+			l.Confirmed = false // a stored route is never evidence of adjacency
+		}
+		l.ObservedAt = l.ObservedAt.UTC()
+		lid := s.index("link", b.Radio, l.A, l.B, l.Kind)
+		t := strconv.FormatInt(ms(l.ObservedAt), 10)
+		id, verb := s.index("linkobs", b.Radio, l.A, l.B, l.Kind, t), "INSERT OR IGNORE"
+		if l.Kind == KindRoutePath {
+			// One row per stored path, refreshed when seen again.
+			id, verb = s.index("linkobs", b.Radio, l.A, l.B, l.Kind), "INSERT OR REPLACE"
+		}
+		enc, e := s.seal(l, aad("link", id, radio, lid, t))
+		if e != nil {
+			return e
+		}
+		if e = tx.Exec(verb+` INTO obs_links VALUES(?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, lid, ms(l.ObservedAt), enc); e != nil {
+			return e
+		}
+	}
+	for _, x := range b.Samples {
+		if count++; count > maxBatchItems || !validNodeID(x.Node) || x.Metric == "" || len(x.Metric) > 96 || !finite(x.V) || x.T.IsZero() || x.T.After(now.Add(maxClockSkew)) {
+			s.rejected.Add(1)
+			continue
+		}
+		x.T = x.T.UTC()
+		r, e := node(x.Node)
+		if e != nil {
+			return e
+		}
+		v := x.V
+		switch x.Metric {
+		case "device.battery_level":
+			if r.newer("battery", x.T) {
+				r.V.Battery = &v
 			}
-			if l.Kind == KindRoutePath {
-				l.Confirmed = false // a stored route is never evidence of adjacency
-			}
-			l.ObservedAt = l.ObservedAt.UTC()
-			lid := s.index("link", b.Radio, l.A, l.B, l.Kind)
-			t := strconv.FormatInt(ms(l.ObservedAt), 10)
-			id, verb := s.index("linkobs", b.Radio, l.A, l.B, l.Kind, t), "INSERT OR IGNORE"
-			if l.Kind == KindRoutePath {
-				// One row per stored path, refreshed when seen again.
-				id, verb = s.index("linkobs", b.Radio, l.A, l.B, l.Kind), "INSERT OR REPLACE"
-			}
-			enc, e := s.seal(l, aad("link", id, radio, lid, t))
-			if e != nil {
-				return e
-			}
-			if e = tx.Exec(verb+` INTO obs_links VALUES(?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, lid, ms(l.ObservedAt), enc); e != nil {
-				return e
+		case "device.voltage", "lpp.1.voltage":
+			if r.newer("voltage", x.T) {
+				r.V.Voltage = &v
 			}
 		}
-		for _, x := range b.Samples {
-			if count++; count > maxBatchItems || !validNodeID(x.Node) || x.Metric == "" || len(x.Metric) > 96 || !finite(x.V) || x.T.IsZero() || x.T.After(now.Add(maxClockSkew)) {
-				s.rejected.Add(1)
-				continue
-			}
-			x.T = x.T.UTC()
-			r, e := node(x.Node)
-			if e != nil {
-				return e
-			}
-			v := x.V
-			switch x.Metric {
-			case "device.battery_level":
-				if r.newer("battery", x.T) {
-					r.V.Battery = &v
-				}
-			case "device.voltage", "lpp.1.voltage":
-				if r.newer("voltage", x.T) {
-					r.V.Voltage = &v
-				}
-			}
-			nid := s.index("node", b.Radio, x.Node)
-			mid := s.index("metric", x.Metric)
-			t := strconv.FormatInt(ms(x.T), 10)
-			id := s.index("sample", b.Radio, x.Node, x.Metric, t, x.Source)
-			enc, e := s.seal(x, aad("sample", id, radio, nid, mid, t))
-			if e != nil {
-				return e
-			}
-			if e = tx.Exec(`INSERT OR IGNORE INTO obs_telemetry VALUES(?,?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, nid, mid, ms(x.T), enc); e != nil {
-				return e
-			}
+		nid := s.index("node", b.Radio, x.Node)
+		mid := s.index("metric", x.Metric)
+		t := strconv.FormatInt(ms(x.T), 10)
+		id := s.index("sample", b.Radio, x.Node, x.Metric, t, x.Source)
+		enc, e := s.seal(x, aad("sample", id, radio, nid, mid, t))
+		if e != nil {
+			return e
 		}
-		for _, rt := range b.Routes {
-			if count++; count > maxBatchItems || !validNodeID(rt.Node) || rt.ObservedAt.IsZero() || len(rt.Route) > 16 || len(rt.Back) > 16 {
-				s.rejected.Add(1)
-				continue
-			}
-			rt.ObservedAt = rt.ObservedAt.UTC()
-			nid := s.index("node", b.Radio, rt.Node)
-			t := strconv.FormatInt(ms(rt.ObservedAt), 10)
-			id := s.index("route", b.Radio, rt.Node, t)
-			enc, e := s.seal(rt, aad("route", id, radio, nid, t))
-			if e != nil {
-				return e
-			}
-			if e = tx.Exec(`INSERT OR IGNORE INTO obs_routes VALUES(?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, nid, ms(rt.ObservedAt), enc); e != nil {
-				return e
-			}
+		if e = tx.Exec(`INSERT OR IGNORE INTO obs_telemetry VALUES(?,?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, nid, mid, ms(x.T), enc); e != nil {
+			return e
 		}
-		for id, r := range nodes {
-			key := s.index("node", b.Radio, id)
-			r.V.Stale = false
-			enc, e := s.seal(r, aad("node", key, radio))
-			if e != nil {
-				return e
-			}
-			heard := int64(0)
-			if !r.V.LastHeard.IsZero() {
-				heard = ms(r.V.LastHeard)
-			}
-			if e = tx.Exec(`INSERT OR REPLACE INTO obs_nodes VALUES(?,?,?,?,?,?)`, key, radio, b.Firmware, network, heard, enc); e != nil {
-				return e
-			}
+	}
+	for _, rt := range b.Routes {
+		if count++; count > maxBatchItems || !validNodeID(rt.Node) || rt.ObservedAt.IsZero() || len(rt.Route) > 16 || len(rt.Back) > 16 {
+			s.rejected.Add(1)
+			continue
 		}
-		return nil
-	})
+		rt.ObservedAt = rt.ObservedAt.UTC()
+		nid := s.index("node", b.Radio, rt.Node)
+		t := strconv.FormatInt(ms(rt.ObservedAt), 10)
+		id := s.index("route", b.Radio, rt.Node, t)
+		enc, e := s.seal(rt, aad("route", id, radio, nid, t))
+		if e != nil {
+			return e
+		}
+		if e = tx.Exec(`INSERT OR IGNORE INTO obs_routes VALUES(?,?,?,?,?,?,?)`, id, radio, b.Firmware, network, nid, ms(rt.ObservedAt), enc); e != nil {
+			return e
+		}
+	}
+	for id, r := range nodes {
+		key := s.index("node", b.Radio, id)
+		r.V.Stale = false
+		enc, e := s.seal(r, aad("node", key, radio))
+		if e != nil {
+			return e
+		}
+		heard := int64(0)
+		if !r.V.LastHeard.IsZero() {
+			heard = ms(r.V.LastHeard)
+		}
+		if e = tx.Exec(`INSERT OR REPLACE INTO obs_nodes VALUES(?,?,?,?,?,?)`, key, radio, b.Firmware, network, heard, enc); e != nil {
+			return e
+		}
+	}
+	return nil
 }
 
 // Retention returns the current settings.

@@ -1,0 +1,18 @@
+# source commit: 9ad0b3772b1bedc3987d0d38b1860bb67646923e; 2026-12-11T00:22:03Z
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-production-restart.ps1 -Cycles 3
+Executable SHA256: 09DFB3F7F19189B18CDA7F998F5114ABBF9D0666A78E854760C2EF584384144C
+Cycle 1: window 'MeshBridge 0.6.20' ready after 4836 ms, no startup failure; closing via CloseMainWindow
+Cycle 1: exit 0 (databases opened and closed cleanly) after 35 ms
+Cycle 2: window 'MeshBridge 0.6.20' ready after 4166 ms, no startup failure; closing via CloseMainWindow
+Cycle 2: exit 0 (databases opened and closed cleanly) after 33 ms
+Cycle 3: window 'MeshBridge 0.6.20' ready after 4205 ms, no startup failure; closing via CloseMainWindow
+Cycle 3: exit 0 (databases opened and closed cleanly) after 34 ms
+Files in isolated APPDATA\MeshBridge after final exit:
+  messages.json.sqlite3 (65536 bytes)
+  messages.json.sqlite3.key (262 bytes)
+  profiles.json.sqlite3 (20480 bytes)
+  profiles.json.sqlite3.key (262 bytes)
+Negative control: 'MeshBridge could not start' dialog shown for an unopenable database; dismissing it
+Negative control: exit code 1 after startup failure
+Production launch/close/reopen (3 cycles, same databases) and startup-failure negative control: PASS
+EXIT=0

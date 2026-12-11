@@ -27,7 +27,45 @@ export type Target={protocol?:Protocol;identity?:string;kind?:string;address?:st
 export type RecordItem={id:string;target:Target;text:string;conversation:string;sender?:string;outgoing:boolean;status:string;created:string;unread:boolean};
 export type UnreadSummary={total:number;byRadio:Record<string,number>;arrivals:number};
 export type History={target:Target;ready:boolean;records:RecordItem[];next:number;unread:number;conversations:string[]};
-export type ExportKind='console'|'history'|'settings'|'settings-backup';
+export type ExportKind='console'|'history'|'settings'|'settings-backup'|'meshcore-advert';
+
+// MeshCore local and remote administration (docs/MESHCORE.md).
+export type CoreCapabilities={version:number;known:boolean;advert:boolean;contacts:boolean;tuning:boolean;customVars:boolean;advertPath:boolean;storage:boolean;telemetryEnv:boolean;stats:boolean;autoAdd:boolean;autoAddMaxHops:boolean;repeatFrequencies:boolean;clientRepeat:boolean;pathHashMode:boolean;remoteLogin:boolean;remoteStatus:boolean;remoteTelemetry:boolean;remoteCli:boolean};
+export type CoreTuning={rxDelayBaseMilli:number;airtimeFactorMilli:number};
+export type AutoAdd={flags:number;maxHops?:number};
+export type CustomVar={name:string;value:string};
+export type RadioOptions={clientRepeat?:boolean;pathHashMode?:number;repeatFrequencies:{lowerKHz:number;upperKHz:number}[]|null};
+export type Diagnostics={batteryMV:number;storageUsedKB?:number;storageTotalKB?:number;core?:{batteryMV:number;uptimeSecs:number;errFlags:number;queueLen:number};radio?:{noiseFloor:number;lastRssi:number;lastSnr:number;txAirSecs:number;rxAirSecs:number};packets?:Record<string,number>};
+export type ContactDetail={contact:Contact;advertPath?:{receivedAt:number;pathLen:number;path:string}};
+export type RemoteSession={key:string;name:string;role:string;admin:boolean;accessLevel:string;permissions?:number;firmwareLevel?:number;serverTime?:number;legacy:boolean;loggedInAt:number};
+export type RemoteCapabilities={key:string;role:string;login:boolean;status:boolean;telemetry:boolean;cli:boolean;logout:boolean;reason?:string;session?:RemoteSession};
+export type RemoteSetting={name:string;roles:string[];writable:boolean;kind:string;options?:string[];min?:number;max?:number;step?:number;zeroAllowed?:boolean;source:string};
+export type RemoteValue={key:string;name:string;value:string};
+export type RemoteTelemetry={records:{channel:number;type:number;name:string;values:number[]}[]|null;undecoded:number};
+export const contactRoles:Record<number,string>={1:'chat',2:'repeater',3:'room server',4:'sensor'};
+/** Remote administration targets: repeaters and room servers (and sensors, which accept login and telemetry). */
+export const remoteRoles=[2,3,4];
+/** Login passwords are limited to 15 UTF-8 bytes by the companion protocol. */
+export const maxRemotePasswordBytes=15;
+export const utf8Bytes=(s:string)=>new TextEncoder().encode(s).length;
+// Bridge long-route timeout is 160 s plus transport slack (docs/MESHCORE.md "Timeouts").
+export const remoteTimeoutSeconds=160;
+/** Remote replies can time out; the outcome is then unknown and must never read as success. */
+export function remoteError(error:string){return /no response from remote node|timed out|timeout|deadline/i.test(error)?`No response from remote node (timed out). The outcome is unknown; refresh before retrying. (${error})`:error}
+/** Static from docs/SETTINGS-BACKUP.md "These settings are not restorable". */
+export const notRestorable:[string,string][]=[
+ ['Allowed repeat frequencies','Read-only firmware build constants'],
+ ['Diagnostics and statistics','Read-only measurements'],
+ ['Contacts and pending adverts','Managed through the verified pending-advert review'],
+ ['Advert transmission, path reset, contact share and export','Actions, not settings'],
+ ['Local CLI-only settings','The local CLI is excluded (it exposes Wi-Fi and BLE secrets)'],
+ ['BLE PIN, private key and flood-scope keys','Secrets that MeshBridge never reads or stores'],
+ ['Remote repeater or room-server settings','They belong to another node and require its password, which is never stored'],
+ ['Settings below their minimum protocol version','They cannot be verified by readback, so they are not backed up'],
+ ['Custom variables the firmware no longer reports','Shown in the preview but cannot be restored'],
+];
+export const advertWarning='Adverts include this radio’s location unless location sharing is off in the privacy policy.';
+export const repeatOrderWarning='Client repeat can only be enabled on a frequency the firmware allows. When restoring a backup, restore rf-modem before enabling client-repeat; when disabling repeat, restore client-repeat first.';
 
 // Methods bound by desktop/native.go and desktop/main.go. No other native entry point exists.
 type Native={

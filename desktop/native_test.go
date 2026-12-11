@@ -138,3 +138,17 @@ func TestUnreadTitle(t *testing.T) {
 		t.Fatal("negative total accepted")
 	}
 }
+
+func TestExportFormatMeshCoreAdvert(t *testing.T) {
+	if name, pattern, err := exportFormat("meshcore-advert", "11aabb\n"); err != nil || name != "meshcore-advert.txt" || pattern != "*.txt" {
+		t.Fatalf("advert card: %q %q %v", name, pattern, err)
+	}
+	for _, bad := range []string{"", "not hex", "<b>11</b>", strings.Repeat("a", 4097)} {
+		if _, _, err := exportFormat("meshcore-advert", bad); err == nil {
+			t.Errorf("accepted advert card %q", bad)
+		}
+	}
+	if name, _, err := exportFormat("console", "x"); err != nil || name != "meshbridge-console.txt" {
+		t.Fatalf("core kinds must still resolve: %q %v", name, err)
+	}
+}

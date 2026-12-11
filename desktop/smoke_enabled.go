@@ -22,7 +22,7 @@ import (
 //go:embed native_smoke.js
 var smokeScript string
 
-const smokeTimeout = 240 * time.Second
+const smokeTimeout = 420 * time.Second
 
 // smokeDialogs replaces only the OS prompt UI. Every renderer call still crosses
 // the real Wails binding and the production Export/OpenBackup/Confirm code; the
@@ -114,6 +114,7 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 	var mu sync.Mutex
 	var started, completed bool
 	var result error
+	var stopRemote func()
 	var once sync.Once
 	opts.OnDomReady = func(ctx context.Context) {
 		once.Do(func() {
@@ -154,11 +155,24 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 					complete(errors.New("native WebView smoke timed out"))
 				}
 			}()
+			stop, e := startRemoteSim(d)
+			if e != nil {
+				complete(fmt.Errorf("remote simulator: %w", e))
+				return
+			}
+			mu.Lock()
+			stopRemote = stop
+			mu.Unlock()
 			wruntime.WindowExecJS(ctx, smokeScript)
 		})
 	}
 	return func() error {
 		defer os.RemoveAll(dir)
+		mu.Lock()
+		if stopRemote != nil {
+			stopRemote()
+		}
+		mu.Unlock()
 		mu.Lock()
 		began, finished, e := started, completed, result
 		mu.Unlock()
@@ -205,6 +219,17 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	if e != nil || !strings.Contains(contacts, "Demo pending") || strings.Contains(contacts, `"pending":[{`) {
 		return fmt.Errorf("MeshCore contact approval evidence missing: %v %s", e, contacts)
 	}
+	// MeshCore local administration writes made through the UI (tuning restored from the backup taken at 3000).
+	for route, want := range map[string]string{
+		"meshcore/tuning":        `"airtimeFactorMilli":3000`,
+		"meshcore/autoadd":       `"maxHops":3`,
+		"meshcore/customvars":    `{"name":"gps","value":"1"}`,
+		"meshcore/radio-options": `"pathHashMode":1`,
+	} {
+		if got, err := d.Request(route, "third", ""); err != nil || !strings.Contains(got, want) {
+			return fmt.Errorf("MeshCore admin evidence %s missing %s: %v %s", route, want, err, got)
+		}
+	}
 	scan, e := d.Request("ble/scan", "default", "")
 	if e != nil || !strings.Contains(scan, `"running":false`) || !(strings.Contains(scan, `"cancelled":true`) || strings.Contains(scan, `"error":`)) {
 		return fmt.Errorf("native BLE scan was not cancelled or failed visibly: %v %s", e, scan)
@@ -220,7 +245,9 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 		{"02-meshbridge-history.json", "Echo: native-chat-smoke"},
 		{"03-meshbridge-settings-report.json", "{"},
 		{"04-meshbridge-local-settings.json", `"bundle"`},
-		{"05-meshbridge-local-settings.json", `"bundle"`},
+		{"05-meshcore-advert.txt", "11"},
+		{"06-meshcore-advert.txt", "22"},
+		{"07-meshbridge-local-settings.json", `"bundle"`},
 	}
 	entries, err := os.ReadDir(s.dir)
 	if err != nil || len(entries) != len(files) {
@@ -238,7 +265,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	s.mu.Lock()
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
-	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "Restore display", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret"} {
+	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "Restore display", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning"} {
 		if !strings.Contains(prompts, want) {
 			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
 		}

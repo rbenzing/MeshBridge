@@ -6,8 +6,8 @@
  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
  let current = 'start';
  const step = name => { current = name; window.runtime.EventsEmit('meshbridge:native-smoke-step', name); };
- const wait = async (name, fn) => {
-  const until = Date.now()+15000;
+ const wait = async (name, fn, ms=15000) => {
+  const until = Date.now()+ms;
   while (Date.now()<until) { const value=fn();if(value)return value;await sleep(100); }
   throw new Error('Timeout: '+name);
  };
@@ -29,7 +29,7 @@
   if(e.checked!==value)e.click();
   await wait('checkbox state '+name,()=>check(name,root)?.checked===value);
  };
- const section = title => [...document.querySelectorAll('section')].find(e=>visible(e)&&e.querySelector('h1,h2')?.textContent.trim()===title);
+ const section = title => [...document.querySelectorAll('section')].find(e=>visible(e)&&e.querySelector('h1,h2,h3')?.textContent.trim()===title);
  const contains = (title, str) => section(title)?.textContent.includes(str);
  const waitIn = (title, str) => wait(`${title}: ${str}`, ()=>contains(title, str));
  const alertText = () => document.querySelector('section p.error[role=alert]')?.textContent||'';
@@ -155,6 +155,37 @@
   await fill('Name','smoke-slot',section(channels));await fill('New 16-byte key (hex)','00112233445566778899aabbccddeeff');
   await click('Write and verify');await waitIn(channels,'Verified slot 2: smoke-slot');
 
+  step('meshcore local administration');
+  await waitIn('MeshCore local administration','Companion protocol v14');
+  const coreIdentity=JSON.parse(await window.go.main.Desktop.Request('state','third','')).meshcore.self.key;
+  const direct=async(route,body)=>JSON.parse(await window.go.main.Desktop.Request(route,'third',JSON.stringify(body)));
+  await click('Read tuning');await waitIn('Tuning','Tuning read');
+  await fill('Airtime factor (milli-units; 0–9000)',2000);await click('Apply tuning and verify');await waitIn('Tuning','Verified tuning');
+  // Stale value: another client changes tuning after this UI read it; the UI's expected value must be refused.
+  await click('Read tuning');await waitIn('Tuning','Tuning read');
+  const readTuning=await direct('meshcore/tuning');
+  await direct('meshcore/tuning/set',{identity:coreIdentity,expected:readTuning,tuning:{...readTuning,airtimeFactorMilli:3000},confirm:true});
+  await fill('Airtime factor (milli-units; 0–9000)',2500);await click('Apply tuning and verify');
+  await wait('stale tuning refused',()=>alertText().includes('tuning parameters changed; refresh before editing'));
+  await click('Read tuning');await wait('tuning reread',()=>field('Airtime factor (milli-units; 0–9000)')?.value==='3000');
+  await click('Read auto-add');await waitIn('Automatic contact add','Auto-add configuration read');
+  await setCheck('Auto-add repeaters',true);await fill('Max hops (0–64; v10+)',3);await click('Apply auto-add and verify');
+  await waitIn('Automatic contact add','Verified auto-add configuration');
+  await click('Read custom variables');await waitIn('Custom sensor variables','Custom variables read');
+  await fill('Variable gps',1);await click('Set gps and verify');await waitIn('Custom sensor variables','Verified gps');
+  await click('Read radio options');await waitIn('Radio options','Radio options read');
+  await fill('Path hash mode (v10+)',1);await click('Apply path hash mode and verify');await waitIn('Radio options','Verified radio option');
+  await setCheck('Client repeat (v9+)',true);await click('Apply client repeat and verify');
+  await wait('client repeat refused on a disallowed frequency',()=>alertText().includes('current frequency is not an allowed client repeat frequency'));
+  await click('Read diagnostics');await wait('diagnostics',()=>section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'));
+  await click('Send advert (zero-hop)');await waitIn('Send advertisement','Advert sent (zero-hop)');
+  await click('Export this radio’s advert card');await waitIn('Send advertisement','This radio’s advert card exported');
+  await fill('Saved contact','22'.repeat(32));await click('Read contact');await waitIn('Contact detail','Demo peer');
+  await click('Reset path');await waitIn('Contact detail','Path reset verified');
+  await click('Share contact');await waitIn('Contact detail','Contact advert re-sent zero-hop');
+  await click('Export advert card');await waitIn('Contact detail','Contact advert card exported');
+  await waitIn('Remote administration','No saved repeater, room server or sensor contacts');
+
   step('meshcore encrypted backup and restore');
   await fill('Backup passphrase (16–1024 bytes)',passphrase);
   await setCheck('Include all channel slots and secrets',true);
@@ -162,10 +193,52 @@
   await click('Read device');await wait('device reread',()=>field('Advertised name')?.value==='Native smoke core');
   await fill('Advertised name','Changed before restore');await click('Rename and verify');
   await waitIn(device,'Changed before restore · radio clock');
+  await click('Read tuning');await waitIn('Tuning','Tuning read');
+  await fill('Airtime factor (milli-units; 0–9000)',4000);await click('Apply tuning and verify');await waitIn('Tuning','Verified tuning');
   await click('Open encrypted backup…');await waitIn(backup,'Encrypted backup loaded');
   await fill('Backup passphrase (16–1024 bytes)',passphrase);await click('Preview restore');
   await waitIn(backup,'Review differences before restoring.');
+  await wait('not-restorable list',()=>section(backup)?.textContent.includes('Not restorable from a backup')&&button('Restore tuning'));
   await click('Restore name');await waitIn(backup,'Verified name');
+  await click('Preview restore');await waitIn(backup,'Review differences before restoring.');
+  await click('Restore tuning');await waitIn(backup,'Verified tuning');
+
+  step('meshcore remote administration (simulated remote nodes)');
+  const remote='Remote administration',node=b=>b.repeat(32);
+  await radio('remote');await tab('Settings');
+  await wait('remote nodes',()=>field('Remote node')&&[...field('Remote node').options].some(o=>o.value===node('44')),30000);
+  await fill('Remote node',node('44'));await waitIn(remote,'Disabled: login required');
+  await fill('Remote password (max 15 UTF-8 bytes)','é'.repeat(8));
+  await wait('over-long password refused',()=>contains(remote,'Password exceeds 15 UTF-8 bytes')&&!button('Log in',section(remote)));
+  await fill('Remote password (max 15 UTF-8 bytes)','wrong-password');await click('Log in',section(remote));
+  if(field('Remote password (max 15 UTF-8 bytes)')?.value)throw Error('Password input not cleared after submit');
+  await wait('bad password',()=>contains(remote,'remote node rejected the login'),60000);
+  await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
+  await wait('admin login',()=>contains(remote,'Logged in to Sim repeater as admin'),60000);
+  if(document.body.textContent.includes('sim-admin'))throw Error('Password echoed in the UI');
+  await click('Request status',section(remote));await wait('status',()=>contains(remote,'Status received')&&section(remote).querySelector('[aria-label="Remote status"]')?.textContent.includes('batteryMV'),60000);
+  await click('Request telemetry',section(remote));await wait('telemetry',()=>contains(remote,'Telemetry received')&&section(remote).querySelector('[aria-label="Remote telemetry"]')?.textContent.includes('Channel 1'),60000);
+  await fill('Setting','advert.interval');await click('Get value',section(remote));await wait('remote get',()=>contains(remote,'advert.interval = 120'),60000);
+  await fill('New value for advert.interval',240);await click('Set and verify',section(remote));
+  await wait('remote set',()=>contains(remote,'Verified advert.interval = 240'),60000);
+  // Stale remote value: changed elsewhere after this UI read it.
+  await click('Get value',section(remote));await wait('remote reread',()=>[...section(remote).querySelectorAll('[role=status]')].some(e=>e.textContent==='advert.interval = 240'),60000);
+  await window.go.main.Desktop.Request('meshcore/remote/set','remote',JSON.stringify({identity:JSON.parse(await window.go.main.Desktop.Request('state','remote','')).meshcore.self.key,key:node('44'),name:'advert.interval',expected:'240',value:'200',confirm:true}));
+  await fill('New value for advert.interval',180);await click('Set and verify',section(remote));
+  await wait('stale remote value refused',()=>contains(remote,'remote setting changed; refresh before editing'),60000);
+  await wait('session listed',()=>section(remote).querySelector('[aria-label="Remote sessions"]')?.textContent.includes('Sim repeater'));
+  // Log out is not driven here: over the test's browser-BLE lease it deadlocks in the core (see smoke_remote_test.go).
+  if(!button('Log out',section(remote)))throw Error('Log out not offered for an active session');
+  await fill('Remote node',node('77'));await waitIn(remote,'Disabled: login required');
+  await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
+  await wait('legacy reason',()=>contains(remote,'Disabled: legacy login reply; remote CLI disabled'),60000);
+  // Silent node: the request times out; the rest of the UI stays usable and the result is never success.
+  await fill('Remote node',node('88'));await waitIn(remote,'Disabled: login required');
+  await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
+  await wait('progress',()=>section(remote).querySelector('progress[aria-label="Remote operation progress"]'));
+  if(!button('Export reported settings (redacted)'))throw Error('Rest of the UI blocked during a remote operation');
+  await wait('no response',()=>contains(remote,'No response from remote node (timed out)'),120000);
+  if(contains(remote,'Logged in to Sim silent'))throw Error('Timeout rendered as success');
 
   step('remove radio with native confirmation');
   await fill('New radio ID','fourth');await click('Add radio');
@@ -203,6 +276,8 @@
   if(errors.length)throw Error(errors.join('; '));
   window.runtime.EventsEmit('meshbridge:native-smoke-result','PASS');
  } catch(e) {
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}`);
+  const radios=await window.go?.main?.Desktop?.Request('radios','default','').catch(x=>String(x));
+  const remotePanel=section('Remote administration')?.textContent??'(none)';
+  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; radios: ${radios}`);
  } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);}
 })();

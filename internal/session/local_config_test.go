@@ -40,7 +40,9 @@ func TestLocalConfigRoundTrip(t *testing.T) {
 			t.Fatal("revision from before the reboot accepted")
 		}
 	}
-	if reboots, commits := r.dev.Stats(); reboots != 3 || commits != 3 {
+	// node_info_broadcast_secs is not a reboot field: written directly.
+	// Position always reboots and min_wake_secs is a power reboot field.
+	if reboots, commits := r.dev.Stats(); reboots != 2 || commits != 2 {
 		t.Fatalf("reboots %d commits %d", reboots, commits)
 	}
 	if rep, e := m.ConfigurationReport(); e != nil || rep.Firmware != mt.SimulatorFirmware || rep.Model != "HELTEC_V3" {

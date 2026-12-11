@@ -388,7 +388,8 @@ func TestFirmwareEffects(t *testing.T) {
 		{"owner", mustMarshal(&pb.User{LongName: "A"}), mustMarshal(&pb.User{LongName: "B"}), true},
 		{"owner", mustMarshal(&pb.User{}), mustMarshal(&pb.User{IsUnmessagable: proto.Bool(false)}), true},
 	} {
-		got, err := RebootsWithoutTransaction(tc.section, tc.before, tc.after)
+		plan, err := PlanWrite(tc.section, tc.before, tc.after)
+		got := plan.Reboot && plan.Strategy == "transaction"
 		if err != nil || got != tc.want {
 			t.Errorf("%s %x->%x: %v %v", tc.section, tc.before, tc.after, got, err)
 		}
@@ -398,7 +399,32 @@ func TestFirmwareEffects(t *testing.T) {
 			t.Errorf("%s must drop Bluetooth on set", s)
 		}
 	}
-	if _, err := RebootsWithoutTransaction("config.device_ui", nil, nil); err == nil {
+	for _, tc := range []struct {
+		section  string
+		changed  []string
+		strategy string
+	}{
+		{"channel.4", []string{"settings.name", "settings.psk", "role"}, "direct"},
+		{"config.security", []string{"debug_log_api_enabled"}, "direct"},
+		{"module.statusmessage", []string{"node_status"}, "direct"},
+		{"config.display", []string{"heading_bold", "units"}, "direct"},
+		{"config.display", []string{"heading_bold", "flip_screen"}, "transaction"},
+		{"config.device", []string{"node_info_broadcast_secs"}, "direct"},
+		{"config.device", []string{"role"}, "transaction"},
+		{"config.lora", []string{"hop_limit", "tx_enabled"}, "direct"},
+		{"config.lora", []string{"modem_preset"}, "transaction"},
+		{"config.power", []string{"min_wake_secs"}, "transaction"},
+		{"config.position", []string{"gps_update_interval"}, "transaction"},
+		{"module.telemetry", []string{"device_update_interval"}, "transaction"},
+		{"owner", []string{"long_name"}, "transaction"},
+		{"owner", []string{"is_unmessagable"}, "transaction"},
+	} {
+		p, err := PlanChanges(tc.section, tc.changed)
+		if err != nil || p.Strategy != tc.strategy || p.Reboot != (tc.strategy == "transaction") || p.Citation == "" {
+			t.Errorf("%s %v: %+v %v", tc.section, tc.changed, p, err)
+		}
+	}
+	if _, err := PlanWrite("config.device_ui", nil, nil); err == nil {
 		t.Fatal("unsupported section has an effect")
 	}
 }

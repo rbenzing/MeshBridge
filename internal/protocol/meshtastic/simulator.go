@@ -53,6 +53,17 @@ type SimDevice struct {
 	down        bool
 	rebootCount uint32
 	commits     int
+	failNext    *pb.Routing_Error // see FailNextSet
+}
+
+// FailNextSet makes the next set_config/module_config/channel/owner request
+// fail without being applied: with a routing NAK carrying code, or, for code
+// 0, with no reply at all (a lost or timed-out request).
+func (d *SimDevice) FailNextSet(code uint32) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c := pb.Routing_Error(code)
+	d.failNext = &c
 }
 
 // NewSimDevice returns a simulated radio in its default configuration.
@@ -368,9 +379,13 @@ func (d *SimDevice) set(a *pb.AdminMessage, from uint32) (code pb.Routing_Error,
 		d.rebootLocked()
 		return pb.Routing_NONE, true
 	}
+	if f := d.failNext; f != nil {
+		d.failNext = nil
+		return *f, *f != pb.Routing_NONE
+	}
 	section, before, code := d.radio.apply(a)
 	if code == pb.Routing_NONE && section != "" && !d.editOpen {
-		if reboot, err := RebootsWithoutTransaction(section, before, d.radio.payload(section)); err == nil && reboot {
+		if plan, err := PlanWrite(section, before, d.radio.payload(section)); err == nil && plan.Reboot {
 			d.rebootLocked()
 		}
 	}

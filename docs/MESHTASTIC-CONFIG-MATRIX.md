@@ -36,22 +36,29 @@ radio yet.
    payload and an 8-byte session passkey (firmware renews it after 150 s and
    rejects it after 300 s). Revision, local node number and the expected values
    of every changed non-secret field must match this read.
-2. `BeginEditRequest` → `WriteSectionRequest` (`EditSection` output) → `CommitEditRequest`,
-   each with the passkey and each awaiting its routing ACK (a non-zero code is
-   a NAK, e.g. 36 ADMIN_BAD_SESSION_KEY, 32 BAD_REQUEST).
-3. **Every commit reboots the radio** in firmware v2.7.26 (`mt.CommitCitation`:
-   commit disables Bluetooth and calls saveChanges with its default
-   shouldReboot = true; it reboots after DEFAULT_REBOOT_SECONDS = 7 s). A write
-   therefore needs `confirmReboot`, network proofs are invalidated at once for
-   LoRa and channel writes, and the write is reported as verified only after the
-   hub's automatic reconnect restored the session, the radio reports a higher
-   reboot count and a fresh read matches. Otherwise the result is "written,
-   unverified"; nothing is retried.
+2. The server plans the write from the live payload and the firmware table
+   (`mt.PlanWrite`, "Firmware" column below); clients can preview it with
+   `POST /api/meshtastic/section/plan` but never supply it.
+   - **direct**: the section never reboots, or none of its reboot fields
+     changes. `WriteSectionRequest` → routing ACK → immediate readback in the
+     same session. No reboot, no reboot confirmation.
+   - **transaction**: the set would reboot anyway. `BeginEditRequest` → set →
+     `CommitEditRequest`, each acknowledged; commit always reboots in firmware
+     v2.7.26 (`mt.CommitCitation`, DEFAULT_REBOOT_SECONDS = 7 s), so the write
+     needs `confirmReboot` and automatic reconnect, and it is verified only after
+     the reconnect, a higher reboot count and a matching read. Otherwise the
+     result is "written, unverified"; nothing is retried.
+3. LoRa and channel writes refresh (direct) or invalidate (transaction) the
+   network proof at once.
 4. mqtt and serial module sets turn Bluetooth off even inside a transaction
    (AdminModule.cpp:934, 947), so they are refused over Bluetooth links.
+5. Only commit_edit_settings or a restart closes a firmware edit transaction
+   (AdminModule.cpp:330-339; no other writer of hasOpenEditTransaction). If a
+   set after begin is rejected, MeshBridge closes the transaction with the
+   (already confirmed) commit, which restarts the radio without changes; if
+   begin or set goes unanswered, writes to that radio are blocked until it
+   reports a restart.
 
-The "Firmware" column below gives the firmware's behaviour for a set without a
-transaction (MeshBridge never writes that way; the simulator models it).
 Locally connected clients (from = 0) are not passkey-checked by firmware
 v2.7.26; MeshBridge always echoes the passkey, which remote admin requires.
 
@@ -59,7 +66,7 @@ v2.7.26; MeshBridge always echoes the passkey, which remote admin requires.
 
 28 sections (channel slots counted once), 262 fields: 125 editable, 26 read-only, 111 unsupported; 6 secret.
 
-| Section | Section status | Editable | Read-only | Unsupported | Secret | Firmware v2.7.26 reboot after set outside a transaction (AdminModule.cpp) |
+| Section | Section status | Editable | Read-only | Unsupported | Secret | Firmware v2.7.26 reboot after a set without transaction (AdminModule.cpp) |
 |---|---|---|---|---|---|---|
 | [config.device](#configdevice) | editable | 8 | 2 | 2 | 0 | when-changed (button_gpio, buzzer_gpio, role, rebroadcast_mode); AdminModule.cpp:638, 653-658 |
 | [config.position](#configposition) | editable | 7 | 2 | 4 | 0 | always; AdminModule.cpp:638, 695-709 (requiresReboot never cleared) |

@@ -29,3 +29,7 @@
 0.6.20: Meshtastic device, position and power typed local config/read/write/readback and opt-in extended backup/restore implemented. 6 pass, 2 open, 11 blocked. No minor advancement.
 
 Handoff at 0.6.20: external connected Windows development environment and physical radios required for gate closure. See docs/HANDOFF.md, docs/GA-EXECUTION-PLAN.md and agents/. No status or version changes.
+
+**Owner override (2026-12-10):** the project owner directed that 0.7.0 (`maps-topology`) code begin before the 0.1–0.6 gates close, because physical radios are not available. 0.7 work is tracked as *code complete, verification pending*. The ledger and `scripts/milestone_gate.py` are unchanged: `maps-topology` remains `open` until its own evidence is reviewed, and the 0.7.0 milestone cannot be signed off or released while any earlier criterion is not `pass`. Application patch versions continue as 0.6.x until the earlier gates close.
+
+**License:** relicensed to GPL-3.0-only from 0.6.21 (owner decision, 2026-12-10), because the generated Meshtastic protobuf code is GPL-3.0.

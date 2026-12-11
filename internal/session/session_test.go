@@ -69,7 +69,8 @@ func TestMeshCoreSession(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	s := m.Snapshot(0)
-	if !s.Ready || s.MeshCore == nil || len(s.MeshCore.Contacts) != 1 {
+	// The simulator saves "Demo peer" (first by key) plus four ACK-behaviour contacts.
+	if !s.Ready || s.MeshCore == nil || len(s.MeshCore.Contacts) != 5 || s.MeshCore.Contacts[0].Name != "Demo peer" {
 		t.Fatalf("%+v", s)
 	}
 	if m.Send([]byte("raw")) == nil {

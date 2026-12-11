@@ -82,10 +82,38 @@ Timeouts:
 - Every other route keeps its existing timeout (bridge: 30 s).
 - On a route timeout the outcome is uncertain. Refresh before retrying.
 
+## Simulator
+
+The simulator is a synthetic companion reporting `FIRMWARE_VER_CODE` 14, with fixed keys: each key is one byte repeated 32 times. It answers every implemented command with the pinned layouts. It is not a substitute for firmware interoperability tests.
+
+**Connection:** The `simulator` transport (`meshcore.Simulate()`) saves these chat contacts (role 1), listed in key order:
+
+| Contact | Key (byte ×32) | Behaviour on a direct message |
+|---|---|---|
+| Demo peer | `22` | Normal ACK right after RESP_CODE_SENT (`mesh acknowledged`). A channel send gets one `Demo channel reply` on channel 0. |
+| Sim no-ACK | `a1` | Never pushes PUSH_CODE_SEND_CONFIRMED, like an unreachable recipient. Shows `ACK timeout; delivery unconfirmed` after the 10 s minimum deadline plus up to one 2 s tick (about 10–12 s). `acks.timedOut` +1. |
+| Sim late-ACK | `a2` | Pushes the ACK 15 s after RESP_CODE_SENT. Shows the timeout label first (about 10–12 s), then `mesh acknowledged after ACK timeout`. `acks.timedOut` +1 and `acks.late` +1. |
+| Sim duplicate-ACK | `a3` | Pushes the same ACK tag twice. Shows `mesh acknowledged` once; the second push is counted in `acks.duplicate` and never credited to another message. Firmware basis: two expected-ACK table entries holding one tag, each cleared on its own match (MyMesh.cpp:411-421). |
+| Sim DM reply | `a4` | Normal ACK, then queues an incoming direct message `Reply: <your text>` from this contact (RESP_CODE_CONTACT_MSG_RECV_V3 with PUSH_CODE_MSG_WAITING, MyMesh.cpp:427-460). |
+
+**Pending advert:** Demo pending (key `33`) is offered once manual contact approval is enabled.
+
+**Remote nodes:** The default simulator has no repeater, room server or sensor contacts; the desktop smoke relies on this. `meshcore.SimulateWithRemoteNodes()`, used by Go integration tests, adds these on top of the contacts above:
+
+| Node | Key (byte ×32) | Behaviour |
+|---|---|---|
+| Sim repeater | `44` | Firmware level 2; full status, telemetry and CLI |
+| Sim room | `55` | Firmware level 1 |
+| Sim sensor | `66` | Login and telemetry only |
+| Sim legacy | `77` | Repeater with an 8-byte legacy login reply |
+| Sim silent | `88` | Repeater that never answers (remote timeout) |
+| Sim unknown | `99` | Type 9, so all remote capabilities are disabled |
+
+The simulated passwords are `sim-admin` (admin) and `sim-guest`.
+
 ## Limits
 
 - Hardware interoperability is unverified. Test fixtures are synthetic, not captures from hardware.
-- `meshcore.SimulateWithRemoteNodes()` provides simulated remote nodes for tests. The `simulator` transport still uses the plain companion simulator.
 
 References:
 - https://docs.meshcore.io/companion_protocol/

@@ -22,6 +22,9 @@ const (
 	// sends unsolicited direct messages; SimOffline is listed but unreachable.
 	SimChatty  = 0x13572468
 	SimOffline = 0x0badc0de
+	// SimDistant is several hops away: the local node hears a relay rebroadcast
+	// (implicit ACK) but no destination ACK arrives.
+	SimDistant = 0x0d15ea5e
 	// SimUnsolicitedEvery is how many client texts on one connection trigger
 	// one unsolicited direct message from SimChatty.
 	SimUnsolicitedEvery = 4
@@ -290,6 +293,8 @@ func (d *SimDevice) sync(nonce uint32, send func(*pb.FromRadio)) {
 		User: &pb.User{Id: "!13572468", LongName: "Chatty peer", ShortName: "CHAT"}}}})
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimOffline,
 		User: &pb.User{Id: "!0badc0de", LongName: "Offline node", ShortName: "OFFL"}}}})
+	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_NodeInfo{NodeInfo: &pb.NodeInfo{Num: SimDistant, HopsAway: proto.Uint32(3),
+		User: &pb.User{Id: "!0d15ea5e", LongName: "Distant node", ShortName: "DIST"}}}})
 	send(&pb.FromRadio{PayloadVariant: &pb.FromRadio_Metadata{Metadata: &pb.DeviceMetadata{FirmwareVersion: SimulatorFirmware, HwModel: r.owner.HwModel}}})
 	for _, ch := range r.channels {
 		if ch.GetRole() != pb.Channel_DISABLED {
@@ -521,6 +526,9 @@ func simRouting(from, to, requestID, channel uint32, reason pb.Routing_Error) *p
 //     destination's ReliableRouter::sniffReceived returns an ACK, Routing
 //     error_reason NONE from the destination (ReliableRouter.cpp:96-111),
 //     followed by an "Echo: <text>" direct reply from that node;
+//   - direct with want_ack to Distant node (3 hops): the local node hears a
+//     relay rebroadcast and generates an implicit ACK, Routing NONE from the
+//     local node (ReliableRouter.cpp:54-57); no destination ACK, no echo;
 //   - direct to any other node (Offline node or unknown): no node answers, so
 //     after NUM_RELIABLE_RETX attempts the local node's
 //     NextHopRouter::doRetransmissions returns MAX_RETRANSMIT from the local
@@ -544,6 +552,10 @@ func (d *SimDevice) text(pkt *pb.MeshPacket, local uint32, send func(*pb.FromRad
 			send(simRouting(to, local, id, ch, pb.Routing_NONE))
 		}
 		send(simText(to, local, id+1, 0, "Echo: "+payload))
+	case to == SimDistant:
+		if pkt.GetWantAck() {
+			send(simRouting(local, local, id, ch, pb.Routing_NONE))
+		}
 	default:
 		if pkt.GetWantAck() {
 			send(simRouting(local, local, id, ch, pb.Routing_MAX_RETRANSMIT))

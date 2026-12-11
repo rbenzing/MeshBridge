@@ -341,18 +341,16 @@ func (m *Manager) updateLocked(p []byte) {
 			m.appendMessage(*u.Message)
 		}
 	case "routing":
+		// Direct messages only (broadcasts are never acknowledged); labels and
+		// transitions in meshtastic_delivery.go.
 		for i := range m.messages {
 			a := &m.messages[i]
-			if a.Outgoing && a.ID == u.RequestID && u.RequestID != 0 &&
-				u.RoutingTo == m.local && uint32(a.Channel) == u.RoutingChannel &&
-				(u.RoutingFrom == m.local || u.RoutingFrom == a.To) &&
-				(a.Status == "submitting" || a.Status == "submitted to transport" || a.Status == "send failed or uncertain") {
-				if u.RoutingCode == 0 {
-					a.Status = "radio routing acknowledgment"
-				} else {
-					a.Status = fmt.Sprintf("routing error %d", u.RoutingCode)
+			if a.Outgoing && a.To != mt.Broadcast && a.ID == u.RequestID && u.RequestID != 0 &&
+				u.RoutingTo == m.local && uint32(a.Channel) == u.RoutingChannel {
+				if next, ok := nextDelivery(a.Status, u.RoutingCode, u.RoutingFrom == a.To); ok {
+					a.Status = next
+					m.observeLocked(*a)
 				}
-				m.observeLocked(*a)
 			}
 		}
 	case "reboot":

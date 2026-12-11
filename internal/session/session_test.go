@@ -39,8 +39,8 @@ func TestMeshtasticSimulator(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	s := m.Snapshot(0)
-	// Simulated nodes: local, Demo peer, Chatty peer and Offline node.
-	if !s.Ready || len(s.Nodes) != 4 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
+	// Simulated nodes: local, Demo peer, Chatty peer, Offline node and Distant node.
+	if !s.Ready || len(s.Nodes) != 5 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
 		t.Fatalf("%+v", s)
 	}
 	if e := m.Send([]byte("raw")); e == nil {

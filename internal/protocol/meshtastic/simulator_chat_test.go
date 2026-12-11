@@ -49,15 +49,19 @@ func TestSimulatorChatTraffic(t *testing.T) {
 	if u := expect(routing(2000)); u.RoutingCode != uint64(pb.Routing_MAX_RETRANSMIT) || u.RoutingFrom != simLocal || u.RoutingTo != simLocal {
 		t.Fatalf("%+v", u)
 	}
+	send(SimDistant, 2500, "far") // implicit ACK from the local node only
+	if u := expect(routing(2500)); u.RoutingCode != 0 || u.RoutingFrom != simLocal || u.RoutingTo != simLocal {
+		t.Fatalf("%+v", u)
+	}
 	send(Broadcast, 3000, "all") // no ACK for broadcasts
 	expect(text(simPeer, simLocal, "Echo: all"))
 	expect(text(SimChatty, Broadcast, "Chatty peer heard: all"))
-	send(SimChatty, 4000, "four") // the fourth text also triggers an unsolicited DM
+	expect(text(SimChatty, simLocal, "Unsolicited #1 from Chatty peer")) // fourth text on this connection
+	send(SimChatty, 4000, "five")
 	if u := expect(routing(4000)); u.RoutingFrom != SimChatty || u.RoutingCode != 0 {
 		t.Fatalf("%+v", u)
 	}
-	expect(text(SimChatty, simLocal, "Echo: four"))
-	expect(text(SimChatty, simLocal, "Unsolicited #1 from Chatty peer"))
+	expect(text(SimChatty, simLocal, "Echo: five"))
 	select {
 	case u := <-c.updates:
 		t.Fatalf("unexpected extra traffic %+v", u)

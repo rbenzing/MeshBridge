@@ -1,0 +1,11 @@
+firmware-heltec-v3-2.7.26.54e0d8d.mt.json
+
+Upstream:  Meshtastic firmware release v2.7.26.54e0d8d
+           https://github.com/meshtastic/firmware/releases/tag/v2.7.26.54e0d8d
+           (tag commit 54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb, GPL-3.0)
+Asset:     firmware-esp32s3-2.7.26.54e0d8d.zip, entry
+           firmware-heltec-v3-2.7.26.54e0d8d.mt.json (2205 bytes; zip CRC-32 3109587928)
+Retrieved: 2026-12-11 by HTTP range requests against the release asset; bytes unchanged.
+SHA-256:   532d896dfe7cee14955b6719f7b386e24a4a22c2fd3bf44871063d81f6808e0a
+Use:       import-mapping tests. Its MD5 values describe the real release binaries,
+           which are not vendored; tests substitute synthetic files.

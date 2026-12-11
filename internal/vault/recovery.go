@@ -24,7 +24,7 @@ const recoverySize = recoveryHeader + 32 + 16
 // purposes are the encrypted stores whose keys can be backed up. A bundle
 // records its purpose as the 1-based position in this list, so entries are
 // only ever appended. internal/application.KeyFiles maps each to its key file.
-var purposes = []string{"chat", "profiles", "observations"}
+var purposes = []string{"chat", "profiles", "observations", "audit"}
 
 // Purposes returns every key purpose, in bundle-byte order.
 func Purposes() []string { return append([]string(nil), purposes...) }

@@ -12,7 +12,7 @@ import (
 // clock is a test clock that may be read concurrently.
 type clock struct{ ns atomic.Int64 }
 
-func (c *clock) now() time.Time         { return time.Unix(0, c.ns.Load()) }
+func (c *clock) now() time.Time          { return time.Unix(0, c.ns.Load()) }
 func (c *clock) advance(d time.Duration) { c.ns.Add(int64(d)) }
 
 func testAuthority() (*Authority, *clock) {

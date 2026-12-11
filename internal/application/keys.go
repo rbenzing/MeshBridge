@@ -27,6 +27,7 @@ func KeyFiles(historyFile, profileFile string) ([]KeyFile, error) {
 		{Purpose: "chat", Path: hp + ".sqlite3.key"},
 		{Purpose: "profiles", Path: pp + ".sqlite3.key"},
 		{Purpose: "observations", Path: op + ".key"},
+		{Purpose: "audit", Path: auditPath(hp) + ".key"},
 	}, nil
 }
 

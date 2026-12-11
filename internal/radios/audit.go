@@ -85,7 +85,9 @@ var sentRules = []rule{
 	{"response", audit.Unverified, "unverified"},
 	{"timeout", audit.Unverified, "unverified"},
 	{"timed out", audit.Unverified, "unverified"},
-	{"session closed", audit.Unverified, "unverified"},
+	{"closed", audit.Unverified, "unverified"},
+	{"broken pipe", audit.Unverified, "unverified"},
+	{"eof", audit.Unverified, "unverified"},
 	// The radio refused the write.
 	{"rejected", audit.Failed, "radio-rejected"},
 }
@@ -113,6 +115,7 @@ var refusalRules = []rule{
 	{"login", audit.Refused, "unavailable"},
 	{"logged in", audit.Refused, "unavailable"},
 	{"not validated", audit.Refused, "unsupported"},
+	{"allowlisted", audit.Refused, "unsupported"},
 	{"unsupported", audit.Refused, "unsupported"},
 	{"not supported", audit.Refused, "unsupported"},
 	{"require", audit.Refused, "unsupported"},
@@ -120,6 +123,7 @@ var refusalRules = []rule{
 	{"must", audit.Refused, "validation"},
 	{"unknown", audit.Refused, "validation"},
 	{"ambiguous", audit.Refused, "validation"},
+	{"undefined", audit.Refused, "validation"},
 	{"too large", audit.Refused, "validation"},
 	{"too long", audit.Refused, "validation"},
 	{"exceed", audit.Refused, "validation"},
@@ -131,6 +135,7 @@ var refusalRules = []rule{
 	{"read-only", audit.Refused, "validation"},
 	{"not exactly representable", audit.Refused, "validation"},
 	{"not reported", audit.Refused, "validation"},
+	{"not an allowed", audit.Refused, "validation"},
 	{"not saved", audit.Refused, "validation"},
 	{"already saved", audit.Refused, "validation"},
 	{"this radio", audit.Refused, "validation"},
@@ -270,6 +275,21 @@ func changedKeys[V any](m map[string]V) []string {
 func meshtasticFinal(r session.MeshtasticEditResult) audit.Final {
 	return audit.Final{Before: r.Before.SectionView, After: r.After.SectionView,
 		Plan: &audit.Plan{Strategy: r.Plan.Strategy, Reboot: r.Plan.Reboot, Rebooted: r.Rebooted, Reason: r.Plan.Reason}}
+}
+
+// CurrentDevice returns the opaque audit device ID of the device connected
+// to radio e.
+func (h *Hub) CurrentDevice(e *Entry) (string, error) {
+	store := h.Audit()
+	if store == nil {
+		return "", errors.New("audit store unavailable")
+	}
+	s := e.Manager.Snapshot(0)
+	id := identityOf(s, s.Spec.Protocol)
+	if id == "" {
+		return "", errors.New("no synchronized radio: connect it, or choose a device from the inventory")
+	}
+	return store.DeviceID(s.Spec.Protocol, id), nil
 }
 
 // recordInventory updates the inventory for a ready session; failures are

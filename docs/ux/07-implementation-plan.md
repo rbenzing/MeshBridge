@@ -502,3 +502,7 @@ session spec is unchanged).
 | Observe split changes the browser host by accident | `mountObserve` composition test comparing host DOM snapshots before/after; `observe_ui_smoke.py` host part |
 | Review dialog adds a step users find slow | Single review for all dirty units on the page; `Ctrl+S`; no second confirmation |
 | WebView2 differences from Chromium in Playwright | Native smoke remains the gate for WebView2 behaviour; theme and zoom verified manually per 06 §4.4 |
+
+## 13. Coordinator decisions (2026-12-11)
+
+D1, D3, D4, D5, D6, D7, D8, D9, D10, D11 and D12 are accepted as recommended. D2 (notifications reset to off at every launch) is an owner privacy decision; until the owner decides, current behaviour is kept and the UI states it. D10 is satisfied: the 0.7 desktop UI was merged to `main` at `bd0d2eb`. Implementation proceeds in the §6 order, one engineer on S0–S3, then S4, then S5 and the work packages in parallel.

@@ -1,0 +1,38 @@
+MeshBridge 0.6.21 security - BLE native write/read buffer ownership
+Base commit: 29ccc7a (uncommitted working-tree change to internal/transport/ble_native.go)
+Environment: Windows 11 Pro x64; go version go1.27.5 windows/amd64; GOTOOLCHAIN=local; no cgo (race detector unavailable)
+Backend: in-process fake GATT backend (no radio, Bluetooth radio off). Payload is a synthetic canary, not a real credential.
+
+$ go test -count=1 -v -run "TestNativeBLEWrite|TestNativeBLERead|TestAwaitOwned|TestNativeBLEDisconnectMidWrite" ./internal/transport/
+=== RUN   TestNativeBLEWriteUsesLinkOwnedBufferAndZeroesIt
+--- PASS: TestNativeBLEWriteUsesLinkOwnedBufferAndZeroesIt (0.00s)
+=== RUN   TestNativeBLEWriteTimeoutZeroesBufferOnLateReturn
+--- PASS: TestNativeBLEWriteTimeoutZeroesBufferOnLateReturn (0.00s)
+=== RUN   TestNativeBLEWriteCancelledByLinkFailureZeroesBuffer
+--- PASS: TestNativeBLEWriteCancelledByLinkFailureZeroesBuffer (0.00s)
+=== RUN   TestNativeBLEReadTimeoutZeroesLateData
+--- PASS: TestNativeBLEReadTimeoutZeroesLateData (0.00s)
+=== RUN   TestNativeBLEReadBufferZeroedAfterDelivery
+--- PASS: TestNativeBLEReadBufferZeroedAfterDelivery (0.00s)
+=== RUN   TestAwaitOwnedClearsOnlyAbandonedBuffers
+--- PASS: TestAwaitOwnedClearsOnlyAbandonedBuffers (0.00s)
+=== RUN   TestNativeBLEDisconnectMidWriteIsNotRetried
+--- PASS: TestNativeBLEDisconnectMidWriteIsNotRetried (0.00s)
+=== RUN   TestNativeBLEWriteTimeoutClosesLink
+--- PASS: TestNativeBLEWriteTimeoutClosesLink (0.20s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/transport	0.480s
+
+exit code: 0
+
+$ go test -count=1 ./internal/transport/...
+ok  	github.com/rbenzing/meshbridge/internal/transport	3.642s
+
+exit code: 0
+
+$ go vet ./internal/transport/...
+exit code: 0
+
+$ gofmt -l internal/transport
+(no output)
+

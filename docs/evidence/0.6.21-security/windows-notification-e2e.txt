@@ -1,0 +1,85 @@
+MeshBridge 0.6.21 security - native Windows notification verification
+Gate: notifications-and-network-identity (0.6.0). No gate status changed.
+Source: base commit 29ccc7a plus the uncommitted 0.6.21-security working tree (committed with this file).
+Environment: Microsoft Windows 11 Pro 10.0.26300 x64; go1.27.5 windows/amd64 (GOTOOLCHAIN=local); Windows PowerShell 5.1.26100; no radios; Bluetooth radio off.
+Production path exercised: application.Open -> Bridge "notifications/set" -> notify.Service -> notify.OpenPlatform (Shell_NotifyIconW),
+with two simulated Meshtastic radios whose echoes are archived as unread arrivals.
+OS-side observation, independent of MeshBridge code:
+  - Windows notification platform: Windows.UI.Notifications.Management.UserNotificationListener (access status "Allowed"),
+    queried by PowerShell; only notifications whose app display name equals the test executable are read or printed.
+  - Shell: EnumWindows (window titled "MeshBridge Notifications" owned by the process) and Shell_NotifyIconGetRect (icon registered).
+Content check: notification texts must be exactly ["MeshBridge", "<n> new mesh message(s). Open MeshBridge to view."] and contain
+none of: message text canary, "Echo", radio id canary, simulator address canary, "default", sender/local node ids, channel name,
+node long/short names. No personal data is recorded below (synthetic simulator content only).
+
+Run 1 (gate enabled)
+$ MESHBRIDGE_WINDOWS_NOTIFY_E2E=1 go test -count=1 -v -run "TestWindowsNative|TestWindowsNotificationHelper" ./internal/application/
+=== RUN   TestWindowsNativeNotificationE2E
+    notify_windows_e2e_test.go:342: opt-out (default): arrivals on both radios produce no OS notification and no icon
+    notify_windows_e2e_test.go:355: opt-in: icon registered with the shell; earlier arrivals are not replayed
+    notify_windows_e2e_test.go:367: all-radio unread: one arrival on each radio is reported as a content-free count
+    notify_windows_e2e_test.go:379: OS notification 25762 from "application.test.exe": ["MeshBridge" "2 new mesh message(s). Open MeshBridge to view."]
+    notify_windows_e2e_test.go:385: opt-out: disabling removes icon, window and the delivered notifications; later arrivals are silent
+    notify_windows_e2e_test.go:399: shutdown: application Close removes the icon and the delivered notification
+--- PASS: TestWindowsNativeNotificationE2E (29.49s)
+=== RUN   TestWindowsNativeNotificationProcessExit
+=== RUN   TestWindowsNativeNotificationProcessExit/close
+    notify_windows_e2e_test.go:488: close exit: shell reports no icon; notification withdrawn 6 s after exit
+=== RUN   TestWindowsNativeNotificationProcessExit/abrupt
+    notify_windows_e2e_test.go:488: abrupt exit: shell reports no icon; notification withdrawn 6 s after exit
+--- PASS: TestWindowsNativeNotificationProcessExit (17.64s)
+    --- PASS: TestWindowsNativeNotificationProcessExit/close (9.00s)
+    --- PASS: TestWindowsNativeNotificationProcessExit/abrupt (8.64s)
+=== RUN   TestWindowsNotificationHelperProcess
+    notify_windows_e2e_test.go:496: helper process only
+--- SKIP: TestWindowsNotificationHelperProcess (0.00s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/application	47.500s
+exit code: 0
+
+Run 2 (gate unset: must skip and say so)
+$ go test -count=1 -v -run "TestWindowsNative" ./internal/application/
+=== RUN   TestWindowsNativeNotificationE2E
+    notify_windows_e2e_test.go:314: skipped: set MESHBRIDGE_WINDOWS_NOTIFY_E2E=1 to show real Windows notifications and verify them from the OS side
+--- SKIP: TestWindowsNativeNotificationE2E (0.00s)
+=== RUN   TestWindowsNativeNotificationProcessExit
+    notify_windows_e2e_test.go:314: skipped: set MESHBRIDGE_WINDOWS_NOTIFY_E2E=1 to show real Windows notifications and verify them from the OS side
+--- SKIP: TestWindowsNativeNotificationProcessExit (0.00s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/application	0.361s
+exit code: 0
+
+Unit lifecycle tests (fake sink: opt-out never opens the OS sink, baseline/no replay, idempotent enable, counter reset, open failure, shutdown releases sink and rejects later preference changes, Close unblocks a concurrent Enable)
+$ go test -count=1 -v ./internal/notify/
+=== RUN   TestDisabledByDefaultNeverOpensSink
+--- PASS: TestDisabledByDefaultNeverOpensSink (0.03s)
+=== RUN   TestEnableBaselineAndIdempotence
+--- PASS: TestEnableBaselineAndIdempotence (0.04s)
+=== RUN   TestCounterResetDoesNotNotify
+--- PASS: TestCounterResetDoesNotNotify (0.03s)
+=== RUN   TestOpenFailureReported
+--- PASS: TestOpenFailureReported (0.00s)
+=== RUN   TestCloseReleasesSinkAndRejectsEnable
+--- PASS: TestCloseReleasesSinkAndRejectsEnable (0.02s)
+=== RUN   TestCloseUnblocksConcurrentEnable
+--- PASS: TestCloseUnblocksConcurrentEnable (0.02s)
+=== RUN   TestOptInCoalesceAndDisable
+--- PASS: TestOptInCoalesceAndDisable (0.04s)
+=== RUN   TestNotificationFailureDisables
+--- PASS: TestNotificationFailureDisables (0.01s)
+PASS
+ok  	github.com/rbenzing/meshbridge/internal/notify	0.389s
+exit code: 0
+Repeatability: go test -count=20 ./internal/notify/ -> ok (exit 0)
+
+Manual probe observations (temporary probe test, removed before commit; same machine):
+  - A notification submitted with Shell_NotifyIconW is held by the platform as a toast attributed to the executable name
+    (e.g. "notify.test.exe"), texts ["MeshBridge" | "7 new mesh message(s). Open MeshBridge to view."].
+  - After NIM_DELETE (sink Close) the platform withdrew the notification about 6 s after it was shown (end of the banner period),
+    not immediately; the e2e test therefore waits up to 30 s (60 s after process exit).
+  - After an abrupt exit without Close, Shell_NotifyIconGetRect reports no icon for the dead window (hr=0x80004005) and the
+    notification was withdrawn within 30 s. Shell_NotifyIconGetRect cannot exclude a stale icon image that Explorer draws until hovered.
+
+Not proven here: the packaged Wails desktop executable (not built in this run); pixels of the banner (Do Not Disturb or per-app
+settings could suppress the banner while the platform still holds the notification); click/focus behaviour (none is implemented:
+the icon registers no callback message).

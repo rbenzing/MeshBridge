@@ -209,6 +209,28 @@ func networkSection(section string) bool {
 	return section == "config.lora" || strings.HasPrefix(section, "channel.")
 }
 
+// invalidateNetwork discards the network proof material of a radio-network
+// section before its set is sent, in session generation g. Once the set may
+// have reached the radio the old proof is stale whatever the outcome (lost
+// acknowledgement, failed or mismatched readback, rejected commit); only a
+// verified readback or a fresh synchronization restores a proof.
+func (m *Manager) invalidateNetwork(g uint64, section string) {
+	if !networkSection(section) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.generation != g {
+		return
+	}
+	if section == "config.lora" {
+		m.networkLoRa = ""
+	} else if i, err := strconv.Atoi(strings.TrimPrefix(section, "channel.")); err == nil && m.networkSlots != nil {
+		m.networkSlots[uint8(i)] = ""
+	}
+	m.network = ""
+}
+
 // prepared is a validated edit on a fresh read; the caller holds displayMu.
 type prepared struct {
 	s      adminSnapshot
@@ -327,6 +349,7 @@ func (m *Manager) WriteMeshtastic(edit MeshtasticEdit, canReconnect bool) (Mesht
 // verifies it with an immediate readback in the same session.
 func (m *Manager) writeDirect(edit MeshtasticEdit, p *prepared) (*MeshtasticEditResult, error) {
 	s := p.s
+	m.invalidateNetwork(s.g, edit.Section)
 	if _, e := m.adminExchange(s.g, s.local, "", func(id uint32) ([]byte, error) {
 		return mt.WriteSectionRequest(s.local, id, edit.Section, p.out, p.reply.Passkey)
 	}); e != nil {
@@ -378,6 +401,8 @@ func (m *Manager) writeTransaction(edit MeshtasticEdit, p *prepared) (*Meshtasti
 		m.blockTransaction()
 		return nil, fmt.Errorf("not written: begin_edit_settings unacknowledged (%v); %s", e, blockedText)
 	}
+	// Radio-network settings change: invalidate network proofs before the set.
+	m.invalidateNetwork(s.g, edit.Section)
 	if e := send(func(id uint32) ([]byte, error) {
 		return mt.WriteSectionRequest(s.local, id, edit.Section, p.out, p.reply.Passkey)
 	}); e != nil {
@@ -393,10 +418,6 @@ func (m *Manager) writeTransaction(edit MeshtasticEdit, p *prepared) (*Meshtasti
 	m.mu.Lock()
 	if m.generation == s.g {
 		m.mta.pending = true
-		if networkSection(edit.Section) {
-			// Radio-network settings change: invalidate network proofs now.
-			m.networkLoRa, m.network = "", ""
-		}
 	}
 	rc := m.mta.rebootCount
 	if m.mta.rebootGen != s.g {

@@ -1,13 +1,9 @@
 MeshBridge QA evidence: runtime-chat-validation (0.6 milestone), browser portion
 ================================================================================
 Role: independent QA (agents/08-qa-release.md). Gate status NOT changed by this evidence.
+Two run sets are kept: set 2 (current, below) and set 1 (history, at the end; files in this directory's root).
 
-Source
-  Product source: 29ccc7aa8bd61865b3c795c225635a70188c6e00 (main), application version 0.6.20, unmodified.
-  Suite: test/e2e_browser_chat.py + test/e2e/harness.py, added in the commit that contains this file
-  (parent 29ccc7a). Runs were made from this exact working tree (product files unchanged, suite uncommitted).
-
-Environment (all local, no radios attached; simulators only)
+Environment (both sets; all local, no radios attached; simulators only)
   OS: Windows 11 Pro x64, Microsoft Windows [Version 10.0.26300.9974]
   Go 1.27.5 windows/amd64 (portable, GOTOOLCHAIN=local); host built by the suite with `go build ./cmd/meshbridge`
   Python 3.14.10 (scratch venv outside the repo); Playwright for Python 1.66.0 (pinned)
@@ -16,90 +12,119 @@ Environment (all local, no radios attached; simulators only)
     29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c; not committed; the suite asserts axe.version)
   Node 24.22.1 (npm, only to fetch axe-core)
 
-Command (run three times, sequentially)
+Command (each run set: three sequential runs)
   PLAYWRIGHT_BROWSERS_PATH=<scratch>/ms-playwright \
   python test/e2e_browser_chat.py --axe <scratch>/axe.min.js --evidence <scratch>/runN
   Each test launches the compiled host with -no-browser -profiles/-history on a fresh temporary directory,
   opens the "Local session:" URL (token in the fragment) and acts through the DOM. The API is read only
   (GET) for final-state assertions. Hosts are stopped with CTRL_BREAK and must exit 0.
 
-Results (exit codes in exit-codes.txt; per-test detail in runN-results.json; console in runN-console.log)
-  run1 exit 1, run2 exit 1, run3 exit 1: identical outcome in all three runs (8 PASS, 1 FAIL, 0 skipped).
-  No flakiness observed: no test changed outcome between runs; durations varied by <2 s.
+================================================================================
+SET 2 (current): main 89d04a5 merged (Meshtastic delivery labels, simulator ACK outcomes and incoming DMs,
+BLE lease fix), application version 0.6.20, product code unmodified by QA. Files: set2-89d04a5/.
+Suite changes are in the commit that contains this file.
+================================================================================
+Results: run1 exit 1, run2 exit 1, run3 exit 1 (set2-89d04a5/exit-codes.txt). Identical outcome in all three
+runs: 10 PASS, 2 FAIL (both product defects, see D1 and D3), 0 skipped. No flakiness; durations varied by < 1.5 s.
 
-  Scenario                                                         run1 run2 run3
-  01 multi-radio isolation (2x Meshtastic + MeshCore at once)      PASS PASS PASS
-  02 Meshtastic channel+direct, out+in, labels, one frame/send      PASS PASS PASS
-  03 MeshCore channel+direct, ACK labels, unknown/ambiguous refused PASS PASS PASS
-  04 history search, unread (per radio + all), mark read,           PASS PASS PASS
-     delete with confirm (dismiss/accept), export page JSON,
-     "(redacted)" settings-report exports
-  05 offline outbox -> host restart -> reconnect (no auto send)     PASS PASS PASS
-     -> explicit release (dismiss then accept); history, deletions
-     and profiles persist across restart; re-added radio ID history
-  06 wrong-radio (protocol switch), same-identity twin radio,      PASS PASS PASS
-     stale identity from a second tab refused
-  07 network identity change (MeshCore slot write via UI) blocks    PASS PASS PASS
-     old draft; reconnect restores proof; release sends once
-  08 accessibility: axe-core on 3 views                             FAIL FAIL FAIL (product defect D1)
-  09 keyboard-only: tab order, visible focus, keyboard send+queue   PASS PASS PASS
+  Scenario                                                                 run1 run2 run3
+  01 multi-radio isolation (2x Meshtastic + MeshCore at once)              PASS PASS PASS
+  02 Meshtastic delivery labels, live view + history: broadcast            PASS PASS PASS
+     (submitted, never acknowledged), destination ACK (Demo + Chatty peer),
+     implicit ACK (Distant node, "relayed ... delivery unconfirmed", no echo),
+     routing failure MAX_RETRANSMIT (Offline node and an unknown ID), outbox
+     release with destination ACK; malformed IDs refused; frame count proven
+  03 MeshCore channel+direct, ACK labels, unknown/ambiguous refused         PASS PASS PASS
+  04 history search, unread (per radio + all), mark read, delete            PASS PASS PASS
+     with confirm, export page JSON, "(redacted)" settings reports
+  05 offline outbox -> host restart -> reconnect (no auto send)             PASS PASS PASS
+     -> explicit release; history, deletions, profiles persist
+  06 wrong-radio, same-identity twin radio, stale identity refused          PASS PASS PASS
+  07 MeshCore network identity change blocks old draft; reconnect           PASS PASS PASS
+  08 accessibility: axe-core on 3 views                                     FAIL FAIL FAIL (D1)
+  09 keyboard-only: tab order, visible focus, keyboard send + queue         PASS PASS PASS
+  10 incoming Meshtastic channel posts (Chatty peer) and DMs (echo,         PASS PASS PASS
+     unsolicited), incoming MeshCore DM ("Reply:" from Sim DM reply);
+     per-radio and all-radio unread updating step by step; mark read per radio
+  11 MeshCore ACK outcomes: no-ACK -> "ACK timeout; delivery unconfirmed"    PASS PASS PASS
+     (stays so); late ACK -> timeout shown first, then "mesh acknowledged
+     after ACK timeout"; duplicate ACK -> acknowledged once; counters via
+     GET state exactly {duplicate 1, late 1, timedOut 2, others 0}
+  12 broadcast history label matches docs/DEVICE-SETTINGS.md                FAIL FAIL FAIL (D3)
 
-What "exactly one frame" means here
-  Structured protocol writes are not logged to the raw console (internal/session/session.go:505-507 logs
-  "tx" only for raw mode), so the browser cannot count frames directly. Exactly-once is asserted from:
-  one outgoing record (live state and history) per send; exactly one simulator response per received frame
-  after a 2.5-3 s settle (Meshtastic echo; MeshCore channel reply; MeshCore direct ACK); MeshCore ACK
-  counters early/duplicate/unknown/late/timedOut/ambiguous/overflowed all 0. Limitation: the Meshtastic
-  receive path drops packets with a repeated (ID, From) (session.go:336-339), so a byte-identical
-  retransmission of the same packet ID would not produce a visible second echo.
+Exactly one outgoing frame per send (set 2)
+  Meshtastic: the simulator DMs "Unsolicited #n from Chatty peer" after every 4th text frame it receives on a
+  connection. Test 02 sends 7 texts (one per case: broadcast, Demo, Chatty, Distant, Offline, unknown ID,
+  outbox release) and asserts #1 is present and #2 absent after a settle: any extra frame would make 8 and
+  produce #2. Test 10 checks #1 only after 4 sends. In addition every case asserts one outgoing record (live
+  state and history) and the exact number of echoes/channel replies (1, or 0 for Distant/Offline/unknown).
+  This replaces set 1's limitation: a byte-identical retransmission is now counted by the simulator.
+  MeshCore: one outgoing record per send, one channel reply per channel send, and ACK counters checked exactly
+  (test 03/10: all 0; test 11: only the simulator's own duplicate, the late ACK and the two timeouts).
 
-Defects found
-  D1 (accessibility, serious, WCAG 4.1.2, axe rule aria-prohibited-attr): aria-label on elements with a
-     generic role: <pre id="log" aria-label="Radio console">, <div id="historyRecords" aria-label="Saved messages">,
-     <div id="messages" aria-label="Messages">, <div id="coreMessages" aria-label="MeshCore messages">
-     (and the same pattern on #bleScanResults). Violation (2 nodes: #log, #historyRecords) when empty in the
-     initial view; reported as "needs review" (3 nodes) when populated. Source: internal/webapp/ui/index.html
-     (single line). Fix direction: give these containers a role (e.g. role="log"/"region"/"list") or use a
-     visible heading / aria-labelledby.
-  D2 (minor UX, not encoded as a failing test): the history composer's client-side error "Invalid hexadecimal
-     node ID" is cleared within about 1 s by the next successful history poll, with no alert. Steps: connect the
-     Meshtastic simulator, Destination type "Direct message", Node ID "xyz", any text, Save to outbox. Observed
-     #historyError text sampled every 0.5 s: present at 0.0 and 0.5 s, empty from 1.0 s, no dialog. Expected: the
-     error stays until the user edits the form, or is also raised via alert() like server errors.
-     Suspected: internal/webapp/ui/history.js:20 (historyFail without alert) + history.js:18
-     (pollHistory clears historyError on every success).
-  Observations (not defects): releasing a MeshCore draft addressed to an unknown full key is refused by the
-  driver before transmission (internal/protocol/meshcore/client.go:360-371) but labelled "send failed or
-  uncertain; review before resending" (conservative, never "delivered"). Server-side history errors are also
-  shown in #historyError only until the next poll; the alert() is the durable channel (history.js:19 comment).
+Strictness of the updated assertions
+  assert_no_false_delivery now allows "acknowledged" only as: Meshtastic "acknowledged by destination" on an
+  outgoing DM to a node that acknowledges (Demo or Chatty peer); Meshtastic implicit ACK only for the Distant
+  node and always "delivery unconfirmed"; MeshCore "mesh acknowledged" / "... after ACK timeout" only on an
+  outgoing DM, never on a channel send or to the no-ACK contact. "delivered" or "delivery confirmed" is never
+  allowed. Live-view labels are matched as whole lines; history rows are matched by exact message body.
+  A broadcast must carry one of the two documented never-delivered labels (`submitted to transport`,
+  `submitted; delivery unconfirmed`); which one history shows is asserted exactly by test 12 alone.
 
-Accessibility details
-  axe-core 4.14.1 default rule set (WCAG 2.x A/AA + best practice), views: initial-disconnected (32 passes),
-  meshtastic-chat-history-outbox (33 passes), meshcore-chat-history (33 passes).
-  Violations by rule: aria-prohibited-attr (serious) x2 in initial-disconnected; none in the other two views.
-  Needs review: aria-prohibited-attr (serious) x3 in each populated view. No other rule IDs reported.
-  Keyboard-only: 36 tab stops from the top of the page to Export page JSON; every focused control matched
-  :focus-visible with a visible outline (2px solid accent, or the UA "auto 1px" ring on #log). Protocol chosen
-  by typing, Connect via Enter, a Meshtastic message sent by Enter (echo received, "submitted to transport"),
-  an outbox draft saved by Enter. No keyboard trap observed. Tab order is in runN-results.json.
+Defects (set 2)
+  D1 (accessibility, serious, WCAG 4.1.2, axe aria-prohibited-attr) - STILL OPEN, now also new elements.
+     Violations: initial view #log, #historyRecords (2); MeshCore view #mcDiag, #mcRemoteData, #mcSessions (3,
+     added by internal/webapp/ui/meshcore-admin.js / index.html). Needs review when populated: #log, #messages,
+     #coreMessages, #historyRecords. Fix owner already assigned per coordinator.
+  D2 (minor UX) - STILL OPEN, not encoded as a failing test: client-side "Invalid hexadecimal node ID" in the
+     history composer disappears within about 1 s with no alert (history.js:20 + history.js:18).
+  D3 (NEW, label/doc mismatch; no false delivery claim): a dispatched Meshtastic broadcast stays
+     `submitted to transport` in persisted history; docs/DEVICE-SETTINGS.md ("Delivery labels") says history
+     shows `submitted; delivery unconfirmed` after dispatch. Steps: connect the Meshtastic simulator, send a
+     channel message from the live chat (or release an outbox broadcast), read the history row / GET
+     /api/history. Expected `submitted; delivery unconfirmed`; actual `submitted to transport` (3/3 runs).
+     Suspected: the driver observes "submitted to transport" (internal/session/session.go, ChatTrackedVerified)
+     before internal/chat/store.go Finish runs, and Finish only rewrites records still "dispatching"/
+     "submitting", so the history label is never applied. Either the code or the doc needs to change.
+  Observation (unchanged): a MeshCore draft to an unknown full key is refused by the driver before
+  transmission but labelled "send failed or uncertain; review before resending" (conservative).
 
-Gate items NOT covered by this evidence (cannot be covered with the simulators / browser host)
+Accessibility details (set 2)
+  axe-core 4.14.1 default rules; passes: initial 33, Meshtastic view 35, MeshCore view 36. Only rule ID
+  reported: aria-prohibited-attr (serious): 2 violations initial, 0 Meshtastic view, 3 MeshCore view; 3
+  needs-review nodes in each populated view. Keyboard-only: 36 tab stops, all :focus-visible with a visible
+  outline; connect, send and queue completed by keyboard; no trap.
+
+Gate items still NOT covered (set 2)
   1. Native desktop / WebView2 end-to-end runs (desktop UI, native export/save dialogs, native notifications).
-  2. Physical radios and real firmware interoperability (Meshtastic and MeshCore), real RF delivery, real ACK
-     timing, lawful region settings.
-  3. Meshtastic routing ACK and routing-error labels ("radio routing acknowledgment", "routing error N"): the
-     simulator never sends a routing reply for text packets.
-  4. MeshCore ACK timeout / late / duplicate / unknown-ACK labels: the simulator's ackMode knob is reachable
-     only from Go tests, not from the UI.
-  5. Incoming Meshtastic channel (group) messages: the simulator echoes every text as a direct packet to the
-     local node; incoming MeshCore direct messages: the simulator never originates them.
-  6. Meshtastic network-identity change through the UI: channel and LoRa settings are read-only in the browser
-     UI (only display/device/position/power are editable), so only the MeshCore path (slot write) was exercised.
-  7. Restart while a send is "dispatching"/"submitting" (becomes "send outcome uncertain after restart"):
-     not reachable deterministically through the UI.
-  8. In-flight delete rejection: not reachable through the UI (no delete button is shown for in-flight records).
-  9. Assistive-technology runs (screen readers), colour-contrast review beyond axe, and non-Chromium browsers.
- 10. Byte-identical retransmission detection for Meshtastic (see "What exactly one frame means").
+  2. Physical radios and real firmware interoperability, real RF delivery and real ACK timing, lawful region
+     settings. All delivery-label evidence here is simulator behaviour following the pinned firmware sources.
+  3. Meshtastic network-identity change through the browser UI: channel and LoRa settings are read-only in the
+     browser UI, so only the MeshCore path (slot write) is exercised.
+  4. Restart while a send is "dispatching"/"submitting" (becomes "send outcome uncertain after restart"): not
+     reachable deterministically through the UI.
+  5. In-flight delete rejection: not reachable through the UI (no delete button for in-flight records).
+  6. MeshCore early-ACK / unknown-ACK / ambiguous / overflow outcomes and Meshtastic routing errors other than
+     MAX_RETRANSMIT (and destination-ACK-after-failure transitions): no simulator contact/node produces them
+     from the UI; covered only by Go tests.
+  7. Incoming MeshCore channel posts from distinct senders (the simulator's only channel traffic is the fixed
+     "Demo channel reply").
+  8. Assistive-technology runs (screen readers), colour-contrast review beyond axe, non-Chromium browsers.
+  Now covered (were gaps in set 1): Meshtastic destination/implicit ACK and routing-failure labels; MeshCore
+  ACK timeout, late and duplicate ACK labels; incoming Meshtastic channel posts and DMs; incoming MeshCore DMs;
+  Meshtastic exact frame counting.
+
+================================================================================
+SET 1 (history): main 29ccc7a, application version 0.6.20. Files in this directory's root
+(exit-codes.txt, runN-console.log, runN-results.json).
+================================================================================
+  run1 exit 1, run2 exit 1, run3 exit 1; identical: 8 PASS, 1 FAIL (test 08, D1), 0 skipped.
+  Scenarios 01-09 as above (02 was then "direct/channel labels": the old simulator sent no routing ACK, so
+  every Meshtastic DM stayed "submitted to transport"). axe: aria-prohibited-attr x2 (#log, #historyRecords)
+  initial view; needs review x3 in populated views. Keyboard: 36 stops, all visible.
+  Set 1 limits since lifted: Meshtastic frames could not be counted exactly (byte-identical resend hidden by
+  the receive de-duplication); routing ACK/failure, MeshCore timeout/late/duplicate labels and incoming
+  Meshtastic channel / MeshCore direct messages were not producible by the simulators.
 
 Redaction
   Logs and results pass through test/e2e/harness.py redact(): 64-hex strings (session token; this also masks

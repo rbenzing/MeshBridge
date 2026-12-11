@@ -1,13 +1,9 @@
 package radios
 
 import (
-	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"github.com/rbenzing/meshbridge/internal/storage"
@@ -23,54 +19,45 @@ type profileCipher struct {
 	indexKey [32]byte
 }
 
+// profileCrypto derives the profile row keys. The format (AES-256-GCM,
+// base64(nonce||ciphertext||tag), HMAC-SHA256 row IDs without a domain label)
+// is profiles-aead-v1; the primitives are the shared vault row helpers.
 func profileCrypto(key []byte) (*profileCipher, error) {
 	if len(key) != 32 {
 		return nil, errors.New("invalid profile key length")
 	}
-	derive := func(label string) []byte { h := hmac.New(sha256.New, key); h.Write([]byte(label)); return h.Sum(nil) }
-	enc := derive("MeshBridge/profile/encryption/v1")
+	enc := vault.DeriveKey(key, "MeshBridge/profile/encryption/v1")
 	defer clear(enc)
-	block, e := aes.NewCipher(enc)
-	if e != nil {
-		return nil, e
-	}
-	c, e := cipher.NewGCM(block)
+	c, e := vault.NewAEAD(enc)
 	if e != nil {
 		return nil, e
 	}
 	p := &profileCipher{aead: c}
-	idx := derive("MeshBridge/profile/index/v1")
+	idx := vault.DeriveKey(key, "MeshBridge/profile/index/v1")
 	copy(p.indexKey[:], idx)
 	clear(idx)
 	return p, nil
 }
-func (c *profileCipher) id(name string) string {
-	h := hmac.New(sha256.New, c.indexKey[:])
-	h.Write([]byte(name))
-	return hex.EncodeToString(h.Sum(nil))
-}
+func (c *profileCipher) id(name string) string { return vault.MAC(c.indexKey[:], name) }
 func (c *profileCipher) seal(id string, b []byte) (string, error) {
-	n := make([]byte, c.aead.NonceSize())
-	if _, e := rand.Read(n); e != nil {
-		return "", e
-	}
-	return base64.StdEncoding.EncodeToString(c.aead.Seal(n, n, b, []byte("MeshBridge/profile/row/v1\x00"+id))), nil
+	return vault.Seal(c.aead, b, []byte("MeshBridge/profile/row/v1\x00"+id))
 }
 func (c *profileCipher) open(id string, encoded string) ([]byte, error) {
 	if len(encoded) > 350000 {
 		return nil, errors.New("encrypted profile too large")
 	}
-	b, err := base64.StdEncoding.Strict().DecodeString(encoded)
-	if err != nil {
-		return nil, errors.New("invalid encrypted profile encoding")
+	if _, err := base64.StdEncoding.Strict().DecodeString(encoded); err != nil {
+		return nil, errors.New("invalid encrypted profile encoding") // distinct from a short payload
 	}
-	n := c.aead.NonceSize()
-	if len(b) < n+c.aead.Overhead() || len(b) > 256*1024 {
+	p, e := vault.Open(c.aead, encoded, []byte("MeshBridge/profile/row/v1\x00"+id))
+	switch {
+	case errors.Is(e, vault.ErrMalformed):
 		return nil, errors.New("invalid encrypted profile")
-	}
-	p, e := c.aead.Open(nil, b[:n], b[n:], []byte("MeshBridge/profile/row/v1\x00"+id))
-	if e != nil {
+	case e != nil:
 		return nil, errors.New("profile authentication failed")
+	case len(p)+c.aead.NonceSize()+c.aead.Overhead() > 256*1024:
+		clear(p)
+		return nil, errors.New("invalid encrypted profile")
 	}
 	return p, nil
 }

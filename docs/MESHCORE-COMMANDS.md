@@ -72,7 +72,7 @@ Status: **existing** = implemented before 0.6.21; **new** = implemented in this 
 | 31 | CMD_GET_CHANNEL | 1743-1757 | 2 | existing | R (secret) | Key redacted except in the encrypted backup path. |
 | 32 | CMD_SET_CHANNEL | 1758-1771 | 2 | existing | W | 16-byte secrets only (1758-1759 rejects 32-byte keys). |
 | 33-35 | CMD_SIGN_START/DATA/FINISH | 1772-1803 | 3 | excluded | D | Arbitrary-data signing with the node identity key (a signing oracle). |
-| 36 | CMD_SEND_TRACE_PATH | 1804-1829 | 3 | excluded | — | Topology diagnostic. Still excluded in the 0.7 backend: it traces a caller-supplied path of 1–3-byte repeater hashes (not route discovery) and needs path-hash-aware path construction. See docs/MAPS-TOPOLOGY.md. |
+| 36 | CMD_SEND_TRACE_PATH | 1804-1829; `src/Mesh.cpp:42-65` | 3 | **new** (0.7) | A | `POST observe/traceroute` for a saved **repeater** with a stored path: out_path hashes, the repeater hash, the hashes reversed (out and back); 1-byte hashes, 2-byte (path_sz 1) when the stored path uses 2-3-byte hashes (code 10+). Contact reread first; confirm; one per radio per 30 s. Correlated by `RESP_CODE_SENT` tag and the push. See docs/MAPS-TOPOLOGY.md. |
 | 37 | CMD_SET_DEVICE_PIN | 1830-1843 | 3 | excluded | D | BLE pairing credential. Readback would require decoding the PIN from DEVICE_INFO bytes 4-7, which MeshBridge refuses to retain. A wrong value locks out BLE pairing. |
 | 38 | CMD_SET_OTHER_PARAMS | 1479-1494 | 4 | existing + new | W | Manual contacts, telemetry modes, location policy, extra ACKs. **New:** environment telemetry mode (bits 4-5, 1484) editable from v6 (first shipped in companion-v1.6.2, which shares code 5). Devices reporting a nonzero env mode no longer block other policy edits. |
 | 39 | CMD_SEND_TELEMETRY_REQ | 1671-1690 (remote), 1691-1710 (self) | 5 (enabled 6) | **new** (remote and self) | R | `RemoteTelemetry`: `[39, 0, 0, 0, pubkey32]`. `SelfTelemetry`: `[39, 0, 0, 0]` is answered directly by PUSH_CODE_TELEMETRY_RESPONSE with the companion's own key prefix and all permission bits, so it may include GPS (1691-1710). Both layouts first ship in v1.7.0 (code 5, shared with releases lacking them), so both are enabled from v6. |
@@ -146,7 +146,7 @@ Response totals: 16 existing, 8 new, 6 excluded = 30.
 | 0x86 | PUSH_CODE_LOGIN_FAIL | 705-709 | **new** |
 | 0x87 | PUSH_CODE_STATUS_RESPONSE | 711-725 | **new** (see status layouts) |
 | 0x88 | PUSH_CODE_LOG_RX_DATA | 292-303 | observation only (0.7): `[0x88, int8 snr×4, int8 rssi, raw packet]`; SNR/RSSI recorded only for an ADVERT heard with zero path hashes (docs/MAPS-TOPOLOGY.md) |
-| 0x89 | PUSH_CODE_TRACE_DATA | 842-873 | ignored (trace excluded) |
+| 0x89 | PUSH_CODE_TRACE_DATA | 842-873 | **new** (0.7): `[0x89, 0, path_len, flags, tag, auth, hashes, SNR×4 per forwarding hop, final SNR×4]`, matched to the outstanding trace by path_len, flags and tag; must echo the hashes sent |
 | 0x8A | PUSH_CODE_NEW_ADVERT | 359-363 | existing (bounded pending review) |
 | 0x8B | PUSH_CODE_TELEMETRY_RESPONSE | 726-736 | **new**: `[0x8B, 0, prefix6, Cayenne LPP]`; also recorded as telemetry history when the prefix matches exactly one saved contact (0.7) |
 | 0x8C | PUSH_CODE_BINARY_RESPONSE | 737-763 | ignored (binary requests excluded) |

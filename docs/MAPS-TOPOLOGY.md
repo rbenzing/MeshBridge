@@ -71,10 +71,12 @@ Metric names are `<group>.<field>`, using the Meshtastic protobuf field names: g
 
 `POST observe/traceroute {"identity":"!12345678","node":"!87654321","confirm":true}` → `{"route":[{"node":"!12345678"},{"node":"!87654321","snr":6.25}],"back":[...],"durationMs":2140}`
 
-- **Sends RF.** Requires `confirm: true` and the radio's current identity (`identity`, the local node in `!xxxxxxxx` form), so a stale page cannot trace from the wrong radio.
-- Meshtastic only (`TRACEROUTE_APP`). One traceroute per radio per 30 s (firmware also rate-limits). Times out after 60 s with an error; a late reply is discarded. It is a long route (`webapp.LongRoutes`).
+- **Sends RF.** Requires `confirm: true` and the radio's current identity (`identity`: the Meshtastic local node as `!xxxxxxxx`, or the MeshCore companion's public key), so a stale page cannot trace from the wrong radio.
+- One traceroute per radio per 30 s, one at a time. Requests refused before transmitting (wrong identity, unknown node, not traceable) do not use the slot. It is a long route (`webapp.LongRoutes`).
 - `route` is the full forward path, from this radio to the target; `back` is the return path from the target to this radio, present only when the firmware reported it. Each hop's `snr` is the SNR measured by that hop receiving from the previous one; it is absent for the first hop and when unknown.
-- **MeshCore is excluded.** `CMD_SEND_TRACE_PATH` (code 36, `MyMesh.cpp:1804-1829` at commit `a2921870`) and `PUSH_CODE_TRACE_DATA` (0x89, `MyMesh.cpp:842-873`) exist, but the command traces a caller-supplied path of 1–3-byte repeater hashes rather than discovering a route to a node, and the reply identifies hops only by those hash prefixes. A correct implementation needs path-hash-mode-aware path construction and the companion command worker, which belongs to the MeshCore administration work. It is not offered; the route returns an error for a MeshCore radio.
+- **Meshtastic** (`TRACEROUTE_APP`, `node` = `!xxxxxxxx`): any node. Times out after 60 s with an error; a late reply is discarded.
+- **MeshCore** (`node` = a saved contact's full public key): **saved repeaters with a stored path only.** Firmware basis at commit `a2921870`: `CMD_SEND_TRACE_PATH` (36, `examples/companion_radio/MyMesh.cpp:1804-1829`) sends a TRACE packet direct along a caller-supplied list of hashes, whose size is 2^(flags & 3) bytes (v1.11+). Each node whose key starts with the next hash appends the SNR it measured and forwards it; when the list is used up, the receiving node reports it (`src/Mesh.cpp:42-65`). Only repeaters forward, and `PUSH_CODE_TRACE_DATA` (0x89, `MyMesh.cpp:842-873`) returns the hashes, one SNR per forwarding hop and the final SNR. The command does not discover routes, so MeshBridge traces **out and back** along what the companion already knows: the contact's stored `out_path` hashes, the repeater's own hash, then the stored hashes reversed. The companion is in range of the first hop, so it hears the final retransmission. The trace uses 1-byte hashes, or 2-byte hashes when the stored path uses 2- or 3-byte hashes (firmware code 10+). The contact's type and path are reread from the radio before transmitting. Correlation uses the push's path length, flags and random tag (`RESP_CODE_SENT` echoes the tag), and the reply must echo the exact hashes sent. The timeout comes from the firmware's estimate (at least 6 s); a late or foreign push is ignored. Hops other than the target are hash prefixes, shown as the only saved contact matching the prefix or `hash:<hex>`. A short hash can match more than one repeater on the air; this is inherent to MeshCore routing and is why intermediate hops are labelled by hash.
+- **Not traceable on MeshCore** (refused without transmitting): chat, room and sensor contacts (they do not forward traces), contacts reached by flood (no stored path), paths longer than 63 hashes and unknown firmware versions.
 
 ### Export
 
@@ -103,6 +105,7 @@ Metric names are `<group>.<field>`, using the Meshtastic protobuf field names: g
 | `GET maps/packages` | `[{"id","name","kind":"raster\|vector","format":"png\|jpeg\|webp\|avif\|mvt","minZoom","maxZoom","bounds":[w,s,e,n],"center":[lon,lat,zoom]?,"attribution","sizeBytes","importedAt"}]` |
 | `POST maps/import?name=` | Browser host only. Body: the raw `.pmtiles` file (`Content-Type: application/octet-stream`), streamed to a temporary file (at most 4 GiB), validated, then stored. Returns the package. |
 | `POST maps/delete {"id","confirm":true}` | `{"ok":true}` |
+| `GET maps/problems` | `["file stray.pmtiles is not in the index and is not served", ...]`: issues found when the store opened (a listed package whose file is missing or no longer valid and was dropped, a package file the index does not list, a temporary file that could not be removed). File names only, never full paths; `[]` when there are none. Show them so a user knows why a package disappeared. |
 | `GET maps/tile/{id}/{z}/{x}/{y}` | Tile bytes; `Content-Type` from the tile type, `Content-Encoding: gzip` when the package stores gzip tiles; 204 for a missing tile; 400 bad coordinates; 404 unknown package. |
 | `GET maps/style/{id}` | MapLibre style JSON (version 8) whose only source is the local tile URL. |
 
@@ -111,14 +114,14 @@ Metric names are `<group>.<field>`, using the Meshtastic protobuf field names: g
 ## Desktop integration (Go hooks)
 
 - **Import:** `(*application.Application).ImportMapPackage(path, name string) (maps.Package, error)`. The desktop chooses the path with a native open dialog and calls this; the file is copied and validated, the original is never modified.
-- **Tiles and styles:** `(*application.Application).MapHandler() http.Handler` serves `/maps/tile/{id}/{z}/{x}/{y}` and `/maps/style/{id}`. Mount it on the Wails `AssetServer` (`assetserver.Options.Handler`, or a middleware that routes `/maps/` to it) without `http.StripPrefix`. The style then points MapLibre at `http://wails.localhost/maps/tile/...`. The browser host serves the same handler at `/api/maps/` behind the token; MapLibre must add the bearer header with `transformRequest`.
+- **Tiles and styles:** `(*application.Application).MapHandler() http.Handler` serves `/maps/tile/{id}/{z}/{x}/{y}` and `/maps/style/{id}`. Mount it on the Wails `AssetServer` (`assetserver.Options.Handler`, or a middleware that routes `/maps/` to it) without `http.StripPrefix`. The style then points MapLibre at `//wails.localhost/maps/tile/...`. The browser host serves the same handler at `/api/maps/` behind the token; MapLibre must add the bearer header with `transformRequest`.
 - **Packages list/delete:** use the bridge routes `maps/packages` and `maps/delete`.
 - MapLibre must run without `blob:` workers under the browser host's Content-Security-Policy: use the CSP build and a same-origin worker (`maplibregl.setWorkerUrl`). Styles never reference glyphs, sprites or remote URLs.
-- The tile and style URLs use `http://` plus the request host. This is right for Windows WebView2 (`http://wails.localhost`); a Wails build on macOS uses a custom scheme and would need the URL adjusted.
+- The style's tile URL is **scheme-relative**: `//<request host><prefix>tile/<id>/{z}/{x}/{y}`. It takes the scheme of the page that loads it: `http` in the browser host and Windows WebView2, or the custom scheme a Wails build uses on other platforms. MapLibre resolves it against the page (or its same-origin worker). If a MapLibre build resolves URLs against a `blob:` worker instead, make the URL absolute in `transformRequest` with `new URL(url, location.href)`.
 
 ## Data model and storage
 
-`observations.sqlite3` sits beside the chat history database (the directory of `messages.json.sqlite3`), with its own key `observations.sqlite3.key` (DPAPI on Windows, an owner-only key file elsewhere, via `vault.LoadKey` as for chat and profiles). Map packages live in the `maps` directory beside it.
+`observations.sqlite3` sits beside the chat history database (the directory of `messages.json.sqlite3`), with its own key `observations.sqlite3.key` (DPAPI on Windows, an owner-only key file elsewhere, via `vault.LoadKey` as for chat and profiles). Map packages live in the `maps` directory beside it; they are public map data, not encrypted, and have no key. Back up the observations key with `meshbridge -key-export <bundle> -key-purpose observations` (see ENCRYPTION.md); `meshbridge -key-list` prints every encrypted store's key file.
 
 | Table | One row per | Opaque index columns | Plain columns |
 |---|---|---|---|
@@ -148,7 +151,7 @@ Indexes: `(radio, heard)` on nodes; `(radio, node, t)` and `(radio, firmware, ne
 | Position | `POSITION_APP`; NodeDB `NodeInfo.position` | contact advert latitude/longitude | `self-report` / `advert` |
 | Position time | `Position.timestamp`, then `Position.time`, then the packet `rx_time`, then the local receive time. NodeDB entries without a plausible `last_heard` or position time are not recorded: no time is invented. | `last_advert` (sender's clock), then `lastmod` (radio clock); otherwise rejected | |
 | SNR / RSSI / hops | `MeshPacket.rx_snr`, `rx_rssi`, `hop_start − hop_limit` of packets received over the air (not our own, not via MQTT) | `PUSH_CODE_LOG_RX_DATA` (0x88) only for an ADVERT heard with zero path hashes, i.e. from its originator | `observer` |
-| Telemetry | `TELEMETRY_APP`: every numeric field present in device, environment, power, air-quality, local-stats and health metrics | `PUSH_CODE_TELEMETRY_RESPONSE` (0x8B) when its 6-byte prefix matches exactly one saved contact (the reply to a user-requested remote telemetry) | `self-report` |
+| Telemetry | `TELEMETRY_APP`: every numeric field present in device, environment, power, air-quality, local-stats and health metrics | `PUSH_CODE_TELEMETRY_RESPONSE` (0x8B) when its 6-byte prefix is the companion's own key (self telemetry, `GET meshcore/telemetry`; recorded under the companion's own node) or matches exactly one saved contact (the reply to a user-requested remote telemetry) | `self-report` |
 | Links | NeighborInfo (only the reporter's own list), traceroute | contact `out_path` (route-path, never confirmed) | see Links |
 
 A device timestamp is plausible when it is after 2020-01-01 and at most 10 minutes ahead of the local receive time. Positions must be finite and within ±90°/±180° (the poles and the antimeridian are valid). They must not be exactly 0/0, which both firmwares use for "no position". Altitude must be between −1000 m and 100 km, and precision bits between 1 and 32. Rejected data is counted, never stored. A node with no valid position has none: nothing is estimated from neighbours, routes or signal strength.
@@ -207,13 +210,13 @@ The Meshtastic simulator (`docs/DEVICE-SETTINGS.md`) also sends, once per connec
 
 Traceroute (`TRACEROUTE_APP` with `want_response`): Demo peer replies directly; Chatty peer via Demo peer; Distant node via Demo peer and Chatty peer, with the last forward hop's SNR unknown. Any other node never replies. Demo peer's NodeDB entry now carries `last_heard` and a position time.
 
-The MeshCore simulator (`docs/MESHCORE.md`) gives Demo peer a recent `last_advert` with its position. After every contact inventory it pushes two `PUSH_CODE_LOG_RX_DATA` frames: an advert from Demo peer heard directly (7.25 dB, −68 dBm, attributed) and an advert from the pending contact relayed over two path hashes (not attributed). With `SimulateWithRemoteNodes`, Sim repeater advertises 16.6° S 179.9° E.
+The MeshCore simulator (`docs/MESHCORE.md`) gives Demo peer a recent `last_advert` with its position. After every contact inventory it pushes two `PUSH_CODE_LOG_RX_DATA` frames: an advert from Demo peer heard directly (7.25 dB, −68 dBm, attributed) and an advert from the pending contact relayed over two path hashes (not attributed). With `SimulateWithRemoteNodes`, Sim repeater advertises 16.6° S 179.9° E. The simulator answers `CMD_SEND_TRACE_PATH` with `RESP_CODE_SENT` and a `PUSH_CODE_TRACE_DATA` in which hop *i* measured 6 − 1.5 *i* dB and the final reception 7.25 dB (a trace of Sim repeater runs `ab, 44, ab`); a path containing the silent repeater's hash is never answered. Self telemetry reports 4.12 V and 21.5 °C.
 
 None of this traffic is chat, so the browser chat suite's message counts are unchanged.
 
 ## Limitations (verification pending)
 
 - Simulator and synthetic-fixture evidence only. No Meshtastic or MeshCore hardware has been used: no real NodeDB, NeighborInfo, traceroute, LOG_RX_DATA or telemetry capture has been tested. Real firmware may omit `hop_start`, `rx_time` or neighbour timestamps; those cases fall back as documented above.
-- MeshCore traceroute is not implemented (see Traceroute). MeshCore self telemetry (`CMD_SEND_TELEMETRY_REQ`, self variant) is not requested.
+- MeshCore traceroute covers saved repeaters with a stored path only (see Traceroute), and has been run only against the simulator. Self and remote telemetry are recorded only when the user requests them; MeshBridge does not poll.
 - This change has no user interface; the desktop and browser UIs are built separately against this contract.
 - MapLibre rendering of these styles and tiles has not been exercised in a browser or WebView2 by this change.

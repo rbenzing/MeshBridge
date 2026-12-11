@@ -1,6 +1,7 @@
 package meshcore
 
 import (
+	"bytes"
 	"time"
 )
 
@@ -35,6 +36,29 @@ func simAdvertPacket(key byte, path []byte) []byte {
 func (s *sim) rxLog() {
 	s.send(append([]byte{0x88, simRxSNR, simRxRSSI}, simAdvertPacket(simPeerByte, nil)...))
 	s.send(append([]byte{0x88, 12, 0x9b /* -101 dBm */}, simAdvertPacket(simPendingByte, []byte{0xab, 0xcd})...))
+}
+
+// trace answers CMD_SEND_TRACE_PATH like MyMesh.cpp:1804-1829 (RESP_CODE_SENT
+// with the tag) and then pushes PUSH_CODE_TRACE_DATA (842-873) as if every
+// hop forwarded: hop i measured (6 - 1.5 i) dB, the final reception 7.25 dB.
+// A path through the silent repeater's hash is never answered.
+func (s *sim) trace(p []byte) {
+	path, flags := p[10:], p[9]
+	size := 1 << (flags & 3)
+	if len(path)%size != 0 || len(path)/size > 64 {
+		s.fail(6) // ERR_CODE_ILLEGAL_ARG
+		return
+	}
+	s.send(le.AppendUint32(append([]byte{respSent, 0}, p[1:5]...), 300))
+	if bytes.Contains(path, []byte{simSilentByte}) {
+		return
+	}
+	r := append([]byte{pushTraceData, 0, byte(len(path)), flags}, p[1:9]...)
+	r = append(r, path...)
+	for i := 0; i < len(path)/size; i++ {
+		r = append(r, byte(int8(24-6*i)))
+	}
+	s.send(append(r, 29))
 }
 
 func simDatelineAdvert(c []byte) {

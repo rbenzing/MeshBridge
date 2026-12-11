@@ -488,6 +488,8 @@ func (s *sim) admin(p []byte) {
 		s.send(append(r, 1, 116, 0x01, 0x9c, 1, 103, 0x00, 0xd7))
 	case p[0] == cmdSendTelemetryReq && len(p) >= 36 && s.need(5):
 		s.request(p[4:36], pushTelemetryResponse)
+	case p[0] == cmdSendTracePath && len(p) > 10:
+		s.trace(p)
 	case p[0] == cmdLogout && len(p) >= 33:
 		if n := s.nodes[string(p[1:33])]; n != nil {
 			n.loggedIn, n.admin = false, false

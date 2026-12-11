@@ -176,6 +176,15 @@ func registerMaps(api *http.ServeMux, m *maps.Store) {
 		}
 		return s.List(), nil
 	})
+	// Problems found when the store opened (missing or invalid package files,
+	// files not in the index); empty when there are none.
+	getRoute(api, "maps/problems", func(r *http.Request) ([]string, error) {
+		s, e := store()
+		if e != nil {
+			return nil, e
+		}
+		return append([]string{}, s.Problems()...), nil
+	})
 	type deleteRequest struct {
 		ID      string `json:"id"`
 		Confirm bool   `json:"confirm"`

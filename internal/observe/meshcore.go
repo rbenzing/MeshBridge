@@ -60,7 +60,11 @@ func FromMeshCore(ev mc.TopologyEvent, received time.Time) Batch {
 			}
 		}
 		if len(b.Samples) > 0 {
-			b.Nodes = append(b.Nodes, NodeObs{Node: t.Key, Heard: received})
+			n := NodeObs{Node: t.Key, Heard: received}
+			if t.Key == self {
+				n.Name = ev.Self.Name // the companion's own telemetry
+			}
+			b.Nodes = append(b.Nodes, n)
 		}
 	}
 	return b
@@ -92,7 +96,7 @@ func contact(b *Batch, c mc.Contact, ev mc.TopologyEvent, received time.Time) {
 			b.Positions = append(b.Positions, PositionObs{Node: c.Key, Position: p})
 		}
 	}
-	if c.PathLen < 0 || len(ev.Self.Key) != 64 {
+	if byte(c.PathLen) == 0xFF || len(ev.Self.Key) != 64 {
 		return // OUT_PATH_UNKNOWN: flood routing, no stored path
 	}
 	hops, ok := pathHops(byte(c.PathLen), c.OutPath, ev.Version)
@@ -110,6 +114,30 @@ func contact(b *Batch, c mc.Contact, ev mc.TopologyEvent, received time.Time) {
 			b.Links = append(b.Links, Link{A: chain[i-1], B: chain[i], Kind: KindRoutePath, ObservedAt: received, Source: SourceAdvert})
 		}
 	}
+}
+
+// MeshCoreTraceHops converts a MeshCore trace of a repeater into forward and
+// return paths. Hops are hash prefixes, named by the only matching saved
+// contact or "hash:<hex>"; the traced repeater is named by its full key.
+// Each hop's SNR was measured by that hop; the final hop back to this
+// companion carries the SNR the companion measured.
+func MeshCoreTraceHops(self string, r mc.TraceResult, contacts []mc.Contact) (route, back []Hop) {
+	name := func(i int) string {
+		if i == r.TargetIndex {
+			return r.Target
+		}
+		return resolveHash(r.Path[i], contacts)
+	}
+	route = []Hop{{Node: self}}
+	for i := 0; i <= r.TargetIndex && i < len(r.Path); i++ {
+		route = append(route, Hop{Node: name(i), SNR: f64(r.SNR[i])})
+	}
+	back = []Hop{{Node: r.Target}}
+	for i := r.TargetIndex + 1; i < len(r.Path); i++ {
+		back = append(back, Hop{Node: name(i), SNR: f64(r.SNR[i])})
+	}
+	back = append(back, Hop{Node: self, SNR: f64(r.Final)})
+	return route, back
 }
 
 // pathHops splits a contact's out_path into hop hashes. From

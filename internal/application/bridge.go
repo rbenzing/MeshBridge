@@ -49,7 +49,7 @@ var routes = map[string]string{
 	"observe/nodes": "GET", "observe/positions": "GET", "observe/links": "GET", "observe/routes": "GET",
 	"observe/telemetry/metrics": "GET", "observe/telemetry": "GET", "observe/stats": "GET", "observe/retention": "GET",
 	"observe/retention/set": "POST", "observe/traceroute": "POST", "observe/export": "POST", "observe/delete": "POST",
-	"maps/packages": "GET", "maps/delete": "POST",
+	"maps/packages": "GET", "maps/problems": "GET", "maps/delete": "POST",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.

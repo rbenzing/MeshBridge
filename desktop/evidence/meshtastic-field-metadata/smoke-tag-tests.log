@@ -1,0 +1,28 @@
+# source commit: 1caab6feaef9434a72bb9559699649a24e6684a6; 2026-12-11T01:37:29Z
+$ go test -count=1 -v -tags meshbridge_native_smoke ./...
+=== RUN   TestReadBackupBundle
+--- PASS: TestReadBackupBundle (0.18s)
+=== RUN   TestExportUsesDialogAndRefusesOverwrite
+--- PASS: TestExportUsesDialogAndRefusesOverwrite (0.03s)
+=== RUN   TestExportCancelAndDialogError
+--- PASS: TestExportCancelAndDialogError (0.00s)
+=== RUN   TestOpenBackup
+--- PASS: TestOpenBackup (0.02s)
+=== RUN   TestConfirm
+--- PASS: TestConfirm (0.00s)
+=== RUN   TestUnreadTitle
+--- PASS: TestUnreadTitle (0.00s)
+=== RUN   TestExportFormatMeshCoreAdvert
+--- PASS: TestExportFormatMeshCoreAdvert (0.00s)
+=== RUN   TestRemoteSimSynchronizes
+    smoke_remote_test.go:72: meshcore/remote/login -> {"key":"4444444444444444444444444444444444444444444444444444444444444444","name":"Sim repeater","role":"repeater","admin":true,"accessLevel":"admin","permissions":3,"firmwareLevel":2,"serverTime":1796
+    smoke_remote_test.go:72: meshcore/remote/status -> {"role":"repeater","batteryMV":4012,"txQueueLen":0,"noiseFloor":-120,"lastRssi":-80,"packetsRecv":0,"packetsSent":0,"airTimeSecs":0,"uptimeSecs":86400,"sentFlood":0,"sentDirect":0,"recvFlood":0,"recvD
+    smoke_remote_test.go:72: meshcore/remote/telemetry -> {"records":[{"channel":1,"type":116,"name":"voltage","values":[4.12]},{"channel":1,"type":103,"name":"temperature","values":[-2.5]},{"channel":2,"type":136,"name":"gps","values":[45.1234,-122.5,10.5]}
+    smoke_remote_test.go:72: meshcore/remote/get -> {"key":"4444444444444444444444444444444444444444444444444444444444444444","name":"advert.interval","value":"120"}
+    smoke_remote_test.go:72: meshcore/remote/set -> {"key":"4444444444444444444444444444444444444444444444444444444444444444","name":"advert.interval","value":"240"}
+    smoke_remote_test.go:72: meshcore/diagnostics -> {"batteryMV":3700,"storageUsedKB":128,"storageTotalKB":1024,"core":{"batteryMV":3700,"uptimeSecs":3600,"errFlags":0,"queueLen":2},"radio":{"noiseFloor":-120,"lastRssi":-80,"lastSnr":-2,"txAirSecs":12,
+    smoke_remote_test.go:72: meshcore/remote/logout -> {"ok":true}
+--- PASS: TestRemoteSimSynchronizes (0.57s)
+PASS
+ok  	github.com/rbenzing/meshbridge/desktop	1.374s
+EXIT=0

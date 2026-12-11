@@ -1,0 +1,12 @@
+# test script after replacing SendKeys with posted key messages (SendKeys was refused: 'Access is denied', input desktop unavailable); app source 1caab6f
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-native-dialogs.ps1
+Window: MeshBridge 0.6.20
+Invoke of 'Export log' was not processed; invoking again
+PASS save dialog: new file written
+PASS save dialog: existing file refused and unchanged
+PASS save dialog: cancel writes nothing
+PASS confirmation dialog: No keeps, Yes removes
+PASS open dialog: backup bundle loaded
+PASS open dialog: malformed backup rejected
+Production native dialog E2E (UI Automation): PASS
+EXIT=0

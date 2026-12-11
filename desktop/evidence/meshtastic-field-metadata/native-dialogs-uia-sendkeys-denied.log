@@ -1,0 +1,14 @@
+# source commit: 1caab6feaef9434a72bb9559699649a24e6684a6; 2026-12-11T01:37:29Z
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-native-dialogs.ps1
+Window: MeshBridge 0.6.20
+PASS save dialog: new file written
+PASS save dialog: existing file refused and unchanged
+PASS save dialog: cancel writes nothing
+PASS confirmation dialog: No keeps, Yes removes
+Select 'Protocol' shows 'Raw console' after keyboard selection attempt 1
+C:\GIT\MeshBridge\.claude\worktrees\agent-a4e25eff43515ec8e\desktop\test-native-dialogs.ps1 : Exception calling 
+"SendWait" with "1" argument(s): "Access is denied"
+    + CategoryInfo          : NotSpecified: (:) [test-native-dialogs.ps1], MethodInvocationException
+    + FullyQualifiedErrorId : Win32Exception,test-native-dialogs.ps1
+ 
+EXIT=1

@@ -573,9 +573,14 @@ func TestNativeBLEReconnectDoesNotReplayWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, func() bool { return d.closes.Load() == 1 })
-	// The radio comes back; a new link is opened for the same endpoint.
-	d.gone, d.goneOnce, d.closed = make(chan struct{}), sync.Once{}, make(chan struct{})
-	d.closes.Store(0)
+	// The radio comes back as a new GATT connection to the same endpoint and
+	// characteristics. The old device is not reset in place: its asynchronous
+	// release may still be running.
+	back := newFakeDevice("meshtastic")
+	back.chars = d.chars
+	b.mu.Lock()
+	b.devices[addrA] = back
+	b.mu.Unlock()
 	second := open(t, b, "meshtastic", addrA)
 	time.Sleep(50 * time.Millisecond)
 	if w := tx.written(); len(w) != 1 {

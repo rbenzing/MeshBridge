@@ -10,7 +10,7 @@ import (
 // ESP application/bootloader image header.
 //
 // Source: esptool v5.7.0 (commit 9873d4ea12a887fdbe9e769b43c5a121401ba3c4):
-//   - docs/en/advanced-topics/firmware-image-format.rst lines 45-55 (8-byte
+//   - docs/en/advanced-topics/firmware-image-format.rst lines 63-75 (8-byte
 //     header: magic 0xE9, segment count, SPI mode, size<<4|freq, entry) and
 //     lines 101-119 (16-byte extended header: WP pin, drive settings, chip ID
 //     u16 at bytes 4-5, min revision, min/max full revision, 4 reserved, hash
@@ -50,7 +50,7 @@ type ESPImage struct {
 
 // espFlashSizes maps the header's flash size nibble to bytes. ESP32 accepts
 // codes 0-4 (1-16 MB); ESP32-S3 additionally 5-7 (32-128 MB).
-// Source: esptool v5.7.0 firmware-image-format.rst line 52 (and the S3 extra
+// Source: esptool v5.7.0 firmware-image-format.rst line 71 (and the S3 extra
 // codes in line 1 of that file); esptool/targets/esp32.py lines 88-97.
 func espFlashSize(chip string, code byte) int64 {
 	max := byte(4)

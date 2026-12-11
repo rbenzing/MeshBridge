@@ -232,3 +232,39 @@ func TestPlanDigestIsDeterministicAndBinding(t *testing.T) {
 		t.Fatalf("plan JSON leaks a local path: %s", js)
 	}
 }
+
+func TestPlanRoleAndLayoutRefusals(t *testing.T) {
+	r := espRelease(fw.ChipESP32S3, fw.ProjectMeshtastic)
+	only := func(role string) release {
+		m := *r.m
+		m.Files = nil
+		files := map[string][]byte{}
+		for _, f := range r.m.Files {
+			if f.Role == role {
+				m.Files = append(m.Files, f)
+				files[f.Name] = r.files[f.Name]
+			}
+		}
+		return release{m: &m, files: files}
+	}
+	_, err := fw.NewPlan(planRequest(t, only(fw.RoleFactory), fw.KindUpdate))
+	wantCode(t, err, fw.CodeArtifactRoleMissing)
+	_, err = fw.NewPlan(planRequest(t, only(fw.RoleApp), fw.KindFullInstall))
+	wantCode(t, err, fw.CodeArtifactRoleMissing)
+	tiny := withFile(only(fw.RoleFactory), fw.RoleFactory, firmwaresim.ESPImage(9, 3, []byte("too small to hold a table"), false))
+	_, err = fw.NewPlan(planRequest(t, tiny, fw.KindFullInstall))
+	wantCode(t, err, fw.CodeImageLayout)
+	req := planRequest(t, r, fw.KindUpdate)
+	req.Artifacts = nil
+	_, err = fw.NewPlan(req)
+	wantCode(t, err, fw.CodeArtifactSetIncomplete)
+	req = planRequest(t, r, fw.KindUpdate)
+	req.Manifest = nil
+	_, err = fw.NewPlan(req)
+	wantCode(t, err, fw.CodeManifestInvalid)
+	// Artifacts loaded for another manifest do not satisfy this one.
+	req = planRequest(t, r, fw.KindUpdate)
+	req.Artifacts = withFile(r, fw.RoleApp, firmwaresim.ESPImage(9, 3, []byte("other"), true)).artifacts(t)
+	_, err = fw.NewPlan(req)
+	wantCode(t, err, fw.CodeArtifactMismatch)
+}

@@ -128,7 +128,7 @@ func (j *job) runUF2() result {
 	data := j.art.role(w.Role)
 	f, err := v.Create(uf2TargetName)
 	if err != nil {
-		return stop(fmt.Errorf("the volume refused the new file: %w", err))
+		return stop(&volumeError{fmt.Errorf("the volume refused the new file: %w", err)})
 	}
 	j.update(func(s *Status) { s.Phase, s.CurrentFile, s.Message = PhaseCopying, w.Name, "copying the UF2 image" })
 	var copied int64
@@ -155,10 +155,10 @@ func (j *job) runUF2() result {
 			s.Message = fmt.Sprintf("copied %d of %d bytes", copied, len(data))
 		})
 		if err != nil {
-			return partial(fmt.Errorf("writing to the volume: %w", err))
+			return partial(&volumeError{fmt.Errorf("writing to the volume: %w", err)})
 		}
 		if n == 0 {
-			return partial(errors.New("writing to the volume made no progress"))
+			return partial(&volumeError{errors.New("writing to the volume made no progress")})
 		}
 	}
 	var closeNote string

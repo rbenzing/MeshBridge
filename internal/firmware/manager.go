@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"runtime"
 	"strings"
 	"sync"
@@ -57,7 +58,12 @@ const (
 	CodeCancelled      Code = "cancelled"
 	CodeVolumeWrite    Code = "volume-write-failed"
 	CodePortControl    Code = "port-control-failed"
+	CodeProtocol       Code = "protocol-error" // the ROM loader answered, but not as documented
 )
+
+// ErrUnknownJob reports a job ID the manager does not hold (never started or
+// already dropped from the retained history).
+var ErrUnknownJob = errors.New("firmware: unknown job")
 
 // Status is a point-in-time snapshot of a job, safe to serialise for polling.
 type Status struct {
@@ -312,13 +318,13 @@ func (m *Manager) Jobs() []Status {
 // the job stops at once and nothing has been written. Once a region's erase
 // has begun the job finishes that region (interrupting it would leave it
 // half-erased), verifies what it wrote and then stops; a UF2 copy stops
-// between 32 KiB chunks. Cancel returns an error only for an unknown job.
+// between 32 KiB chunks. Cancel returns ErrUnknownJob for an unknown ID.
 func (m *Manager) Cancel(id string) error {
 	m.mu.Lock()
 	j := m.jobs[id]
 	m.mu.Unlock()
 	if j == nil {
-		return refuse(CodeTargetMethodMismatch, "unknown job %q", id)
+		return ErrUnknownJob
 	}
 	j.requestCancel()
 	return nil
@@ -330,7 +336,7 @@ func (m *Manager) Wait(ctx context.Context, id string) (Status, error) {
 	j := m.jobs[id]
 	m.mu.Unlock()
 	if j == nil {
-		return Status{}, refuse(CodeTargetMethodMismatch, "unknown job %q", id)
+		return Status{}, ErrUnknownJob
 	}
 	select {
 	case <-j.doneCh():

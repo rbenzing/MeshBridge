@@ -5,8 +5,8 @@ import (
 	"fmt"
 )
 
-// Code identifies why a firmware plan or job was refused. Codes are stable API
-// strings; the UI and audit store may key on them.
+// Code identifies why a firmware plan or job was refused or failed. Codes are
+// stable API strings; the UI and audit store may key on them.
 type Code string
 
 const (
@@ -52,7 +52,6 @@ const (
 	CodeTrustedKeyInvalid     Code = "trusted-key-invalid"
 	CodeVolumeUnreadable      Code = "volume-unreadable"
 	CodeManagerClosed         Code = "manager-closed"
-	CodeIdentityChipFamily    Code = "identity-chip-family-mismatch"
 	CodeArtifactSetIncomplete Code = "artifact-set-incomplete"
 )
 

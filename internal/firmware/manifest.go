@@ -2,7 +2,6 @@ package firmware
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -518,10 +517,4 @@ func (m *Manifest) Canonical() ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
-}
-
-// sha256Hex decodes a validated hex digest.
-func sha256Bytes(s string) []byte {
-	b, _ := hex.DecodeString(s)
-	return b
 }

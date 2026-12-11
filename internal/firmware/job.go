@@ -19,6 +19,12 @@ type portError struct{ err error }
 func (e *portError) Error() string { return "serial port control failed: " + e.err.Error() }
 func (e *portError) Unwrap() error { return e.err }
 
+// volumeError wraps a failure to create or write the file on a UF2 volume.
+type volumeError struct{ err error }
+
+func (e *volumeError) Error() string { return e.err.Error() }
+func (e *volumeError) Unwrap() error { return e.err }
+
 type verifyError struct {
 	name, got, want string
 }
@@ -165,6 +171,7 @@ func classify(err error) (State, Code, string) {
 	var re *romError
 	var pe *portError
 	var ve *verifyError
+	var vol *volumeError
 	switch {
 	case errors.As(err, &r):
 		return StateRefused, r.Code, r.Detail
@@ -182,8 +189,10 @@ func classify(err error) (State, Code, string) {
 		return StateFailed, CodePortControl, err.Error()
 	case errors.As(err, &ve):
 		return StateFailed, CodeVerifyMismatch, err.Error()
+	case errors.As(err, &vol):
+		return StateFailed, CodeVolumeWrite, err.Error()
 	}
-	return StateFailed, CodeVolumeWrite, err.Error()
+	return StateFailed, CodeProtocol, err.Error()
 }
 
 func joinOr(items []string, none string) string {

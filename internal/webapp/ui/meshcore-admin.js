@@ -26,7 +26,7 @@ function renderMeshcoreAdmin(s){
 function mcButtons(){
  const ok=!!mcState&&!!mcCaps&&mcCaps.known;
  if(mcCaps)$('mcCaps').textContent=`Companion protocol v${mcCaps.version}${mcCaps.known?'':' (not validated: administration disabled)'}`;
- const gates={mcTuning:[mcCaps?.tuning,7],mcAuto:[mcCaps?.autoAdd,9],mcVars:[mcCaps?.customVars,5],mcOpts:[mcCaps?.clientRepeat||mcCaps?.pathHashMode,9],mcDiag:[true,3]};
+ const gates={mcTuning:[mcCaps?.tuning,7],mcAuto:[mcCaps?.autoAdd,9],mcVars:[mcCaps?.customVars,5],mcOpts:[mcCaps?.clientRepeat||mcCaps?.pathHashMode,9],mcDiag:[true,3],mcSelfTel:[mcCaps?.selfTelemetry,6]};
  for(const [id,[cap,min]] of Object.entries(gates)){$(id+'Gate').textContent=mcState?mcGate(cap,min):'';$(id+'Read').disabled=!ok||!cap}
  $('mcRxDelay').disabled=$('mcAirtime').disabled=$('mcTuningWrite').disabled=!mcTuning;
  for(const b of $('mcAuto').querySelectorAll('input[data-bit]'))b.disabled=!mcAuto;$('mcAutoHopsLabel').hidden=!mcCaps?.autoAddMaxHops;$('mcAutoHops').disabled=!mcAuto;$('mcAutoWrite').disabled=!mcAuto;
@@ -77,6 +77,8 @@ function mcRemoteButtons(){
  $('mcSetting').disabled=$('mcRemoteGet').disabled=busy||!c?.cli;
  const spec=(mcSpecs||[]).find(s=>s.name===$('mcSetting').value),settable=!!c?.cli&&!!spec?.writable&&mcGot?.name===spec?.name;
  $('mcValueLabel').hidden=$('mcRemoteSet').hidden=!settable;$('mcRemoteSet').disabled=busy;
+ const admin=!!c?.session?.admin;$('mcPassKind').disabled=$('mcNewPassword').disabled=$('mcPassSet').disabled=busy||!admin;$('mcPasswordNote').hidden=admin;$('mcPassKind').querySelector('option[value="read-only"]').hidden=c?.role==='room';if(c?.role==='room'&&$('mcPassKind').value==='read-only')$('mcPassKind').value='guest';
+ $('mcSettingNote').className=spec?.strandRisk?'warning':'muted';$('mcSettingNote').textContent=spec?(spec.strandRisk?`${spec.name} carries a strand risk: the node is reachable only over RF. A confirmation is required. `:'')+(spec.pending?`${spec.name}: ${spec.pending}`:''):'';
  $('mcCliNote').textContent=c?.cli?'':`Remote settings need an admin login to a supported repeater or room server${c?.reason?' ('+c.reason+')':''}.`;
  $('mcRemoteProgress').hidden=!busy;if(busy)$('mcRemoteProgress').value=Math.min(mcRemoteTimeout,(Date.now()-mcPending.started)/1000);
 }
@@ -99,11 +101,18 @@ $('mcLogout').onclick=()=>mcRemoteOp('Logging out',async(identity,radio,key)=>{a
 $('mcRemoteStatusButton').onclick=()=>mcRemoteOp('Requesting status',async(identity,radio,key)=>{const v=await api('meshcore/remote/status',{identity,key},radio);$('mcRemoteData').replaceChildren(...Object.entries(v).map(([k,x])=>mcEl('div',`${k}: ${x}`,'record')));return 'Status received'});
 $('mcRemoteTelemetry').onclick=()=>mcRemoteOp('Requesting telemetry',async(identity,radio,key)=>{const v=await api('meshcore/remote/telemetry',{identity,key},radio);const rows=(v.records||[]).map(r=>mcEl('div',`Channel ${r.channel} · ${r.name}: ${r.values.join(', ')}`,'record'));if(!rows.length)rows.push(mcEl('div','No decodable telemetry records.','record'));if(v.undecoded>0)rows.push(mcEl('div',`${v.undecoded} record(s) used an unsupported encoding and are not shown.`,'record'));$('mcRemoteData').replaceChildren(...rows);return 'Telemetry received'});
 $('mcSetting').onchange=()=>{mcGot=null;mcRemoteButtons()};
+$('mcSelfTelRead').onclick=()=>mcLocal(async(_,radio)=>{const v=await api('meshcore/telemetry',undefined,radio);const rows=(v.records||[]).map(r=>mcEl('div',`Channel ${r.channel} · ${r.name}: ${r.values.join(', ')}`,'record'));if(!rows.length)rows.push(mcEl('div','No decodable telemetry records.','record'));if(v.undecoded>0)rows.push(mcEl('div',`${v.undecoded} record(s) used an unsupported encoding and are not shown.`,'record'));$('mcSelfTel').replaceChildren(...rows)});
+// Remote password: cleared on submit, sent once, never stored or shown.
+$('mcPasswordForm').onsubmit=e=>{e.preventDefault();const kind=$('mcPassKind').value,password=$('mcNewPassword').value;$('mcNewPassword').value='';
+ if(!confirm(`Set the ${kind} password on this remote node? The new password is sent once over RF and is not stored or shown by MeshBridge.`))return;
+ mcRemoteOp(`Setting the ${kind} password`,async(identity,radio,key)=>{await api('meshcore/remote/password',{identity,key,kind,password,confirm:true},radio);return `The ${kind} password was set (not shown).`})};
 function mcShowValue(v){mcGot=v;const spec=mcSpecs.find(s=>s.name===v.name);$('mcValueName').textContent='New value for '+v.name;const choices=spec.kind==='onoff'?['on','off']:spec.kind==='enum'?spec.options||[]:null;$('mcValueSelect').hidden=!choices;$('mcValueText').hidden=!!choices;
- if(choices){$('mcValueSelect').replaceChildren(...choices.map(o=>new Option(o,o)));$('mcValueSelect').value=v.value}else{$('mcValueText').type=spec.kind==='int'||spec.kind==='decimal'?'number':'text';$('mcValueText').step=spec.step||(spec.kind==='int'?'1':'any');$('mcValueText').value=v.value}
+ if(choices){$('mcValueSelect').replaceChildren(...choices.map(o=>new Option(o,o)));$('mcValueSelect').value=v.value}else{$('mcValueText').type=['int','decimal','coordinate'].includes(spec.kind)?'number':'text';$('mcValueText').step=spec.step||(spec.kind==='int'?'1':'any');if(spec.kind==='radio')$('mcValueName').textContent='New value for '+v.name+' (freq MHz,bw kHz,sf,cr)';$('mcValueText').value=v.value}
  return `${v.name} = ${v.value}`}
 $('mcRemoteGet').onclick=()=>{const name=$('mcSetting').value;mcRemoteOp('Reading '+name,async(identity,radio,key)=>{const v=await api('meshcore/remote/get',{identity,key,name},radio);return mcShowValue(v)})};
 $('mcRemoteSetForm').onsubmit=e=>{e.preventDefault();const got=mcGot;if(!got)return;const value=$('mcValueSelect').hidden?$('mcValueText').value:$('mcValueSelect').value;
  if(!confirm(`Change ${got.name} on remote node ${$('mcRemoteKey').selectedOptions[0]?.textContent||''} from "${got.value}" to "${value}"?`))return;
- mcRemoteOp('Setting '+got.name,async(identity,radio,key)=>{const v=await api('meshcore/remote/set',{identity,key,name:got.name,expected:got.value,value,confirm:true},radio);mcShowValue(v);return `Verified ${v.name} = ${v.value}`})};
+ const spec=(mcSpecs||[]).find(s=>s.name===got.name),strand=!!spec?.strandRisk;
+ if(strand&&!confirm(`STRAND RISK: changing ${got.name} on ${$('mcRemoteKey').selectedOptions[0]?.textContent||'this node'} can make the node unreachable. It is reachable only over RF; if the new value does not match the mesh, nobody may be able to reach it again without physical access. Continue only if you can recover it.`))return;
+ mcRemoteOp('Setting '+got.name,async(identity,radio,key)=>{const v=await api('meshcore/remote/set',{identity,key,name:got.name,expected:got.value,value,confirm:true,...(strand?{acceptStrandRisk:true}:{})},radio);mcShowValue(v);return `Verified ${v.name} = ${v.value}${v.pending?' · Pending: '+v.pending:''}`})};
 mcButtons();

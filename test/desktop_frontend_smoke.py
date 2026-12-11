@@ -132,6 +132,7 @@ def check_browser_meshcore_admin(host,bridge,tmp,prompts):
     host.locator('#mcRepeat').check();host.locator('#mcRepeatWrite').click()
     expect(host.locator('#error')).to_contain_text('current frequency is not an allowed client repeat frequency')
     host.locator('#mcDiagRead').click();expect(host.locator('#mcDiag')).to_contain_text('Battery')
+    host.locator('#mcSelfTelRead').click();expect(host.locator('#mcSelfTel')).to_contain_text('21.5')
     host.locator('#mcAdvertZero').click();expect(host.locator('#mcAdvertStatus')).to_contain_text('Advert sent (zero-hop)')
     assert any('location sharing' in m for m in prompts),prompts
     with host.expect_download() as d:host.locator('#mcAdvertExport').click()

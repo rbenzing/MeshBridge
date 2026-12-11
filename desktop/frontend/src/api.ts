@@ -27,7 +27,7 @@ export type History={target:Target;ready:boolean;records:RecordItem[];next:numbe
 export type ExportKind='console'|'history'|'settings'|'settings-backup'|'meshcore-advert';
 
 // MeshCore local and remote administration (docs/MESHCORE.md).
-export type CoreCapabilities={version:number;known:boolean;advert:boolean;contacts:boolean;tuning:boolean;customVars:boolean;advertPath:boolean;storage:boolean;telemetryEnv:boolean;stats:boolean;autoAdd:boolean;autoAddMaxHops:boolean;repeatFrequencies:boolean;clientRepeat:boolean;pathHashMode:boolean;remoteLogin:boolean;remoteStatus:boolean;remoteTelemetry:boolean;remoteCli:boolean};
+export type CoreCapabilities={version:number;known:boolean;advert:boolean;contacts:boolean;tuning:boolean;customVars:boolean;advertPath:boolean;storage:boolean;telemetryEnv:boolean;stats:boolean;autoAdd:boolean;autoAddMaxHops:boolean;repeatFrequencies:boolean;clientRepeat:boolean;pathHashMode:boolean;remoteLogin:boolean;remoteStatus:boolean;remoteTelemetry:boolean;remoteCli:boolean;selfTelemetry?:boolean};
 export type CoreTuning={rxDelayBaseMilli:number;airtimeFactorMilli:number};
 export type AutoAdd={flags:number;maxHops?:number};
 export type CustomVar={name:string;value:string};
@@ -36,8 +36,11 @@ export type Diagnostics={batteryMV:number;storageUsedKB?:number;storageTotalKB?:
 export type ContactDetail={contact:Contact;advertPath?:{receivedAt:number;pathLen:number;path:string}};
 export type RemoteSession={key:string;name:string;role:string;admin:boolean;accessLevel:string;permissions?:number;firmwareLevel?:number;serverTime?:number;legacy:boolean;loggedInAt:number};
 export type RemoteCapabilities={key:string;role:string;login:boolean;status:boolean;telemetry:boolean;cli:boolean;logout:boolean;reason?:string;session?:RemoteSession};
-export type RemoteSetting={name:string;roles:string[];writable:boolean;kind:string;options?:string[];min?:number;max?:number;step?:number;zeroAllowed?:boolean;source:string};
-export type RemoteValue={key:string;name:string;value:string};
+export type RemoteSetting={name:string;roles:string[];writable:boolean;kind:string;options?:string[];min?:number;max?:number;step?:number;zeroAllowed?:boolean;source:string;strandRisk?:boolean;pending?:string};
+export type RemoteValue={key:string;name:string;value:string;pending?:string};
+export type PasswordKind='admin'|'guest'|'read-only';
+/** Shown before any setting marked strandRisk (e.g. radio, tx): the node is reachable only over RF. */
+export const strandRiskWarning=(name:string,node:string)=>`STRAND RISK: changing ${name} on ${node} can make the node unreachable. It is reachable only over RF; if the new value does not match the mesh, nobody may be able to reach it again without physical access. Continue only if you can recover it.`;
 export type RemoteTelemetry={records:{channel:number;type:number;name:string;values:number[]}[]|null;undecoded:number};
 export const contactRoles:Record<number,string>={1:'chat',2:'repeater',3:'room server',4:'sensor'};
 /** Remote administration targets: repeaters and room servers (and sensors, which accept login and telemetry). */

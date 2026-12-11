@@ -8,3 +8,8 @@
 .record.status-delivered{border-left:4px solid #8be3a0}
 .record.status-unconfirmed{border-left:4px dashed #f3d48a;font-style:italic}
 .record.status-failed{border-left:4px solid #ffb6a9;color:#ffb6a9}
+.warning{border:1px solid #e0b452;border-radius:5px;padding:8px 12px;margin:10px 0;color:#f3d48a}
+.warning p{margin:4px 0 0;color:var(--text)}
+.field-row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:4px 0;border-bottom:1px solid var(--line)}
+.field-type,.field-note{color:#aebfd2;font-size:.8rem}
+.field-error{color:#ffb6a9}

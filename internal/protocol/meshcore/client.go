@@ -491,6 +491,7 @@ func (c *Client) rememberNetworkChannel(index byte, p []byte) {
 	}
 	c.s.Self.Network = networkproof.Digest(c.networkKey, "meshcore", parts...)
 }
+
 // markTerminal ends the session state. It runs before a fatal result is
 // delivered, so no caller can observe Ready (or a network proof) after an
 // operation reported that the reply stream is no longer trustworthy.

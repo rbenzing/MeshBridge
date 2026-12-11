@@ -1,8 +1,8 @@
 # Regenerate the reference fixtures into scratch and compare with the committed file.
-$ C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py generate C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/reference_fixtures.regen.json
+$ C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/venv/Scripts/python.exe -I scripts/meshtastic_reference_fixtures.py generate C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/reference_fixtures.regen.json
 wrote 46 fixtures with {'meshtastic': '2.7.11', 'protobuf': '7.37.0', 'python': '3.14.10'}
 exit=0
 
-$ cmp C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/reference_fixtures.regen.json internal/protocol/meshtastic/testdata/reference_fixtures.json
+$ cmp C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/reference_fixtures.regen.json internal/protocol/meshtastic/testdata/reference_fixtures.json
 exit=0
 

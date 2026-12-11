@@ -1,5 +1,5 @@
 # Second generation over the checked-in output, then git diff, then --check (a third generation compared byte-for-byte).
-$ python scripts/gen_meshtastic_proto.py --protoc C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --protoc-gen-go C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe
+$ python scripts/gen_meshtastic_proto.py --protoc C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --protoc-gen-go C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe
 protoc: libprotoc 37.0
 protoc-gen-go: protoc-gen-go.exe v1.36.12
 protos: 11 verified against PROVENANCE
@@ -22,7 +22,7 @@ exit=0
 $ git diff --stat -- internal/protocol/meshtastic/meshpb
 exit=0
 
-$ python scripts/gen_meshtastic_proto.py --protoc C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --protoc-gen-go C:/Users/Russell.Benzing/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe --check
+$ python scripts/gen_meshtastic_proto.py --protoc C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/dl/protoc/bin/protoc.exe --protoc-gen-go C:/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/tools/bin/protoc-gen-go.exe --check
 protoc: libprotoc 37.0
 protoc-gen-go: protoc-gen-go.exe v1.36.12
 protos: 11 verified against PROVENANCE

@@ -1,0 +1,5 @@
+
+> meshbridge-desktop@0.6.20 build
+> tsc --noEmit && node build.mjs
+
+EXIT=0

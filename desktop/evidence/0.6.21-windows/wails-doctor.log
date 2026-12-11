@@ -1,0 +1,47 @@
+$ wails doctor
+
+                                
+          Wails Doctor          
+                                
+
+▀  Scanning system - Please wait (this may take a long time)... (0s) ▀ Scanning system - Please wait (this may take a long time)... (0s) ▄ Scanning system - Please wait (this may take a long time)... (0s)                                                                                 SUCCESS  Scanning system - Please wait (this may take a long time)...                                                                                
+# Wails
+Version | v2.11.0
+
+
+# System
+┌───────────────────────────────────────────────────────────────────────────────────────────────────┐
+| OS           | Windows 10 Pro                                                                     |
+| Version      | 2009 (Build: 26300)                                                                |
+| ID           | 26H2                                                                               |
+| Branding     | Windows 11 Pro                                                                     |
+| Go Version   | go1.27.5                                                                           |
+| Platform     | windows                                                                            |
+| Architecture | amd64                                                                              |
+| CPU          | Intel(R) Core(TM) Ultra 7 265H                                                     |
+| GPU 1        | NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU (NVIDIA) - Driver: 32.0.16.2124 |
+| GPU 2        | Intel(R) Arc(TM) Pro 140T GPU (32GB) (Intel Corporation) - Driver: 32.0.101.8132   |
+| Memory       | 64GB                                                                               |
+└───────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+# Dependencies
+┌───────────────────────────────────────────────────────┐
+| Dependency | Package Name | Status    | Version       |
+| WebView2   | N/A          | Installed | 158.0.4370.61 |
+| Nodejs     | N/A          | Installed | 24.22.1       |
+| npm        | N/A          | Installed | 11.19.1       |
+| *upx       | N/A          | Available |               |
+| *nsis      | N/A          | Available |               |
+|                                                       |
+└─────────────── * - Optional Dependency ───────────────┘
+
+# Diagnosis
+Optional package(s) installation details: 
+  - upx : Available at https://upx.github.io/
+  - nsis : More info at https://wails.io/docs/guides/windows-installer/
+
+ SUCCESS  Your system is ready for Wails development!
+
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project:
+https://github.com/sponsors/leaanthony
+EXIT=0

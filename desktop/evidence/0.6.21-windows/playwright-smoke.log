@@ -1,0 +1,7 @@
+# source commit: 4c6956ab90f2dac12214831d7121ca7dae75fd29; 2026-12-10T23:49:09Z
+# Playwright 1.66.0 in an isolated venv; Chromium headless shell 160.0.8195.19
+$ /c/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/pwvenv/Scripts/python.exe test/desktop_frontend_smoke.py /c/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/meshbridge-console.exe desktop/frontend/dist
+native BLE scan failed (no usable adapter); checking classified error
+native BLE scan failed (no usable adapter); checking classified error
+React frontend + browser host native-BLE controls + real Go backend smoke: PASS (test binding, not Wails)
+EXIT=0

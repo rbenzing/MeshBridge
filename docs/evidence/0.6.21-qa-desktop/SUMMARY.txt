@@ -1,0 +1,5 @@
+Coordinator independent reproduction (QA) of desktop-stack builds
+Source commit: cc4462f
+Commands: desktop\build-windows.ps1 -Locked -NativeSmoke (exit 0); desktop\test-production-restart.ps1 -Cycles 3 (exit 0)
+Production exe SHA256: 1E3C5397BD1333C5B41B5D4897A4BC1786F7C58710A65CC6CC4877D3C8EB181D (not committed)
+Note: differs from the implementer hash (D7D76A0C...) because the source differs (later merges of MeshCore integration and protobuf); not a reproducibility comparison.

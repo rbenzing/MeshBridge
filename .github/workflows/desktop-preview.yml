@@ -11,7 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          # desktop/go.mod requires the newer toolchain (Wails v2.14.0 needs go >= 1.25).
+          go-version-file: desktop/go.mod
           cache: false
       - uses: actions/setup-node@v4
         with:
@@ -25,8 +26,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -o meshbridge-console.exe ./cmd/meshbridge
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Build Wails and React preview and run actual native WebView2 smoke
-        run: ./desktop/build-windows.ps1 -NativeSmoke
+      - name: Build Wails and React desktop and run actual native WebView2 smoke
+        run: ./desktop/build-windows.ps1 -Locked -NativeSmoke
       - name: React browser smoke against actual Go core (test binding)
         run: |
           python -m pip install playwright
@@ -34,27 +35,8 @@ jobs:
           python -m playwright install chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python test/desktop_frontend_smoke.py ./meshbridge-console.exe ./desktop/frontend/dist
-      - name: Native WebView2 launch and close smoke
-        run: |
-          $old = $env:APPDATA
-          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'MeshBridgeDesktopSmoke'
-          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
-          $p = Start-Process (Resolve-Path './desktop/build/bin/MeshBridge-desktop.exe') -PassThru
-          try {
-            $deadline = (Get-Date).AddSeconds(30)
-            do {
-              Start-Sleep -Milliseconds 500
-              $p.Refresh()
-              if ($p.HasExited) { throw "Desktop exited during startup: $($p.ExitCode)" }
-            } while (($p.MainWindowTitle -notlike 'MeshBridge*') -and (Get-Date) -lt $deadline)
-            if ($p.MainWindowTitle -notlike 'MeshBridge*') { throw 'Desktop window not found' }
-            if (-not $p.CloseMainWindow()) { throw 'Could not close desktop window' }
-            if (-not $p.WaitForExit(15000)) { throw 'Desktop shutdown timed out' }
-            if ($p.ExitCode -ne 0) { throw "Desktop exit failed: $($p.ExitCode)" }
-          } finally {
-            if (-not $p.HasExited) { $p.Kill() }
-            $env:APPDATA = $old
-          }
+      - name: Production executable launch, close and reopen against the same databases
+        run: ./desktop/test-production-restart.ps1 -Cycles 3
       - uses: actions/upload-artifact@v4
         if: success()
         with:

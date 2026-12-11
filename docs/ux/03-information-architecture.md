@@ -30,14 +30,14 @@ row, panels and a sticky action footer. Status bar along the bottom.
 ```
 ┌──────────────┬───────────────────────────────────────────────────────────────┐
 │ ● Base stn ⇅ │ Base station / Configuration                                   │
-│ Meshtastic·USB│ Configuration                               [Search settings ] │
+│ MT · USB     │ Configuration                               [Search settings ] │
 │              │ Settings stored on this radio. Changes are reviewed first.     │
 │ Workspace    │ General  Radio•  Channels  Position  Connectivity  Security    │
 │ ▣ Overview   │ ───────────────────────────────────────────────────────────── │
 │ ✉ Messages  3│ ⚠ Applying these changes restarts the radio …                  │
 │ ◫ Nodes & map│ ┌ LoRa ──────────────────────────────── Read 14:02 ┐           │
 │ ≡ Config…   •│ │ Region            …                    [US      ▾] │           │
-│ ⚒ Maintenance │ │ Modem preset  Restarts radio …         [Med Fast▾] │           │
+│ ⚒ Maintenance│ │ Modem preset  Restarts radio …         [Med Fast▾] │           │
 │ ∿ Diagnostics│ │ › Show 4 advanced settings · 1 customised          │           │
 │              │ └────────────────────────────────────────────────────┘           │
 │ Application  │                                                                 │

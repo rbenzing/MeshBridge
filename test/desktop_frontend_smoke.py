@@ -60,10 +60,33 @@ def check_browser_meshtastic_admin(host,bridge,tmp,prompts):
         expect(host.locator(f'#messages .record.{cls}').filter(has_text='pw-dlv-'+dest)).to_contain_text(text,timeout=30000)
     def read(section):
         host.locator('#mtSection').select_option(section);host.locator('#mtRead').click();expect(host.locator('#mtStatus')).to_have_text('Section read')
-    def field(path):return host.locator('#mtFields').get_by_label(path,exact=True)
+    def field(path):return host.locator(f'#mtFields [data-path="{path}"]').locator('input:not([type=password]),select').first
     read('channel.0');field('settings.name').fill('pw-ch');host.locator('#mtApply').click()
     expect(host.locator('#mtStatus')).to_have_text('Verified channel.0 (no reboot)')
     assert 'REBOOTS' not in prompts[-1],prompts[-1]
+    # Role-only enable of an empty slot: no secret opt-in, nothing secret sent.
+    read('channel.1');expect(host.locator('#mtSectionInfo')).to_contain_text('An empty key on a SECONDARY channel uses the primary')
+    field('role').select_option('SECONDARY');host.locator('#mtApply').click()
+    expect(host.locator('#mtStatus')).to_have_text('Verified channel.1 (no reboot)')
+    assert 'secret' not in prompts[-1],prompts[-1]
+    # One-byte stored key: enabling is refused until an explicit key is supplied; the key editor is offered.
+    read('channel.2');field('role').select_option('SECONDARY');host.locator('#mtSecretEdit').check()
+    host.locator('#mtFields').get_by_label('New settings.psk (base64)').fill('AQ==');host.locator('#mtApply').click()
+    expect(host.locator('#mtStatus')).to_have_text('Verified channel.2 (no reboot)')
+    field('role').select_option('DISABLED');host.locator('#mtApply').click();expect(host.locator('#mtStatus')).to_have_text('Verified channel.2 (no reboot)')
+    expect(field('role')).to_have_value('DISABLED')
+    field('role').select_option('SECONDARY');host.locator('#mtApply').click()
+    expect(host.locator('#mtWarning')).to_contain_text('publicly known default key')
+    host.locator('#mtWarning').get_by_role('button',name='Set a key for this channel').click()
+    host.locator('#mtFields').get_by_label('New settings.psk (base64)').fill('AAECAwQFBgcICQoLDA0ODw==');host.locator('#mtApply').click()
+    expect(host.locator('#mtStatus')).to_have_text('Verified channel.2 (no reboot)')
+    read('config.lora')
+    # Enum options from metadata; client-side bounds refusal (nothing sent).
+    presets=field('modem_preset').locator('option').all_inner_texts()
+    assert 'MEDIUM_FAST' in presets and not any(p.startswith(('LITE_','NARROW_')) for p in presets),presets
+    before=len(prompts);field('hop_limit').fill('9');host.locator('#mtApply').click()
+    expect(host.locator('#mtFields')).to_contain_text('hop_limit must be 1–7');expect(host.locator('#mtStatus')).to_have_text('Not sent: fix the highlighted fields')
+    assert len(prompts)==before,'out-of-bounds value reached the confirmation'
     read('config.lora')
     lora=json.loads(bridge('meshtastic/section?section=config.lora','pw-mt',''));hop=next(f['value'] for f in lora['fields'] if f['path']=='hop_limit')
     bridge('meshtastic/section/set','pw-mt',json.dumps({'local':lora['local'],'section':'config.lora','revision':lora['revision'],'expected':{'hop_limit':hop},'changes':{'hop_limit':4 if hop!=4 else 5},'confirm':True}))

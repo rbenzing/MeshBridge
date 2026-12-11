@@ -221,7 +221,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 			return fmt.Errorf("Meshtastic settings evidence %s missing %s: %v %.400s", route, want, err, got)
 		}
 	}
-	if got, err := d.Request("meshtastic/section?section=channel.1", "second", ""); err != nil || strings.Contains(got, "AAECAwQFBgcICQoLDA0ODw") || !strings.Contains(got, `"redacted":true`) {
+	if got, err := d.Request("meshtastic/section?section=channel.2", "second", ""); err != nil || strings.Contains(got, "AAECAwQFBgcICQoLDA0ODw") || !strings.Contains(got, `"redacted":true`) {
 		return fmt.Errorf("channel key not redacted by default: %v", err)
 	}
 	device, e := d.Request("meshcore/device", "third", "")

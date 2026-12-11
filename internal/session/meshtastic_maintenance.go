@@ -282,7 +282,7 @@ func (m *Manager) resync(g uint64) (map[uint32]*pb.NodeInfo, error) {
 		e = m.write(g, f, true)
 	}
 	if e != nil {
-		m.closeGeneration(g)
+		m.closeLost(g)
 		return nil, fmt.Errorf("resynchronisation failed: %w", e)
 	}
 	deadline := time.Now().Add(resyncTimeout)

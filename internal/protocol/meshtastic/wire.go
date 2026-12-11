@@ -104,6 +104,17 @@ func ConfigRequest(id uint32) []byte {
 	return mustMarshal(&pb.ToRadio{PayloadVariant: &pb.ToRadio_WantConfigId{WantConfigId: id}})
 }
 
+// DisconnectRequest returns an unframed ToRadio.disconnect (mesh.proto:2490-2494,
+// "Tell API server we are disconnecting now"). Firmware v2.7.26 answers it with
+// PhoneAPI::close (src/mesh/PhoneAPI.cpp:190-192, 112-135): the API client
+// stops draining the shared to-phone queue at once. Without it a serial client
+// counts as connected for 15 minutes after its last message
+// (src/SerialConsole.cpp:27, 118-121) and can take replies meant for another
+// client (Bluetooth, Wi-Fi).
+func DisconnectRequest() []byte {
+	return mustMarshal(&pb.ToRadio{PayloadVariant: &pb.ToRadio_Disconnect{Disconnect: true}})
+}
+
 // Heartbeat returns an unframed ToRadio.heartbeat.
 func Heartbeat() []byte {
 	return mustMarshal(&pb.ToRadio{PayloadVariant: &pb.ToRadio_Heartbeat{Heartbeat: &pb.Heartbeat{}}})

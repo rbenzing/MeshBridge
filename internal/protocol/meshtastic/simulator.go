@@ -47,6 +47,10 @@ type SimOptions struct {
 	// Factory starts the radio in its factory state (region UNSET, default
 	// names and channel, no PKI keys), as after factory_reset_config.
 	Factory bool
+	// APIClientTimeout is how long an API client whose link closed without
+	// ToRadio.disconnect still counts as connected (default 15 min,
+	// SERIAL_CONNECTION_TIMEOUT, SerialConsole.cpp:27, 118-121).
+	APIClientTimeout time.Duration
 }
 
 // SimDevice is a simulated radio whose settings persist across connections,
@@ -81,6 +85,11 @@ type SimDevice struct {
 	// keyGen numbers the PKI key pair; factory_reset_device discards it.
 	keyGen  byte
 	hasKeys bool
+	// stale: API clients (by OpenClient name) whose link closed without
+	// ToRadio.disconnect, until they time out. Firmware PhoneAPI clients share
+	// one to-phone queue (MeshService toPhoneQueue), so such a client keeps
+	// "downloading" mesh packets meant for the active one.
+	stale map[string]time.Time
 }
 
 // FailNextSet makes the next set_config/module_config/channel/owner request
@@ -106,6 +115,9 @@ func NewSimDevice(o SimOptions) *SimDevice {
 	}
 	if o.Firmware == "" {
 		o.Firmware = SimulatorFirmware
+	}
+	if o.APIClientTimeout == 0 {
+		o.APIClientTimeout = 15 * time.Minute
 	}
 	d := &SimDevice{opts: o, keyGen: 1, hasKeys: !o.Factory, nodes: simPeers()}
 	if o.Factory {
@@ -223,7 +235,12 @@ func (d *SimDevice) Reboot() {
 
 // Open connects a client. Only one connection exists at a time, like a
 // serial port; a radio that is booting or down refuses the connection.
-func (d *SimDevice) Open() (io.ReadWriteCloser, error) {
+func (d *SimDevice) Open() (io.ReadWriteCloser, error) { return d.OpenClient("serial") }
+
+// OpenClient connects through the named firmware API client ("serial",
+// "ble", "tcp"): reconnecting with the same name reuses that PhoneAPI, a
+// different name is a separate client sharing the to-phone queue.
+func (d *SimDevice) OpenClient(api string) (io.ReadWriteCloser, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.down || time.Now().Before(d.bootUntil) {
@@ -234,26 +251,36 @@ func (d *SimDevice) Open() (io.ReadWriteCloser, error) {
 	}
 	a, b := net.Pipe()
 	d.conn = b
-	go d.serve(b)
+	go d.serve(b, api)
 	return a, nil
 }
 
-func (d *SimDevice) serve(b net.Conn) {
+func (d *SimDevice) serve(b net.Conn, api string) {
+	// Like the firmware PhoneAPI, nothing is sent to a client before it asks
+	// for the configuration (want_config_id); requests are still processed.
+	// ToRadio.disconnect closes the client (PhoneAPI.cpp:190-192, 112-135).
+	synced, closed, syncs := false, false, 0
 	defer func() {
 		b.Close()
 		d.mu.Lock()
-		if d.conn == b {
+		if d.conn == b { // closed by the client side, not by a restart
 			d.conn = nil
+			if synced && !closed {
+				if d.stale == nil {
+					d.stale = map[string]time.Time{}
+				}
+				d.stale[api] = time.Now().Add(d.opts.APIClientTimeout)
+			}
 		}
 		d.mu.Unlock()
 	}()
 	dec := new(Decoder)
 	buf := make([]byte, 4096)
-	// Like the firmware PhoneAPI, nothing is sent to a client before it asks
-	// for the configuration (want_config_id); requests are still processed.
-	synced, syncs := false, 0
 	texts := 0 // client texts on this connection (deterministic traffic triggers)
-	send := func(m *pb.FromRadio) {
+	send := func(m *pb.FromRadio) { // called with d.mu held
+		if _, queued := m.PayloadVariant.(*pb.FromRadio_Packet); queued && d.stolen(api) {
+			return // downloaded by a stale client from the shared queue
+		}
 		if f, e := Frame(mustMarshal(m)); e == nil && synced {
 			_, _ = b.Write(f)
 		}
@@ -274,8 +301,11 @@ func (d *SimDevice) serve(b net.Conn) {
 				return // rebooted
 			}
 			switch v := tr.PayloadVariant.(type) {
+			case *pb.ToRadio_Disconnect:
+				synced, closed = false, true
 			case *pb.ToRadio_WantConfigId:
-				synced = true
+				synced, closed = true, false
+				delete(d.stale, api) // the same PhoneAPI restarts
 				syncs++
 				d.sync(v.WantConfigId, send, syncs == 1)
 			case *pb.ToRadio_Packet:
@@ -283,6 +313,17 @@ func (d *SimDevice) serve(b net.Conn) {
 			}
 		})
 	}
+}
+
+// stolen reports whether another API client that went away without
+// disconnecting still drains the shared to-phone queue; d.mu is held.
+func (d *SimDevice) stolen(api string) bool {
+	for other, until := range d.stale {
+		if other != api && time.Now().Before(until) {
+			return true
+		}
+	}
+	return false
 }
 
 // rebootLocked schedules the reboot after RebootDelay: the link drops, the
@@ -296,6 +337,7 @@ func (d *SimDevice) rebootLocked() {
 			return
 		}
 		d.rebootCount++
+		d.stale = nil // a restart forgets every API client
 		d.bootUntil = time.Now().Add(d.opts.BootTime)
 		if d.editOpen {
 			d.radio, d.saved, d.editOpen = d.saved, nil, false

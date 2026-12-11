@@ -94,7 +94,7 @@ func (m *Manager) adminExchange(g uint64, local uint32, section string, build fu
 		case r := <-p.result:
 			return r.reply, r.err
 		case <-timeout.C:
-			return nil, errors.New("local admin response timed out")
+			return nil, errors.New("local admin response timed out; another client may be connected to this radio (firmware shares one reply queue between its serial, Bluetooth and Wi-Fi API clients)")
 		case <-tick.C:
 			m.mu.Lock()
 			valid := m.generation == g && m.link != nil && m.ready && m.local == local

@@ -34,6 +34,9 @@ Cause, confirmed from the radio's own debug log (captured read-only on the seria
 
 Fix assigned to the Meshtastic engineer (0.8 ticket): send `ToRadio.disconnect` once, best-effort and bounded, on every deliberate Meshtastic session end; simulator models PhoneAPI close; admin timeout message mentions that another client may be attached.
 
+### Fix verified on hardware
+`main` at `b21d080` (Meshtastic 0.8 merge, which sends `ToRadio.disconnect` on every deliberate session end): a USB serial session (connect, five typed section reads, disconnect; ended 15:22:11 local) followed **immediately** by `bletest.py`: native scan, `ble-native` connect, 35 config records in 11.7 s, **both typed admin reads over BLE PASS**, link stable, disconnect 0.4 s. 8/8. Before the fix the same sequence failed for up to 15 minutes.
+
 ## Other observations
 - Force-terminating the console leaves its `*.lock` directories; the next start refuses ("another instance or stale lock") until they are removed by hand. To be fixed (stale-lock detection).
 - In one run with the serial log capture open at the same time, the final `POST /api/disconnect` lost its HTTP connection while the process stayed alive. Not reproduced in two clean runs (disconnect 0.0–0.1 s). Recorded as unexplained.

@@ -39,8 +39,8 @@ func TestMeshtasticSimulator(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	s := m.Snapshot(0)
-	// Simulated nodes: local, Demo peer, Chatty peer and Offline node.
-	if !s.Ready || len(s.Nodes) != 4 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
+	// Simulated nodes: local, Demo peer, Chatty peer, Offline node and Distant node.
+	if !s.Ready || len(s.Nodes) != 5 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
 		t.Fatalf("%+v", s)
 	}
 	if e := m.Send([]byte("raw")); e == nil {
@@ -100,9 +100,9 @@ func TestRoutingCorrelation(t *testing.T) {
 		from, to, channel byte
 		want              string
 	}{
-		{"matching", 2, 1, 0, "radio routing acknowledgment"},
+		{"matching", 2, 1, 0, StatusDestinationAck},
 		{"wrong recipient", 2, 3, 0, "submitted to transport"},
-		{"wrong sender", 3, 1, 0, "submitted to transport"},
+		{"other sender is a relay: implicit ACK", 3, 1, 0, StatusImplicitAck},
 		{"wrong channel", 2, 1, 1, "submitted to transport"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

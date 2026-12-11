@@ -75,14 +75,27 @@ Interrupted transactions: only `commit_edit_settings` or a restart closes a firm
 | Demo peer | `!87654321` | reachable; position reported in sync |
 | Chatty peer | `!13572468` | reachable; talks on channels and sends unsolicited direct messages |
 | Offline node | `!0badc0de` | listed in the node database but unreachable |
+| Distant node | `!0d15ea5e` | reported 3 hops away; relays are heard but it never acknowledges |
 
 Text traffic, following firmware v2.7.26 semantics (`src/mesh/ReliableRouter.cpp`, `NextHopRouter.cpp`, `MeshModule.cpp`):
 
 | Client sends | Simulator answers, in order |
 |---|---|
 | direct text to Demo peer or Chatty peer (MeshBridge sets `want_ack`) | ROUTING_APP `Routing{error_reason: NONE}` from the destination, `request_id` = packet id, same channel (destination ACK, ReliableRouter.cpp:96-111, packet built by MeshModule.cpp:48-74); then direct text `Echo: <text>` from that node |
+| direct text to Distant node | ROUTING_APP `Routing{error_reason: NONE}` from the **local** node (implicit ACK: the sender heard a relay rebroadcast, ReliableRouter.cpp:54-57); no destination ACK, no echo |
 | direct text to Offline node or any other node | ROUTING_APP `Routing{error_reason: MAX_RETRANSMIT}` (5) from the local node, `request_id` = packet id (sent after NUM_RELIABLE_RETX = 3 attempts fail, NextHopRouter.cpp:280-285, NextHopRouter.h:93); no echo |
 | channel (broadcast) text on channel c | no ACK (broadcasts are not acknowledged); direct text `Echo: <text>` from Demo peer; channel text `Chatty peer heard: <text>` from Chatty peer to `!ffffffff` on channel c |
 | every 4th text on one connection (`SimUnsolicitedEvery`) | additionally a direct text `Unsolicited #n from Chatty peer` |
 
-Reply packet ids are the request id + 1 (echo), + 2 (channel text) and + 3 (unsolicited). The session labels a destination ACK `radio routing acknowledgment` and a NAK `routing error <code>` (MAX_RETRANSMIT is `routing error 5`); broadcasts stay `submitted to transport`. Settings administration, reboots after commit and the passkey rule are described above.
+Reply packet ids are the request id + 1 (echo), + 2 (channel text) and + 3 (unsolicited).
+
+Delivery labels for outgoing direct messages (session and persisted history use the same strings; `internal/session/meshtastic_delivery.go`):
+
+| Routing packet for the message | Label |
+|---|---|
+| none yet | `submitted to transport` (session) / `submitted; delivery unconfirmed` (history after dispatch) |
+| error_reason NONE from the destination node | `acknowledged by destination` — delivery confirmed |
+| error_reason NONE from the local node or another relay | `relayed (implicit acknowledgment; delivery unconfirmed)` |
+| error_reason ≠ NONE | `routing failed: <name>` from the pinned schema, e.g. `routing failed: MAX_RETRANSMIT`; undefined codes `routing failed: unknown error code <n>` |
+
+Transitions: a destination ACK is final (later implicit ACKs or errors never change it) and also replaces an implicit ACK or an earlier failure (it proves delivery); an implicit ACK never upgrades to delivered and never hides a failure; a failure replaces a pending or implicit state; the first failure is kept. Broadcasts are never acknowledged and keep their submitted label. Settings administration, reboots after commit and the passkey rule are described above.

@@ -106,11 +106,27 @@
   await fill('settings.name','smoke-ch',section(mts));
   await click('Apply channel.0 and verify');await waitIn(mts,'Verified channel.0 (no reboot)');
   if((await lastPrompt()).includes('REBOOTS'))throw Error('Direct channel write asked for a reboot');
-  // Enabling a secondary channel with a key needs the explicit per-write secret opt-in.
+  // Enabling an empty slot is a role-only change: no secret opt-in, nothing secret is sent (empty key = primary key).
   await fill('Settings section','channel.1');await click('Read channel.1');await waitIn(mts,'Section read');
+  await waitIn(mts,'An empty key on a SECONDARY channel uses the primary channel');
+  const roleOptions=[...field('role',section(mts)).options].map(o=>o.value);
+  if(!roleOptions.includes('SECONDARY')||!roleOptions.includes('DISABLED'))throw Error('Channel role select options: '+roleOptions);
   await fill('settings.name','smoke-ch1',section(mts));await fill('role','SECONDARY',section(mts));
-  await setCheck('Edit secrets in this write',true,section(mts));await fill('New settings.psk (base64)','AAECAwQFBgcICQoLDA0ODw==',section(mts));
-  await click('Apply channel.1 and verify');await wait('channel.1 verified',()=>contains(mts,'Verified channel.1 (no reboot)')&&contains(mts,'redacted (set)'),60000);
+  await click('Apply channel.1 and verify');await waitIn(mts,'Verified channel.1 (no reboot)');
+  if((await lastPrompt()).includes('secret'))throw Error('Role-only enable sent a secret');
+  // A slot whose stored key is one byte (public default) is refused on enable until an explicit key is supplied.
+  await fill('Settings section','channel.2');await click('Read channel.2');await waitIn(mts,'Section read');
+  await fill('role','SECONDARY',section(mts));await setCheck('Edit secrets in this write',true,section(mts));
+  await fill('New settings.psk (base64)','AQ==',section(mts));
+  await click('Apply channel.2 and verify');await waitIn(mts,'Verified channel.2 (no reboot)');
+  await fill('role','DISABLED',section(mts));await click('Apply channel.2 and verify');await wait('slot disabled',()=>field('role',section(mts))?.value==='DISABLED'&&contains(mts,'Verified channel.2 (no reboot)'),60000);
+  await fill('role','SECONDARY',section(mts));await click('Apply channel.2 and verify');
+  await wait('one-byte key refused',()=>contains(mts,'publicly known default key')&&button('Set a key for this channel',section(mts)),60000);
+  await click('Set a key for this channel',section(mts));
+  await fill('New settings.psk (base64)','AAEC',section(mts));await click('Apply channel.2 and verify');
+  await waitIn(mts,'settings.psk must be exactly');// client-side length check (3 bytes), nothing sent
+  await fill('New settings.psk (base64)','AAECAwQFBgcICQoLDA0ODw==',section(mts));
+  await click('Apply channel.2 and verify');await wait('channel.2 verified',()=>contains(mts,'Verified channel.2 (no reboot)')&&field('role',section(mts))?.value==='SECONDARY',60000);
   if(!(await lastPrompt()).includes('secret'))throw Error('Secret write not named in the confirmation');
   if(section(mts).textContent.includes('AAECAwQFBgcICQoLDA0ODw'))throw Error('Written secret shown after the write');
   await fill('Settings section','channel.0');await setCheck('Reveal secrets on the next read',true,section(mts));
@@ -120,6 +136,15 @@
 
   step('meshtastic settings: stale value refused');
   await fill('Settings section','config.lora');await click('Read config.lora');await waitIn(mts,'Section read');
+  // Enum options come from the field metadata: policy-excluded presets are not offered.
+  const presets=[...field('modem_preset',section(mts)).options].map(o=>o.value);
+  if(!presets.includes('MEDIUM_FAST')||presets.some(v=>/^(LITE|NARROW)_/.test(v)))throw Error('modem_preset options: '+presets);
+  // Bounds are checked client-side before anything is sent (the server stays authoritative).
+  const promptsBefore=await lastPrompt();
+  await fill('hop_limit',9,section(mts));await click('Apply config.lora and verify');
+  await waitIn(mts,'hop_limit must be 1–7');await waitIn(mts,'Not sent: fix the highlighted fields');
+  if(await lastPrompt()!==promptsBefore)throw Error('Out-of-bounds value reached the confirmation');
+  await click('Read config.lora');await waitIn(mts,'Section read');
   const lora=JSON.parse(await window.go.main.Desktop.Request('meshtastic/section?section=config.lora','second',''));
   const hop=lora.fields.find(f=>f.path==='hop_limit').value;
   await window.go.main.Desktop.Request('meshtastic/section/set','second',JSON.stringify({local:lora.local,section:'config.lora',revision:lora.revision,expected:{hop_limit:hop},changes:{hop_limit:hop===4?5:4},confirm:true}));

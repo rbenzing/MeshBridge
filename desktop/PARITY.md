@@ -83,7 +83,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Meshtastic chat, nodes with SNR/position/battery/voltage/utilization | yes | yes | NS (echo, "Demo peer" node) |
 | Meshtastic channel configuration (read only) with role names | yes | yes | NS ("Primary") |
 | Meshtastic received configuration sections, OLED diagnostics | yes | yes | Code (rendered with state) |
-| Meshtastic section browser: typed editors (bool, enum name, integers within the wire-type range, string, base64 bytes); read-only, unsupported and secret fields shown distinctly; secrets revealed only per read and hidden on demand, edited only with a per-write opt-in | yes | yes | NS, PW-host; enum value lists and policy bounds are not in the API (see gaps) |
+| Meshtastic section browser: editors from field metadata (enum select of allowed options, integer bounds with firmware-default and extra values, byte limits and exact PSK lengths, bool); read-only, unsupported and secret fields shown distinctly; secrets revealed only per read and hidden on demand, edited only with a per-write opt-in | yes | yes | NS, PW-host (enum options, client-side bounds refusal, PSK length refusal) |
 | Meshtastic reboot confirmation naming reboot fields, reason, citation and Bluetooth drop; progress during the write; "written, unverified" as a distinct warning; mqtt/serial over Bluetooth refusal shown | yes | yes | NS (reboot, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
 | Meshtastic channels (8 slots, role, name, key) and owner (long/short name, reboot noted) | yes | yes | NS, PW-host |
 | MeshCore companion chat (channel/direct), contacts list | yes | yes | NS (channel); Code (direct) |
@@ -135,14 +135,15 @@ from production) that carries the companion stream over the existing browser-Blu
   through the exported `meshtastic.SimulateAt`, so the hub cannot reconnect within 90 s; the UI must show the
   warning, never success, and the radio reconnects after the hold is released. Not available to the Playwright
   host test (no test hook in the console host).
-- **API gap (core):** section reads carry only the wire type. Enum value lists and MeshBridge policy bounds
-  (e.g. `hop_limit` 1–7, name byte limits) live in `internal/protocol/meshtastic/settings_rules.go` and the matrix
-  doc but are not returned, so the UIs offer a text field for enum names and the wire-type range for integers; the
-  server enforces the real bounds and its error is shown. Suggested: add `options` and `min`/`max`/`maxBytes` to
-  `FieldValue`.
-- **Behaviour to confirm (core):** enabling a DISABLED channel slot (role SECONDARY) without a PSK change is refused
-  as a secret edit ("explicit secret edit opt-in required"); with the per-write secret opt-in and a key it succeeds.
-  The UI asks for the opt-in; the smoke enables channel 1 with a key.
+- Field metadata (main 4d4bdd8) drives the editors: enum selects offer only `allowed` options plus the current
+  value marked deprecated/not allowed; integers show min–max, "0 = firmware default" and extra values; strings and
+  bytes show byte limits and exact PSK lengths. Client-side checks only give early feedback (a refused value is
+  never sent); the server stays authoritative, and cross-field rules (preset/use_preset, FIXED_PIN, channel roles,
+  Wi-Fi SSID) show the server message.
+- Channel enable: only changed fields are sent, so enabling an empty slot is a role-only write (no secret opt-in;
+  an empty key uses the primary key, stated in the UI). Enabling a slot whose stored key is one byte is refused by
+  MeshBridge (firmware Channels.cpp:208-256); the UI shows the message and offers the key editor. NS and PW-host
+  drive role-only enable, the one-byte refusal, a client-side PSK length refusal and the explicit-key retry.
 - `section/plan` parses the full edit, so a change set containing a secret needs `allowSecrets` on the plan request as
   well; both UIs send it.
 

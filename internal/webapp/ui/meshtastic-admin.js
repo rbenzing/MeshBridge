@@ -18,8 +18,8 @@ function renderMeshtasticAdmin(s){
  if(!mtSections&&s.spec.protocol==='meshtastic'){mtSections=[];api('meshtastic/sections',undefined,activeRadio).then(v=>{mtSections=v;$('mtSection').replaceChildren(...v.map(x=>new Option(x.id+(x.access==='editable'?'':` (${x.access})`),x.id)));mtSectionInfo()}).catch(e=>{mtSections=null;$('mtStatus').textContent='Sections unavailable: '+e.message})}
  mtRender();
 }
-function mtSectionInfo(){const i=(mtSections||[]).find(x=>x.id===$('mtSection').value);if(!i){$('mtSectionInfo').textContent='';return}const f=i.firmware;
- $('mtSectionInfo').textContent=(i.access==='editable'?'Editable':i.access==='read-only'?'Read only in MeshBridge':'Unsupported in MeshBridge (shown, never written)')+(i.note?' · '+i.note:'')+(f?` · firmware: ${f.rebootWithoutTransaction==='never'?'saves without rebooting':f.rebootWithoutTransaction==='always'?'reboots after every set':'reboots when '+(f.rebootFields||[]).join(', ')+' change'}${f.bluetoothDropOnSet?'; turns Bluetooth off when set':''} (${f.citation})`:'')}
+function mtSectionInfo(){const i=(mtSections||[]).find(x=>x.id===$('mtSection').value);if(!i){$('mtSectionInfo').textContent='';return}const f=i.firmware,slot=/^channel\.[1-7]$/.test(i.id);
+ $('mtSectionInfo').textContent=(i.access==='editable'?'Editable':i.access==='read-only'?'Read only in MeshBridge':'Unsupported in MeshBridge (shown, never written)')+(i.note?' · '+i.note:'')+(f?` · firmware: ${f.rebootWithoutTransaction==='never'?'saves without rebooting':f.rebootWithoutTransaction==='always'?'reboots after every set':'reboots when '+(f.rebootFields||[]).join(', ')+' change'}${f.bluetoothDropOnSet?'; turns Bluetooth off when set':''} (${f.citation})`:'')+(slot?' · '+mtPskHint:'')}
 function mtRender(){
  const busy=!!mtWritePending,ready=!!mtState?.ready&&mtState.spec.protocol==='meshtastic';
  $('mtRead').disabled=busy||!ready;$('mtSection').disabled=busy;$('mtReveal').disabled=busy;$('mtChannelsRead').disabled=!ready;$('mtOwnerEdit').disabled=busy||!ready;
@@ -28,26 +28,53 @@ function mtRender(){
  $('mtSecretEditLabel').hidden=!mtView||!editable||!mtView.fields.some(f=>f.secret&&f.access==='editable');
  $('mtHide').hidden=!mtView?.fields.some(f=>f.secret&&!f.redacted);
  $('mtProgress').hidden=!busy;if(busy)$('mtProgress').value=Math.min(160,(Date.now()-mtWritePending.started)/1000);
- for(const i of $('mtFields').querySelectorAll('input'))i.disabled=busy;
+ for(const i of $('mtFields').querySelectorAll('input,select'))i.disabled=busy;
  $('mtBackupCreate').disabled=$('mtBackupPreview').disabled=!!mtBackupPending||!ready;
  for(const b of $('mtRestore').querySelectorAll('button'))b.disabled=!!mtBackupPending;
  $('mtBackupProgress').hidden=!mtBackupPending;
 }
+// Bounds text and client-side validation from FieldMeta (internal/protocol/meshtastic/metadata.go); keep in step with
+// desktop/frontend/src/api.ts boundsText/validateField. UX only: the server stays authoritative and enforces
+// cross-field rules on write.
+function mtBounds(f){const parts=[];
+ if(f.min!==undefined||f.max!==undefined)parts.push(`${f.min??'…'}–${f.max??'…'}`);
+ if(f.zeroDefault)parts.push('0 = firmware default');
+ if(f.extra?.length)parts.push('also '+f.extra.map(v=>v===4294967295?v+' (always on)':String(v)).join(', '));
+ if(f.lengths?.length)parts.push(`exactly ${f.lengths.join(', ')} bytes`);else if(f.maxBytes)parts.push(`${f.minBytes?f.minBytes+'–':'up to '}${f.maxBytes} bytes`);
+ if(f.printableAscii)parts.push('printable ASCII');if(f.notBlank)parts.push('not blank');return parts.join('; ')}
+function mtB64Len(s){if(!/^[A-Za-z0-9+/]*={0,2}$/.test(s)||s.length%4!==0)return -1;try{return atob(s).length}catch{return -1}}
+function mtValidate(f,v){const t=f.type.replace(/^optional /,'');
+ if(f.options){const o=f.options.find(x=>x.name===v);return o&&o.allowed?'':o?`${f.path}: ${o.name} is not allowed`:`${f.path}: unknown value`}
+ if(typeof v==='number'){if(!Number.isFinite(v))return `${f.path}: enter a number`;if(mtIntRanges[t]&&!Number.isInteger(v))return `${f.path}: whole numbers only`;
+  if((f.zeroDefault&&v===0)||(f.extra||[]).includes(v))return '';if((f.min!==undefined&&v<f.min)||(f.max!==undefined&&v>f.max))return `${f.path} must be ${mtBounds(f)}`;return ''}
+ if(typeof v==='string'){const n=t==='bytes'?mtB64Len(v):new TextEncoder().encode(v).length;if(t==='bytes'&&n<0)return `${f.path}: enter base64`;
+  if(f.lengths?.length&&!f.lengths.includes(n))return `${f.path} must be exactly ${f.lengths.join(', ')} bytes (got ${n})`;
+  if((f.maxBytes&&n>f.maxBytes)||(f.minBytes&&n<f.minBytes))return `${f.path} must be ${mtBounds(f)} (got ${n})`;
+  if(f.printableAscii&&!/^[\x20-\x7e]*$/.test(v))return `${f.path}: printable ASCII only`;if(f.notBlank&&!v.trim())return `${f.path} must not be blank`}
+ return ''}
+const mtPskHint='An empty key on a SECONDARY channel uses the primary channel’s key. One-byte keys (0 = no encryption, 1–10 = public default key) are refused when enabling a slot unless set explicitly.';
 function mtTyped(f,text){const t=f.type.replace(/^optional /,'');return mtIntRanges[t]||t==='float'||t==='double'?(text===''?NaN:Number(text)):text}
 function mtFieldRow(f){
- const t=f.type.replace(/^optional /,''),row=mcEl('div',undefined,'field-row'),tag=mcEl('small',`${f.type}${f.access!=='editable'?' · '+f.access:''}${f.secret?' · secret':''}`,'field-type');
+ const t=f.type.replace(/^optional /,''),row=mcEl('div',undefined,'field-row'),hint=mtBounds(f);
+ row.dataset.path=f.path;
+ const tag=mcEl('small',`${f.type}${f.access!=='editable'?' · '+f.access:''}${f.secret?' · secret':''}${hint?' · '+hint:''}`,'field-type');
+ const extras=()=>{if(f.note)row.append(mcEl('small',f.note,'muted field-note'));const e=mcEl('small','','error field-error');e.setAttribute('role','alert');row.append(e)};
  if(f.secret){row.classList.add('field-secret');row.append(mcEl('span',f.path),tag,f.redacted?mcEl('span',`redacted (${f.set?'set':'not set'})`):mcEl('code',mtShow(f.value)));
-  if(f.access==='editable'&&$('mtSecretEdit').checked){const l=mcEl('label',`New ${f.path} (base64)`);const i=document.createElement('input');i.type='password';i.autocomplete='off';i.oninput=()=>{mtSecretInputs[f.path]=i.value};l.append(i);row.append(l)}
-  return row}
- if(f.access!=='editable'||t.startsWith('repeated')||!/^(bool|string|bytes|float|double|enum |u?int32|s?fixed32|sint32)/.test(t)){row.classList.add('field-'+f.access);row.append(mcEl('span',f.path),tag,mcEl('span',mtShow(f.value)));return row}
+  if(f.access==='editable'&&$('mtSecretEdit').checked){const l=mcEl('label',`New ${f.path} (base64)`);const i=document.createElement('input');i.type='password';i.autocomplete='off';i.oninput=()=>{mtSecretInputs[f.path]=i.value;mtFieldError(f.path,'')};l.append(i);row.append(l)}
+  extras();return row}
+ if(f.access!=='editable'||t.startsWith('repeated')||!/^(bool|string|bytes|float|double|enum |u?int32|s?fixed32|sint32)/.test(t)){row.classList.add('field-'+f.access);row.append(mcEl('span',f.path),tag,mcEl('span',mtShow(f.value)));if(f.note)row.append(mcEl('small',f.note,'muted field-note'));return row}
  const current=f.path in mtEdits?mtEdits[f.path]:f.value;
- if(t==='bool'){const l=mcEl('label');const i=document.createElement('input');i.type='checkbox';i.checked=current===true;i.onchange=()=>{mtEdits[f.path]=i.checked};l.append(i,' '+f.path);row.append(l,tag);return row}
- const l=mcEl('label',f.path),i=document.createElement('input'),range=mtIntRanges[t];
- if(range||t==='float'||t==='double'){i.type='number';i.step=range?'1':'any';if(range){i.min=String(range[0]);i.max=String(range[1])}i.required=true}
- i.value=mtShow(current);i.oninput=()=>{mtEdits[f.path]=mtTyped(f,i.value)};l.append(i);row.append(l,tag);
- if(t.startsWith('enum '))row.append(mcEl('small',' enum name; the radio validates it','muted'));
+ if(t==='bool'){const l=mcEl('label');const i=document.createElement('input');i.type='checkbox';i.checked=current===true;i.onchange=()=>{mtEdits[f.path]=i.checked};l.append(i,' '+f.path);row.append(l,tag);extras();return row}
+ const l=mcEl('label',f.path);
+ if(f.options){const sel=document.createElement('select'),cur=mtShow(current),curOpt=f.options.find(o=>o.name===cur);
+  if(!curOpt?.allowed)sel.append(new Option(`${cur} (current; ${curOpt?.deprecated?'deprecated':curOpt?'not allowed by MeshBridge':'unknown'})`,cur));
+  for(const o of f.options)if(o.allowed)sel.append(new Option(o.name,o.name));sel.value=cur;sel.onchange=()=>{mtEdits[f.path]=sel.value;mtFieldError(f.path,'')};l.append(sel);row.append(l,tag);extras();return row}
+ const i=document.createElement('input'),range=mtIntRanges[t];
+ if(range||t==='float'||t==='double'){i.type='number';i.step=range?'1':'any'}else if(t==='string'&&f.maxBytes)i.maxLength=f.maxBytes;
+ i.value=mtShow(current);i.oninput=()=>{mtEdits[f.path]=mtTyped(f,i.value);mtFieldError(f.path,'')};l.append(i);row.append(l,tag);extras();
  return row;
 }
+function mtFieldError(path,message){const row=[...$('mtFields').children].find(r=>r.dataset.path===path);const e=row?.querySelector('.field-error');if(e)e.textContent=message;const i=row?.querySelector('input,select');if(i)i.setAttribute('aria-invalid',message?'true':'false')}
 function mtShowView(v,status){mtView=v;mtEdits={};mtSecretInputs={};$('mtSecretEdit').checked=false;$('mtFields').replaceChildren(...(v.unknownFields?[mcEl('p','The radio reported fields newer than the pinned schema; they are preserved on write.','muted')]:[]),...v.fields.map(mtFieldRow));$('mtStatus').textContent=status;mtRender()}
 async function mtRead(section,reveal){const radio=activeRadio;mtWarn('mtWarning','');const v=await api(`meshtastic/section?section=${encodeURIComponent(section)}${reveal?'&secrets=1':''}`,undefined,radio);if(radio!==activeRadio)return;$('mtReveal').checked=false;mtShowView(v,reveal?'Section read with secrets revealed (hide them when done)':'Section read')}
 $('mtSection').onchange=()=>{mtView=null;$('mtFields').replaceChildren();$('mtStatus').textContent='';mtWarn('mtWarning','');mtSectionInfo();mtRender()};
@@ -56,7 +83,8 @@ $('mtHide').onclick=()=>{if(mtView)mtShowView({...mtView,fields:mtView.fields.ma
 $('mtSecretEdit').onchange=()=>{mtSecretInputs={};if(mtView)$('mtFields').replaceChildren(...mtView.fields.map(mtFieldRow));mtRender()};
 $('mtOwnerEdit').onclick=()=>{$('mtSection').value='owner';mtSectionInfo();run(()=>mtRead('owner',false))};
 $('mtEdit').onsubmit=e=>{e.preventDefault();const v=mtView;if(!v||mtWritePending)return;const changes={},expected={};
- for(const f of v.fields){if(f.access!=='editable')continue;if(f.secret){if($('mtSecretEdit').checked&&mtSecretInputs[f.path])changes[f.path]=mtSecretInputs[f.path];continue}if(f.path in mtEdits&&!mtSame(mtEdits[f.path],f.value)){changes[f.path]=mtEdits[f.path];expected[f.path]=f.value}}
+ let invalid=0;for(const f of v.fields){if(f.access!=='editable')continue;let val;if(f.secret){if($('mtSecretEdit').checked&&mtSecretInputs[f.path])val=changes[f.path]=mtSecretInputs[f.path];else continue}else if(f.path in mtEdits&&!mtSame(mtEdits[f.path],f.value)){val=changes[f.path]=mtEdits[f.path];expected[f.path]=f.value}else continue;const err=mtValidate(f,val);mtFieldError(f.path,err);if(err)invalid++}
+ if(invalid){$('mtStatus').textContent='Not sent: fix the highlighted fields';return}
  const n=Object.keys(changes).length;if(!n){$('mtStatus').textContent='No changes';return}
  const allowSecrets=Object.keys(changes).some(p=>v.fields.find(f=>f.path===p)?.secret),radio=activeRadio,base={local:v.local,section:v.section,changes,allowSecrets};
  mtSecretInputs={};for(const i of $('mtFields').querySelectorAll('input[type=password]'))i.value='';
@@ -68,7 +96,7 @@ $('mtEdit').onsubmit=e=>{e.preventDefault();const v=mtView;if(!v||mtWritePending
   if(!confirm(prompt)){$('mtStatus').textContent='Write cancelled';return}
   const r=await api('meshtastic/section/set',{...base,revision:v.revision,expected,confirm:true,confirmReboot:plan.reboot},radio);
   if(radio===activeRadio){clearInterval(mtTimer);mtWritePending=null;mtShowView(r.after,r.status==='verified'?`Verified ${v.section}${r.rebooted?' after reboot and reconnect':' (no reboot)'}`:'Write returned status '+r.status)}
- }catch(e){if(radio===activeRadio){$('mtStatus').textContent='';mtWarn('mtWarning',e.message)}}
+ }catch(e){if(radio===activeRadio){$('mtStatus').textContent='';mtWarn('mtWarning',e.message);if(e.message.includes('set an explicit settings.psk')){const b=mcEl('button','Set a key for this channel');b.type='button';b.onclick=()=>{$('mtSecretEdit').checked=true;$('mtSecretEdit').onchange();mtWarn('mtWarning','')};$('mtWarning').append(b)}}}
  finally{clearInterval(mtTimer);mtWritePending=null;mtRender()}})();
 };
 $('mtChannelsRead').onclick=()=>run(async()=>{const radio=activeRadio;const slots=await api('meshtastic/channels',undefined,radio);if(radio!==activeRadio)return;const val=(s,p)=>s.fields.find(f=>f.path===p);

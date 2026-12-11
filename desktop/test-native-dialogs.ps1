@@ -85,16 +85,35 @@ function Complete-FileDialog($dialog, [string]$path) {
   $null = [MeshBridgeTest.User32]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $path) # WM_SETTEXT
   Press-DialogButton $dialog '1'
 }
-# Chromium's <select> exposes no selection pattern to the managed UIA client: bring the window to the
-# foreground, focus the select, move from the first option with the keyboard, and verify the value.
+# Chromium's <select> exposes no selection pattern to the managed UIA client: focus the select and post the
+# key presses to the WebView2 render widget window (WM_KEYDOWN/WM_KEYUP), which works without a foreground
+# window or an unlocked input desktop (SendKeys/SendInput are refused on a locked workstation), then verify.
+function Send-Key([IntPtr]$hwnd, [int]$vk) {
+  $null = [MeshBridgeTest.User32]::PostMessage($hwnd, 0x0100, [IntPtr]$vk, [IntPtr]1)
+  $null = [MeshBridgeTest.User32]::PostMessage($hwnd, 0x0101, [IntPtr]$vk, [IntPtr]0xC0000001)
+  Start-Sleep -Milliseconds 80
+}
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class MeshBridgeTestWindows {
+  delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lParam);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+  // The WebView2 render widget is a child HWND that UI Automation does not expose by class name.
+  public static IntPtr FindChild(IntPtr parent, string className) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(parent, (h, l) => { var s = new StringBuilder(256); GetClassName(h, s, 256); if (s.ToString() == className) { found = h; return false; } return true; }, IntPtr.Zero);
+    return found;
+  }
+}
+'@
 function Select-Option($parent, [string]$combo, [int]$index, [string]$expected) {
-  Add-Type -AssemblyName System.Windows.Forms
+  $hwnd = Wait-For 'WebView2 render widget' { $h = [MeshBridgeTestWindows]::FindChild([IntPtr]$parent.Current.NativeWindowHandle, 'Chrome_RenderWidgetHostHWND'); if ($h -ne [IntPtr]::Zero) { $h } }
   for ($attempt = 1; $attempt -le 3; $attempt++) {
     $c = Wait-For "focusable combo '$combo'" { $x = Find-Named $parent $combo $CT::ComboBox; if ($x -and $x.Current.IsEnabled -and $x.Current.IsKeyboardFocusable) { $x } }
-    $null = [MeshBridgeTest.User32]::SetForegroundWindow([IntPtr]$parent.Current.NativeWindowHandle)
     $c.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait('{HOME}')
-    for ($i = 0; $i -lt $index; $i++) { [System.Windows.Forms.SendKeys]::SendWait('{DOWN}') }
+    Send-Key $hwnd 0x24 # VK_HOME
+    for ($i = 0; $i -lt $index; $i++) { Send-Key $hwnd 0x28 } # VK_DOWN
     Start-Sleep -Milliseconds 300
     $value = $c.GetCurrentPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty)
     if ($value -eq $expected) { return }

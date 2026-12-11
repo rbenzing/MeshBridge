@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from 'react';
-import {api,save,ask,openBackup,message,isUnverified,intRanges,rebootPrompt,MtSectionInfo,MtSection,MtField,MtPlan,MtResult,MtRestorePreview,MtRestoreSection} from './api';
+import {api,save,ask,openBackup,message,isUnverified,intRanges,rebootPrompt,boundsText,validateField,MtSectionInfo,MtSection,MtField,MtPlan,MtResult,MtRestorePreview,MtRestoreSection} from './api';
 import {Run,Field,Check,Records,Item,Status,useMounted,useLongOp} from './ui';
 
 type Props={radio:string;run:Run;busy:boolean};
@@ -56,20 +56,25 @@ function typed(f:MtField,text:string):unknown{
  if(intRanges[t]||t==='float'||t==='double')return text===''?NaN:Number(text);
  return text;
 }
+const pskHint='An empty key on a SECONDARY channel uses the primary channel’s key. One-byte keys (0 = no encryption, 1–10 = public default key) are refused when enabling a slot unless set explicitly.';
+const needsKey=(e:string)=>e.includes('set an explicit settings.psk');
 
-/** Typed editor for one section, driven only by the field metadata returned with the read. */
+/** Typed editor for one section, driven by the field metadata (FieldMeta) returned with the read. */
 function SectionEditor({radio,section,editable}:{radio:string;section:string;editable:boolean}){
- const [view,setView]=useState<MtSection>(),[edits,setEdits]=useState<Record<string,unknown>>({}),[reveal,setReveal]=useState(false),[secretEdit,setSecretEdit]=useState(false),[secrets,setSecrets]=useState<Record<string,string>>({}),[status,setStatus]=useState('');
+ const [view,setView]=useState<MtSection>(),[edits,setEdits]=useState<Record<string,unknown>>({}),[reveal,setReveal]=useState(false),[secretEdit,setSecretEdit]=useState(false),[secrets,setSecrets]=useState<Record<string,string>>({}),[errors,setErrors]=useState<Record<string,string>>({}),[status,setStatus]=useState('');
  const op=useLongOp();const busy=!!op.pending;
- const read=(withSecrets:boolean)=>op.start('Reading '+section,async()=>{setStatus('');const v=await api<MtSection>(`meshtastic/section?section=${encodeURIComponent(section)}${withSecrets?'&secrets=1':''}`,radio);setView(v);setEdits({});setSecrets({});setReveal(false);setStatus(withSecrets?'Section read with secrets revealed (hide them when done)':'Section read')});
+ const read=(withSecrets:boolean)=>op.start('Reading '+section,async()=>{setStatus('');const v=await api<MtSection>(`meshtastic/section?section=${encodeURIComponent(section)}${withSecrets?'&secrets=1':''}`,radio);setView(v);setEdits({});setSecrets({});setErrors({});setReveal(false);setStatus(withSecrets?'Section read with secrets revealed (hide them when done)':'Section read')});
  const hideSecrets=()=>setView(v=>v&&{...v,fields:v.fields.map(f=>f.secret?{...f,value:null,redacted:true}:f)});
  const apply=()=>{
-  if(!view)return;const changes:Record<string,unknown>={},expected:Record<string,unknown>={};
+  if(!view)return;const changes:Record<string,unknown>={},expected:Record<string,unknown>={},invalid:Record<string,string>={};
+  // Only fields the user actually changed are sent; an untouched (redacted) secret is never sent.
   for(const f of view.fields){
    if(f.access!=='editable')continue;
-   if(f.secret){if(secretEdit&&secrets[f.path])changes[f.path]=secrets[f.path];continue}
-   if(f.path in edits&&!same(edits[f.path],f.value)){changes[f.path]=edits[f.path];expected[f.path]=f.value}
+   if(f.secret){if(secretEdit&&secrets[f.path]!==undefined&&secrets[f.path]!==''){changes[f.path]=secrets[f.path];const e=validateField(f,secrets[f.path]);if(e)invalid[f.path]=e}continue}
+   if(f.path in edits&&!same(edits[f.path],f.value)){changes[f.path]=edits[f.path];expected[f.path]=f.value;const e=validateField(f,edits[f.path]);if(e)invalid[f.path]=e}
   }
+  setErrors(invalid);
+  if(Object.keys(invalid).length){setStatus('Not sent: fix the highlighted fields');return}
   const n=Object.keys(changes).length;if(!n){setStatus('No changes');return}
   const allowSecrets=Object.keys(changes).some(p=>view.fields.find(f=>f.path===p)?.secret);
   // The plan parses the same edit as the write, so a secret change needs the opt-in there too.
@@ -85,35 +90,48 @@ function SectionEditor({radio,section,editable}:{radio:string;section:string;edi
    setStatus(r.status==='verified'?`Verified ${section}${r.rebooted?' after reboot and reconnect':' (no reboot)'}`:`Write returned status ${r.status}`);
   });
  };
+ const channelSlot=/^channel\.[1-7]$/.test(section);
  return <div className="mt-editor">
   <div className="toolbar">
    <Check label="Reveal secrets on the next read" value={reveal} onChange={setReveal} disabled={busy}/>
    <button type="button" disabled={busy} onClick={()=>read(reveal)}>{`Read ${section}`}</button>
    {view?.fields.some(f=>f.secret&&!f.redacted)&&<button type="button" onClick={hideSecrets}>Hide secrets</button>}
   </div>
+  {channelSlot&&<p className="muted">{pskHint}</p>}
   {view&&<>
    {view.unknownFields&&<p className="muted">The radio reported fields newer than the pinned schema; they are preserved on write.</p>}
-   <form onSubmit={e=>{e.preventDefault();apply()}}>
-    <div className="mt-fields">{view.fields.map(f=><FieldRow key={f.path} f={f} value={f.path in edits?edits[f.path]:f.value} disabled={busy||!editable} onChange={v=>setEdits({...edits,[f.path]:v})} secretEdit={secretEdit} secret={secrets[f.path]??''} onSecret={v=>setSecrets({...secrets,[f.path]:v})}/>)}</div>
+   <form noValidate onSubmit={e=>{e.preventDefault();apply()}}>
+    <div className="mt-fields">{view.fields.map(f=><FieldRow key={f.path} f={f} value={f.path in edits?edits[f.path]:f.value} error={errors[f.path]} disabled={busy||!editable} onChange={v=>{setEdits({...edits,[f.path]:v});setErrors({...errors,[f.path]:''})}} secretEdit={secretEdit} secret={secrets[f.path]??''} onSecret={v=>{setSecrets({...secrets,[f.path]:v});setErrors({...errors,[f.path]:''})}}/>)}</div>
     {editable&&view.fields.some(f=>f.secret&&f.access==='editable')&&<Check label="Edit secrets in this write" value={secretEdit} disabled={busy} onChange={v=>{setSecretEdit(v);if(!v)setSecrets({})}}/>}
     {editable&&<button disabled={busy}>{`Apply ${section} and verify`}</button>}
    </form>
   </>}
   <WriteOutcome op={op} status={status}/>
+  {needsKey(op.error)&&!secretEdit&&<button type="button" onClick={()=>{setSecretEdit(true);op.setError('')}}>Set a key for this channel</button>}
  </div>;
 }
 
-function FieldRow({f,value,disabled,onChange,secretEdit,secret,onSecret}:{f:MtField;value:unknown;disabled:boolean;onChange:(v:unknown)=>void;secretEdit:boolean;secret:string;onSecret:(v:string)=>void}){
+function FieldRow({f,value,error,disabled,onChange,secretEdit,secret,onSecret}:{f:MtField;value:unknown;error?:string;disabled:boolean;onChange:(v:unknown)=>void;secretEdit:boolean;secret:string;onSecret:(v:string)=>void}){
  const t=f.type.replace(/^optional /,'');
- const tag=<small className="field-type">{f.type}{f.access!=='editable'?` · ${f.access}`:''}{f.secret?' · secret':''}</small>;
+ const hint=boundsText(f),hintId=`hint-${f.path}`,errId=`err-${f.path}`;
+ const tag=<small className="field-type">{f.type}{f.access!=='editable'?` · ${f.access}`:''}{f.secret?' · secret':''}{hint?` · ${hint}`:''}</small>;
+ const note=f.note?<small className="muted field-note" id={hintId}>{f.note}</small>:null;
+ const err=error?<small className="error" id={errId} role="alert">{error}</small>:null;
+ const described=[f.note?hintId:'',error?errId:''].filter(Boolean).join(' ')||undefined;
  if(f.secret)return <div className="field-row field-secret"><span>{f.path} {tag}</span><span>{f.redacted?`redacted (${f.set?'set':'not set'})`:<code>{show(f.value)}</code>}</span>
-  {secretEdit&&f.access==='editable'&&<Field label={`New ${f.path} (base64)`}><input type="password" autoComplete="off" value={secret} disabled={disabled} onChange={e=>onSecret(e.target.value)}/></Field>}</div>;
+  {secretEdit&&f.access==='editable'&&<Field label={`New ${f.path} (base64)`}><input type="password" autoComplete="off" value={secret} disabled={disabled} aria-invalid={!!error} aria-describedby={described} onChange={e=>onSecret(e.target.value)}/></Field>}{note}{err}</div>;
  if(f.access!=='editable'||t.startsWith('repeated')||!/^(bool|string|bytes|float|double|enum |u?int32|s?fixed32|sint32)/.test(t))
-  return <div className={`field-row field-${f.access}`}><span>{f.path} {tag}</span><span>{show(f.value)}</span></div>;
- if(t==='bool')return <div className="field-row"><Check label={f.path} value={value===true} disabled={disabled} onChange={onChange}/>{tag}</div>;
+  return <div className={`field-row field-${f.access}`}><span>{f.path} {tag}</span><span>{show(f.value)}</span>{note}</div>;
+ if(t==='bool')return <div className="field-row"><Check label={f.path} value={value===true} disabled={disabled} onChange={onChange}/>{tag}{note}</div>;
+ if(f.options){
+  const cur=show(value),curOpt=f.options.find(o=>o.name===cur),allowed=f.options.filter(o=>o.allowed);
+  return <div className="field-row"><Field label={f.path}><select value={cur} disabled={disabled} aria-invalid={!!error} aria-describedby={described} onChange={e=>onChange(e.target.value)}>
+   {!curOpt?.allowed&&<option value={cur}>{`${cur} (current; ${curOpt?.deprecated?'deprecated':curOpt?'not allowed by MeshBridge':'unknown'})`}</option>}
+   {allowed.map(o=><option key={o.name} value={o.name}>{o.name}</option>)}</select></Field>{tag}{note}{err}</div>;
+ }
  const range=intRanges[t];
- if(range||t==='float'||t==='double')return <div className="field-row"><Field label={f.path}><input type="number" step={range?1:'any'} min={range?.[0]} max={range?.[1]} required disabled={disabled} value={Number.isNaN(value)?'':show(value)} onChange={e=>onChange(typed(f,e.target.value))}/></Field>{tag}</div>;
- return <div className="field-row"><Field label={f.path}><input disabled={disabled} value={show(value)} onChange={e=>onChange(e.target.value)}/></Field>{tag}{t.startsWith('enum ')&&<small className="muted"> enum name; the radio validates it</small>}</div>;
+ if(range||t==='float'||t==='double')return <div className="field-row"><Field label={f.path}><input type="number" step={range?1:'any'} disabled={disabled} aria-invalid={!!error} aria-describedby={described} value={Number.isNaN(value)?'':show(value)} onChange={e=>onChange(typed(f,e.target.value))}/></Field>{tag}{note}{err}</div>;
+ return <div className="field-row"><Field label={f.path}><input disabled={disabled} maxLength={t==='string'&&f.maxBytes?f.maxBytes:undefined} aria-invalid={!!error} aria-describedby={described} value={show(value)} onChange={e=>onChange(e.target.value)}/></Field>{tag}{note}{err}</div>;
 }
 
 const restorePlanText=(p?:MtPlan)=>p?(p.reboot?`reboots (${p.reason})`:`direct, no reboot (${p.reason})`):'no plan';

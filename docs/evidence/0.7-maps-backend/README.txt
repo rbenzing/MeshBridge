@@ -17,6 +17,20 @@ Files
   performance.txt    100,400-observation large-history test and 3,000-point session track (timings)
   e2e/               test/e2e_browser_chat.py run against this commit (console log, results JSON, exit code)
 
+Results (this tree)
+  go test -count=1 ./...            exit 0, all 15 packages with tests pass (go-test.txt)
+  gofmt / vet / linux build+vet     all exit 0 (checks.txt)
+  fuzz, 60 s each, all exit 0, no crashers (fuzz.txt):
+    internal/maps FuzzOpen 22,354,438 execs; FuzzDirectory 5,680,261
+    internal/observe FuzzFromMeshtastic 15,005,843; FuzzPathHops 14,579,652
+    internal/protocol/meshcore FuzzParseRxLog 23,322,532
+  large history: 100,400 observations ingested in ~14 s (250-item batches); bounded queries 1–40 ms,
+    retention pass ~110 ms; 3,002-point simulator track through the real session reader in ~0.6 s,
+    0 dropped (performance.txt)
+  e2e: python test/e2e_browser_chat.py --axe <scratch>/axe.min.js --evidence <scratch>/run1
+    Ran 12 tests, OK, exit 0 (e2e/). One run; the new simulator observation traffic is not chat and
+    did not change any asserted message count.
+
 What this does not show
   - No real Meshtastic/MeshCore firmware, NodeDB, NeighborInfo, traceroute, LOG_RX_DATA or telemetry capture.
   - No MapLibre rendering in a browser or WebView2; no desktop UI (built separately against docs/MAPS-TOPOLOGY.md).

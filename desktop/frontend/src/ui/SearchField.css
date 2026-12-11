@@ -1,0 +1,8 @@
+.mb-search-field{display:inline-flex;align-items:center;gap:12px;min-width:0}
+.mb-search-field__box{position:relative;display:block;flex:1;min-width:240px}
+.mb-search-field .mb-control{padding-left:32px;padding-right:64px}
+.mb-search-field .mb-control::-webkit-search-cancel-button{appearance:none}
+.mb-search-field__icon{position:absolute;left:8px;top:8px;color:var(--color-text-secondary);pointer-events:none}
+.mb-search-field__hint{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none}
+.mb-search-field__box .mb-tooltip-anchor{position:absolute;right:4px;top:4px}
+.mb-search-field__count{font-size:var(--text-sm);color:var(--color-text-secondary);white-space:nowrap}

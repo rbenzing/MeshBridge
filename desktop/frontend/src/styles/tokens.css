@@ -1,0 +1,59 @@
+/* MeshBridge desktop design tokens. Dark is the default; [data-theme=light] on <html> selects light. */
+:root{
+ color-scheme:dark;
+ /* Typography */
+ --font-ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans",sans-serif;
+ --font-mono:"Cascadia Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+ --text-xs:0.75rem;   /* 12px: captions, badges, status bar, table meta */
+ --text-sm:0.8125rem; /* 13px: descriptions, help, table cells */
+ --text-md:0.875rem;  /* 14px: body, controls, navigation */
+ --text-lg:1rem;      /* 16px: panel and dialog titles */
+ --text-xl:1.25rem;   /* 20px: page title */
+ --text-2xl:1.5rem;   /* 24px: onboarding step title only */
+ --leading-tight:1.25;--leading-normal:1.43;--leading-relaxed:1.55;
+ --weight-regular:400;--weight-medium:500;--weight-semibold:600;
+ /* Spacing: 4px grid */
+ --space-0:0;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;
+ /* Sizes */
+ --control-h:32px;--control-h-sm:24px;--row-min-h:56px;--table-row-h:32px;--target-min:24px;
+ --sidebar-w:208px;--sidebar-w-collapsed:48px;--statusbar-h:28px;--panel-max-w:960px;--slideout-w:440px;--dialog-w:520px;--dialog-w-wide:720px;
+ /* Radii */
+ --radius-sm:4px;--radius-md:6px;--radius-lg:8px;--radius-full:999px;
+ /* Motion */
+ --dur-fast:100ms;--dur-base:160ms;--dur-slow:240ms;
+ --ease-standard:cubic-bezier(.2,0,0,1);--ease-exit:cubic-bezier(.4,0,1,1);
+ /* Layers */
+ --z-sticky:10;--z-slideout:30;--z-dialog:40;--z-toast:50;--z-menu:60;--z-tooltip:70;
+ /* Colour roles: dark theme */
+ --color-bg-sidebar:#141619;--color-bg-window:#191b1f;--color-bg-panel:#1f2226;--color-bg-raised:#272b30;
+ --color-bg-hover:#2d3238;--color-bg-active:#343a41;--color-bg-selected:#203a36;
+ --color-border-subtle:#30353c;--color-border-control:#7a838e;--color-border-strong:#4a525c;
+ --color-text:#e8eaed;--color-text-secondary:#aab1ba;--color-text-tertiary:#8b939d;--color-text-disabled:#6b737c;
+ --color-accent:#5ec8b0;--color-accent-hover:#74d4be;--color-accent-text:#6fd6be;--color-on-accent:#0c1a17;
+ --color-focus:#8cc4ff;
+ --color-success:#5fcf7a;--color-warning:#e2b341;--color-danger:#ff7b72;--color-info:#79b8ff;
+ --color-success-bg:#17301f;--color-warning-bg:#33280f;--color-danger-bg:#3a1a19;--color-info-bg:#16263a;
+ --color-danger-fill:#c9353b;--color-danger-fill-hover:#b52f35;--color-on-danger:#ffffff;
+ --color-marker-stale:#8b939d;--color-on-marker-stale:#0c1a17;--color-marker-unknown:#4a525c;--color-on-marker-unknown:#e8eaed;
+ --color-overlay:rgba(0,0,0,.55);
+ --shadow-popover:0 4px 16px rgba(0,0,0,.45),0 0 0 1px var(--color-border-subtle);
+ --shadow-dialog:0 12px 32px rgba(0,0,0,.55),0 0 0 1px var(--color-border-subtle);
+}
+:root[data-theme=light]{
+ color-scheme:light;
+ --color-bg-sidebar:#eceef1;--color-bg-window:#f6f7f9;--color-bg-panel:#ffffff;--color-bg-raised:#ffffff;
+ --color-bg-hover:#e6e9ed;--color-bg-active:#dde1e6;--color-bg-selected:#d7efe9;
+ --color-border-subtle:#d9dde2;--color-border-control:#7d858f;--color-border-strong:#b7bdc4;
+ --color-text:#1a1d21;--color-text-secondary:#545b64;--color-text-tertiary:#6a717a;--color-text-disabled:#9aa1a9;
+ --color-accent:#0b7a68;--color-accent-hover:#09695a;--color-accent-text:#0a6e5e;--color-on-accent:#ffffff;
+ --color-focus:#0a5fd1;
+ --color-success:#18762f;--color-warning:#8a5d00;--color-danger:#c4252e;--color-info:#0a5fd1;
+ --color-success-bg:#e6f4ea;--color-warning-bg:#fbf1dc;--color-danger-bg:#fbe9ea;--color-info-bg:#e5effc;
+ --color-danger-fill:#c4252e;--color-danger-fill-hover:#a91f27;--color-on-danger:#ffffff;
+ --color-marker-stale:#6a717a;--color-on-marker-stale:#ffffff;--color-marker-unknown:#545b64;--color-on-marker-unknown:#ffffff;
+ --color-overlay:rgba(16,20,24,.35);
+ --shadow-popover:0 4px 16px rgba(16,20,24,.14),0 0 0 1px var(--color-border-subtle);
+ --shadow-dialog:0 12px 32px rgba(16,20,24,.2),0 0 0 1px var(--color-border-subtle);
+}
+@media (prefers-reduced-motion:reduce){:root{--dur-fast:0ms;--dur-base:0ms;--dur-slow:0ms}}
+@media (forced-colors:active){:root{--color-focus:Highlight;--color-border-control:ButtonBorder;--color-border-subtle:CanvasText}}

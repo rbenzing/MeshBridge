@@ -1,0 +1,25 @@
+// Classification of server error texts. The API returns plain messages, so these fragments must track the exact
+// texts of internal/session, internal/protocol and internal/transport (tests use those texts verbatim).
+
+/** A write whose reboot/readback did not complete: the change may or may not be applied. Never success. */
+export const isUnverified=(error:string)=>error.includes('written, unverified');
+/** A channel enable refused because its stored key is public or empty; the user must supply a key. */
+export const needsKey=(e:string)=>e.includes('set an explicit settings.psk');
+
+// Bridge long-route timeout is 160 s plus transport slack (docs/MESHCORE.md "Timeouts").
+export const remoteTimeoutSeconds=160;
+/** Remote replies can time out; the outcome is then unknown and must never read as success. */
+export function remoteError(error:string){return /no response from remote node|timed out|timeout|deadline/i.test(error)?`No response from remote node (timed out). The outcome is unknown; refresh before retrying. (${error})`:error}
+
+export type BleProblem={title:string;help:string};
+// Classifies the native BLE errors returned by internal/transport (gatt.go, ble_windows.go).
+const bleProblems:[string[],BleProblem][]=[
+ [['pairing required'],{title:'Pairing required',help:'Pair the radio in Windows Settings › Bluetooth & devices and enter its PIN there, then connect again.'}],
+ [['expected firmware GATT profile','GATT service not found','GATT characteristic not found'],{title:'Firmware profile mismatch',help:'The radio does not expose the selected firmware’s Bluetooth service. Check the firmware selection and that the radio runs Meshtastic or MeshCore companion firmware with Bluetooth enabled.'}],
+ [['Bluetooth link lost'],{title:'Bluetooth link lost',help:'The radio disconnected or went out of range. Nothing is resent automatically; reconnect and check message delivery state.'}],
+ [['exceeds the Bluetooth write bound','larger than the firmware frame bound'],{title:'Payload too large',help:'The data exceeds the Bluetooth frame limit. Shorten the message; oversized frames are refused rather than split.'}],
+ [['adapter off or unavailable'],{title:'Bluetooth adapter off or unavailable',help:'Turn Bluetooth on in Windows Settings › Bluetooth & devices (or connect a Bluetooth adapter) and try again.'}],
+ [['Bluetooth operation timed out'],{title:'Bluetooth operation timed out',help:'The outcome is unknown and was not retried; the link was closed. Reconnect before trying again.'}],
+ [['not supported on this operating system'],{title:'Native Bluetooth unsupported',help:'Native Bluetooth is implemented for Windows only. Use USB / COM or TCP.'}],
+];
+export function bleProblem(error?:string):BleProblem|undefined{if(!error)return;for(const [fragments,problem] of bleProblems)if(fragments.some(f=>error.includes(f)))return problem}

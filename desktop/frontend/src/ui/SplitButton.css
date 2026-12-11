@@ -1,0 +1,7 @@
+.mb-split-button{display:inline-flex;align-items:stretch}
+.mb-split-button>.mb-button,.mb-split-button>.mb-tooltip-anchor>.mb-button{border-top-right-radius:0;border-bottom-right-radius:0}
+.mb-split-button__menu{display:inline-flex;align-items:center;justify-content:center;width:28px;min-height:var(--control-h);padding:0;margin-left:1px;border:1px solid var(--border);border-radius:0 var(--radius-sm) var(--radius-sm) 0;background:var(--bg);color:var(--fg);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-standard)}
+.mb-split-button[data-variant=primary]{--bg:var(--color-accent);--border:var(--color-accent);--fg:var(--color-on-accent);--bg-hover:var(--color-accent-hover)}
+.mb-split-button[data-variant=secondary]{--bg:var(--color-bg-raised);--border:var(--color-border-control);--fg:var(--color-text);--bg-hover:var(--color-bg-hover)}
+.mb-split-button__menu:hover,.mb-split-button__menu[aria-expanded=true]{background:var(--bg-hover)}
+@media (forced-colors:active){.mb-split-button__menu{border-color:ButtonBorder}}

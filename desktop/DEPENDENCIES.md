@@ -5,6 +5,11 @@ All versions are pinned exactly in `frontend/package.json` and locked in `fronte
 (MIT, ISC, BSD-2-Clause, BSD-3-Clause; `@maplibre/mlt` is dual MIT OR Apache-2.0, and Apache-2.0 is GPL-3.0-compatible).
 Build-only tools: TypeScript 5.7.3 (Apache-2.0), esbuild 0.25.12 (MIT; its install script is denied).
 
+Vendored, not installed: the icon path data in `frontend/src/ui/icons.ts` is a generated subset of Lucide
+(lucide-static 1.90.0, ISC with MIT for Feather-derived icons; licence, provenance and the extraction script in
+`third_party/lucide/`). Test-only: axe-core 4.14.1 (MPL-2.0) in `test/vendor/axe-core-4.14.1/`, loaded only by the
+Playwright tests and never bundled.
+
 ## 0.7 maps-topology choices
 
 | Need | Choice | Why |

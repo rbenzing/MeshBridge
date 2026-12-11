@@ -1,0 +1,9 @@
+.mb-progress{display:grid;gap:6px;min-width:0}
+.mb-progress__head{display:flex;justify-content:space-between;gap:12px;font-size:var(--text-sm);color:var(--color-text)}
+.mb-progress__pct,.mb-progress__detail{font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
+.mb-progress__track{position:relative;height:4px;border-radius:var(--radius-full);background:var(--color-bg-active);overflow:hidden}
+.mb-progress__fill{height:100%;border-radius:inherit;background:var(--color-accent);transition:width var(--dur-base) var(--ease-standard)}
+.mb-progress[data-indeterminate] .mb-progress__fill{position:absolute;width:30%;animation:mb-progress-slide 1.2s var(--ease-standard) infinite}
+@keyframes mb-progress-slide{from{left:-30%}to{left:100%}}
+@media (prefers-reduced-motion:reduce){.mb-progress[data-indeterminate] .mb-progress__fill{left:0;width:100%;animation:none;background:repeating-linear-gradient(135deg,var(--color-accent) 0 6px,transparent 6px 12px)}}
+@media (forced-colors:active){.mb-progress__track{border:1px solid CanvasText}.mb-progress__fill{forced-color-adjust:none;background:Highlight}}

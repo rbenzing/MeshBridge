@@ -1,0 +1,61 @@
+
+> meshbridge-desktop@0.6.21 test
+> node --test "src/**/*.test.ts"
+
+✔ valid preferences pass (0.8768ms)
+✔ invalid preferences are refused like Go refuses them (0.6148ms)
+✔ parsePreferences: {} means defaults; invalid stored JSON throws (1.1071ms)
+✔ loadPreferences degrades to the defaults with a stated reason (58.0522ms)
+✔ savePreferences validates first and keeps the copy only after Go accepted (0.7527ms)
+✔ resolveTheme follows the preference, and the system for "system" (0.5922ms)
+✔ applyTheme sets data-theme and follows the system only while the preference is "system" (0.2332ms)
+✔ confirmed deliveries (0.8177ms)
+✔ unconfirmed outcomes never look delivered (0.3168ms)
+✔ failures look like errors (0.2187ms)
+✔ other labels are neutral (0.0939ms)
+✔ isUnverified matches the session error and its wrapped forms only (0.565ms)
+✔ needsKey matches both one-byte-key refusals (0.1133ms)
+✔ remoteError marks timeouts as unknown outcomes and passes other errors through (0.535ms)
+✔ bleProblem classifies every internal/transport Bluetooth error (0.182ms)
+✔ nodeID formats Meshtastic node numbers as !xxxxxxxx (0.5991ms)
+✔ parseNode accepts !, 0x and bare hex and refuses anything else (0.4391ms)
+✔ sameTarget requires identity, network and the same endpoint (0.1171ms)
+✔ targetText describes the recorded identity (0.1008ms)
+✔ boundsText describes the metadata bounds (2.0388ms)
+✔ numbers: finite, whole for integer types, within bounds unless zeroDefault or extra (0.4654ms)
+✔ enums: only allowed options (0.2191ms)
+✔ strings and bytes: UTF-8 and base64 lengths, ASCII and blank rules (0.413ms)
+✔ wire ranges and byte counting (1.245ms)
+✔ times: RFC 3339 to seconds; Go zero time and garbage are "never" (0.7066ms)
+✔ Meshtastic identity form (0.1245ms)
+✔ export rules follow the API: positions need the location opt-in; KML has no telemetry (0.1816ms)
+✔ Meshtastic precision bits give the documented uncertainty (1.4471ms)
+✔ invalid, out-of-range and 0,0 coordinates are not drawable (0.2337ms)
+✔ great-circle distance is short across the antimeridian and correct at known points (0.2457ms)
+✔ trails crossing the antimeridian stay continuous; invalid fixes split the trail (0.7767ms)
+✔ telemetry runs break at missing samples and at time gaps (0.3798ms)
+✔ credentials only for same-origin map routes (1.9241ms)
+✔ without credentials URLs are only resolved (0.3111ms)
+✔ prefix beats word start beats substring beats scattered letters (0.8815ms)
+✔ raw identifiers find settings (1.1519ms)
+✔ empty query lists recent items first, then the rest in order; at most the limit (0.326ms)
+✔ the vendored icon set is exactly the required set (1.4756ms)
+✔ every icon is a non-empty list of SVG path data on the 24-unit grid (1.8592ms)
+✔ below the anchor, aligned to its start, when it fits (1.2363ms)
+✔ above when there is more room above (0.1473ms)
+✔ kept 8 px inside the viewport (0.1471ms)
+✔ at a pointer position (0.1398ms)
+✔ Up/Down step within the bounds, Shift ×10 (0.9851ms)
+✔ empty or invalid text starts at the minimum (or 0) (0.1786ms)
+✔ all tabs show when they fit (1.4039ms)
+✔ the rest moves into More, keeping the selected tab visible (0.1675ms)
+✔ single characters cycle through matching items; quick typing extends the search (0.6716ms)
+✔ only plain printable keys feed type-ahead (0.1384ms)
+ℹ tests 49
+ℹ suites 0
+ℹ pass 49
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 405.3989

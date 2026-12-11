@@ -1,0 +1,36 @@
+/* Gallery page chrome only (tokens, no colour values); the components bring their own CSS. */
+.gallery-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 32px;background:var(--color-bg-sidebar);border-bottom:1px solid var(--color-border-subtle)}
+.gallery-header h1{margin:0;font-size:var(--text-lg)}
+.gallery{display:grid;gap:16px;padding:20px 32px 48px;max-width:1200px}
+@media (max-width:1023px){.gallery,.gallery-header{padding-left:20px;padding-right:20px}}
+.gallery-section{display:grid;gap:12px;padding:16px 20px;background:var(--color-bg-panel);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md)}
+.gallery-section__title{margin:0;font-size:var(--text-lg)}
+.gallery-section__body{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:flex-start}
+.gallery-section__body>.mb-panel,.gallery-section__body>.mb-banner,.gallery-section__body>.mb-table-wrap,.gallery-section__body>.mb-page-header,.gallery-section__body>.gallery-grid,.gallery-section__body>.gallery-forced,.gallery-section__body>.mb-stepper{flex:1 1 100%}
+/* Components that normally sit on the window background are shown on it, not on the section surface. */
+.gallery-section[data-component=settings-row],.gallery-section[data-component=table],.gallery-section[data-component=banner]{background:var(--color-bg-window)}
+.gallery-state{display:grid;gap:8px;min-width:220px;max-width:100%}
+.gallery-state[data-wide]{flex:1 1 100%}
+.gallery-state[data-wide]>.gallery-state__demo{display:grid;justify-items:start}
+.gallery-state[data-wide]>.gallery-state__demo>.mb-progress,.gallery-state[data-wide]>.gallery-state__demo>.mb-tabs,.gallery-state[data-wide]>.gallery-state__demo>.mb-search-field{width:min(100%,560px)}
+.gallery-state[data-wide]>.gallery-state__demo>.mb-tabs{width:100%}
+.gallery-state__label{margin:0;font-size:var(--text-xs);font-weight:var(--weight-semibold);color:var(--color-text-secondary)}
+.gallery-state__demo{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.gallery-state__demo>.mb-field{width:300px}
+.gallery-stack{display:grid;gap:4px}
+.gallery-note{margin:0;flex:1 1 100%;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.gallery-icons{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;flex:1 1 100%}
+.gallery-icons li{display:flex;gap:8px;align-items:center;color:var(--color-text)}
+.gallery-icons code{font-size:var(--text-xs);color:var(--color-text-secondary)}
+.gallery-row{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 8px 4px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);max-width:640px;flex:1 1 100%}
+.gallery-row code{font-size:var(--text-xs);color:var(--color-text-secondary)}
+.gallery-row__actions{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.gallery-narrow{width:340px;max-width:100%}
+.gallery-tabpanel{padding:12px 4px;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.gallery-list{width:320px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md)}
+.gallery-toasts{flex:1 1 100%}
+.gallery-toasts .mb-toasts{position:static;width:360px}
+.gallery-inline{display:inline-flex;align-items:center;gap:8px;font-size:var(--text-sm)}
+.gallery-skeleton{border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);max-width:var(--panel-max-w)}
+.gallery-delivery{list-style:none;margin:0;padding:0;display:grid;gap:6px}

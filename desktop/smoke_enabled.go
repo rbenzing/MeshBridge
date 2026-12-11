@@ -154,7 +154,11 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 	var result error
 	var stopRemote func()
 	var once sync.Once
+	restore := opts.OnDomReady // window position restore (production behaviour) runs first
 	opts.OnDomReady = func(ctx context.Context) {
+		if restore != nil {
+			restore(ctx)
+		}
 		once.Do(func() {
 			mu.Lock()
 			started = true
@@ -223,6 +227,9 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 		return verifyRestart(d.profilePath)
 	}, nil
 }
+
+// smokeCloseGuard is the guard native_smoke.js sets before it asks the window to quit (answered No).
+const smokeCloseGuard = "Native smoke: 1 unsaved change will be lost."
 
 // Independently verify that the UI's real Go calls produced the expected
 // records, files and prompts. A JS-only success string is not sufficient evidence.
@@ -312,7 +319,8 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
 	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "REBOOTS the radio", "Restore config.lora", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning",
-		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Apply these retention settings now", "Delete all stored observations of Distant node"} {
+		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Apply these retention settings now", "Delete all stored observations of Distant node",
+		smokeCloseGuard + "\n\nQuit anyway?"} {
 		if !strings.Contains(prompts, want) {
 			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
 		}
@@ -360,8 +368,20 @@ func verifyObservations(d *Desktop) error {
 	return errors.New("Sim repeater not observed on radio remote")
 }
 
-// Reopen the actual databases after normal window shutdown.
+// Reopen the actual databases after normal window shutdown, and check the preferences the session wrote: the
+// renderer's last SetPreferences and the window geometry recorded when the window closed.
 func verifyRestart(profilePath string) error {
+	path, e := preferencesPath(profilePath)
+	if e != nil {
+		return e
+	}
+	stored, e := (&preferenceStore{path: path}).read()
+	if e != nil {
+		return e
+	}
+	if stored.Version != preferencesVersion || stored.Theme != "system" || stored.Window == nil || (!stored.Window.Maximised && !stored.Window.hasNormalSize()) {
+		return fmt.Errorf("desktop preferences after shutdown: %+v window %+v", stored.rendererPreferences, stored.Window)
+	}
 	a, e := application.Open("", profilePath)
 	if e != nil {
 		return e

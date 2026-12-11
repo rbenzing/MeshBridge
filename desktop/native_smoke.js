@@ -41,10 +41,30 @@
  const errors=[];const record=e=>errors.push(String(e.message||e.reason||e));
  window.addEventListener('error',record);window.addEventListener('unhandledrejection',record);
  try {
-  await wait('native binding',()=>window.go?.main?.Desktop?.Request&&window.go.main.Desktop.Confirm&&window.go.main.Desktop.OpenBackup&&window.go.main.SmokeControl?.DeclineNext&&window.runtime?.EventsEmit);
+  await wait('native binding',()=>{const d=window.go?.main?.Desktop;return d?.Request&&d.Confirm&&d.OpenBackup&&d.GetPreferences&&d.SetPreferences&&d.SetCloseGuard&&window.go.main.SmokeControl?.DeclineNext&&window.runtime?.EventsEmit&&window.runtime.Quit;});
   step('version');
   const version=JSON.parse(await window.go.main.Desktop.Request('version','default','')).version;
   await wait('version render',()=>document.querySelector('header')?.textContent.includes('v'+version));
+
+  step('preferences, window theme and close guard');
+  const desktop=window.go.main.Desktop;
+  if(!['dark','light'].includes(document.documentElement.dataset.theme))throw Error('Theme not applied before the app rendered');
+  if(await desktop.GetPreferences()!=='{}')throw Error('Fresh preferences are not empty: '+await desktop.GetPreferences());
+  await desktop.SetPreferences(JSON.stringify({version:1,theme:'light',experienceLevel:'advanced',lastRadio:'default',lastByRadio:{default:{page:'overview',tab:''}}}));
+  const savedPrefs=JSON.parse(await desktop.GetPreferences());
+  if(savedPrefs.theme!=='light'||savedPrefs.experienceLevel!=='advanced'||'window' in savedPrefs)throw Error('Preferences round trip: '+JSON.stringify(savedPrefs));
+  for(const bad of [{version:1,window:{x:0,y:0,width:900,height:700,maximised:false}},{version:1,theme:'blue'},{version:1,secret:'x'}]){
+   let refused=false;try{await desktop.SetPreferences(JSON.stringify(bad));}catch{refused=true;}
+   if(!refused)throw Error('Invalid preferences accepted: '+JSON.stringify(bad));
+  }
+  await desktop.SetPreferences(JSON.stringify({version:1,theme:'system'}));
+  // A guarded quit asks first; answering No keeps the window (and this script) running.
+  const guard='Native smoke: 1 unsaved change will be lost.';
+  await desktop.SetCloseGuard(guard);await scripted('DeclineNext');window.runtime.Quit();
+  const asked=guard+'\n\nQuit anyway?';let prompt='';
+  for(const until=Date.now()+15000;Date.now()<until&&(prompt=await window.go.main.SmokeControl.LastPrompt())!==asked;)await sleep(100);
+  if(prompt!==asked)throw Error('Close guard prompt: '+prompt);
+  await desktop.SetCloseGuard('');
 
   step('raw console');
   await click('Connect');await wait('connected',()=>document.querySelector('#status')?.textContent==='Connected');

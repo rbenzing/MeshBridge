@@ -1,0 +1,5 @@
+.mb-page-header{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 24px}
+.mb-page-header__text{display:grid;gap:2px;flex:1 1 320px;min-width:0}
+.mb-page-header__title{margin:0;font-size:var(--text-xl);font-weight:var(--weight-semibold);line-height:var(--leading-tight)}
+.mb-page-header__description{margin:0;font-size:var(--text-md);color:var(--color-text-secondary)}
+.mb-page-header__actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}

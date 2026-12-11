@@ -9,9 +9,10 @@ only to assert final state.
                                   [--evidence DIR] [--chromium PATH]
 
 Requires Playwright for Python and a Chromium build (Playwright's bundled one
-or --chromium / CHROMIUM). --axe (or AXE_CORE) must point to axe-core 4.14.1
-(axe.min.js); it is not vendored. Simulators prove UI and service behaviour
-only, not firmware, RF or native WebView2 behaviour.
+or --chromium / CHROMIUM). axe-core 4.14.1 is the test-only copy vendored in
+test/vendor; --axe (or AXE_CORE) names another copy of the same file (checked
+by sha256). Simulators prove UI and service behaviour only, not firmware, RF
+or native WebView2 behaviour.
 """
 import argparse
 import json
@@ -23,12 +24,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from e2e.harness import (Host, add_radio, build_host, connect, disconnect, download_json, mc_send_channel,  # noqa: E402
-                         mc_send_direct, mt_send, open_ui, queue_draft, redact, row, rows, select_radio, settle,
-                         wait_alert, wait_synced)
+from e2e.harness import (AXE_VERSION, Host, add_radio, axe_source, build_host, connect, disconnect,  # noqa: E402
+                         download_json, mc_send_channel, mc_send_direct, mt_send, open_ui, queue_draft, redact, row,
+                         rows, select_radio, settle, wait_alert, wait_synced)
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
-AXE_VERSION = '4.14.1'
 # Simulator nodes and labels: docs/DEVICE-SETTINGS.md ("Simulated Meshtastic radio") and docs/MESHCORE.md ("Simulator").
 MT_LOCAL, MT_PEER, MT_CHATTY = '12345678', '87654321', '13572468'
 MT_OFFLINE, MT_DISTANT, MT_UNKNOWN = '0badc0de', '0d15ea5e', '0000beef'
@@ -578,7 +578,7 @@ class ChatE2E(unittest.TestCase):
 
     # 8 ------------------------------------------------------------------
     def test_08_accessibility_axe(self):
-        axe = Path(CTX['axe']).read_text(encoding='utf-8')
+        axe = CTX['axe']
         h = self.host()
         page = self.page(h)
         found = {}
@@ -807,16 +807,14 @@ def main():
     import os
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--exe', help='prebuilt meshbridge executable (default: go build into a temp dir)')
-    ap.add_argument('--axe', default=os.environ.get('AXE_CORE'), help=f'path to axe-core {AXE_VERSION} axe.min.js')
+    ap.add_argument('--axe', help=f'axe-core {AXE_VERSION} axe.min.js (default: AXE_CORE, else test/vendor)')
     ap.add_argument('--chromium', default=os.environ.get('CHROMIUM'), help='Chromium executable (default: Playwright bundled)')
     ap.add_argument('--evidence', help='directory for the JSON results file')
     ap.add_argument('tests', nargs='*', help='optional test method names')
     args = ap.parse_args()
-    if not args.axe or not Path(args.axe).is_file():
-        ap.error(f'--axe (or AXE_CORE) must name axe-core {AXE_VERSION} axe.min.js')
     with tempfile.TemporaryDirectory(prefix='mb-e2e-build-') as build:
         CTX['exe'] = args.exe or build_host(build)
-        CTX['axe'] = args.axe
+        CTX['axe'] = axe_source(args.axe)
         version = __import__('subprocess').check_output([str(CTX['exe']), '-version'], text=True).strip()
         with sync_playwright() as pw:
             launch = {'executable_path': args.chromium} if args.chromium else {}

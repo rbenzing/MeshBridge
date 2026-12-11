@@ -11,6 +11,16 @@ whose methods are the whole renderer-to-native surface:
 | `OpenBackup()` | Native open dialog for encrypted settings backups; Go reads at most 64 KiB and accepts only `{"bundle": "<string>"}`; the renderer never sees a path |
 | `Confirm(message)` | Native Win32 Yes/No prompt (default No) used for every destructive, transmit or radio-write action |
 | `SetUnreadTitle(total)` | Shows the unread total in the native window title |
+| `ImportMapPackage()` | Native open dialog for an offline map package; Go validates and copies it into the map store |
+| `GetPreferences()` / `SetPreferences(json)` | Desktop preferences (theme, experience level, onboarding state, last location); strict schema version 1, at most 16 KiB, unknown keys refused; `SetPreferences` also applies a changed theme to the native title bar |
+| `SetCloseGuard(message)` | Reason shown before quitting (at most 512 bytes; `""` clears it); a guarded quit asks "Quit MeshBridge?" with default No |
+
+**Preferences and window state** are stored in `desktop-preferences.json` beside the profile database
+(`%APPDATA%\MeshBridge\` by default), written atomically (temporary file + rename). The file holds no secrets, radio
+identities or message content. The window size, position and maximised state in it are Go-owned: recorded when the
+window closes (not while minimised), restored at launch when at least 100×100 px of the saved rectangle is on a
+monitor, otherwise the window is centred; default 1280×800, minimum 800×600. WebView zoom stays enabled. The page
+theme is set before first paint (`theme-boot.js`, from the last applied preference or the system setting).
 
 UI-provided and device-supplied strings are rendered as React text, never HTML. Do not run the desktop and the
 browser host against the same databases at the same time.
@@ -115,8 +125,16 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
 - **Native dialogs E2E** drives the production executable through Windows UI Automation: real save dialog
   (new file, refused overwrite after the OS replace prompt, cancel), real Yes/No prompt (No keeps, Yes removes),
   real open dialog (valid backup loaded, malformed backup rejected). Needs an interactive desktop session.
-- `test/e2e_browser_chat.py` (QA browser E2E, axe-core) covers the browser host chat paths and accessibility; the
-  Playwright smoke also runs axe when `AXE_CORE` points to axe-core 4.14.1.
+- `test/e2e_browser_chat.py` (QA browser E2E, axe-core) covers the browser host chat paths and accessibility. It
+  and the Playwright smoke tests always run axe-core 4.14.1 from the test-only copy in `test/vendor/` (MPL-2.0,
+  pinned by sha256; `AXE_CORE` may name another copy of the same file). It is never part of a shipped bundle.
+- `npm test` in `frontend/` runs the `node --test` unit tests of the pure modules (`src/**/*.test.ts`).
+- `npm run gallery` in `frontend/` builds the development-only component gallery (`src/gallery/`) into
+  `frontend/dist-gallery/`, which the Wails build never embeds. It renders every design-system component of
+  `src/ui/` (docs/ux/04-design-system.md §5) in every state with fixed data.
+- `python test/desktop_components.py desktop/frontend/dist-gallery [--screenshots DIR]` drives the gallery in
+  Chromium: keyboard behaviour and ARIA patterns per component, axe-core in the dark and light themes at 1280×800
+  and 1024×700 (including open menus, dialogs, palette and slide-out), reduced motion, and screenshots.
 - `go test ./...` in `desktop/` covers the native bindings (`native_test.go`) with injected dialogs.
 
 ## Verification status

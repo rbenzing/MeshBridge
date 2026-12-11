@@ -1,0 +1,7 @@
+/* Floating layers use the HTML popover top layer; reset its UA box (useFloating positions it). */
+.mb-floating{position:fixed;inset:auto;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible;width:max-content;height:auto}
+.mb-floating:popover-open{animation:mb-floating-in var(--dur-fast) var(--ease-standard)}
+.mb-floating[data-side=above]:popover-open{animation-name:mb-floating-in-above}
+@keyframes mb-floating-in{from{opacity:0;transform:translateY(-4px)}}
+@keyframes mb-floating-in-above{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.mb-floating:popover-open{animation:none}}

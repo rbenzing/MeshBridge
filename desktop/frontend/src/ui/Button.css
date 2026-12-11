@@ -1,0 +1,17 @@
+.mb-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--control-h);padding:0 12px;border:1px solid transparent;border-radius:var(--radius-sm);font:inherit;font-size:var(--text-md);font-weight:var(--weight-medium);line-height:var(--leading-tight);white-space:nowrap;cursor:pointer;
+ background:var(--bg);border-color:var(--border);color:var(--fg);transition:background-color var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard),color var(--dur-fast) var(--ease-standard)}
+.mb-button[data-size=sm]{min-height:var(--control-h-sm);padding:0 8px;gap:4px;font-size:var(--text-sm)}
+.mb-button__label{overflow:hidden;text-overflow:ellipsis}
+.mb-button[data-variant=primary]{--bg:var(--color-accent);--border:var(--color-accent);--fg:var(--color-on-accent);--bg-hover:var(--color-accent-hover);--bg-active:var(--color-accent-hover)}
+.mb-button[data-variant=secondary]{--bg:var(--color-bg-raised);--border:var(--color-border-control);--fg:var(--color-text);--bg-hover:var(--color-bg-hover);--bg-active:var(--color-bg-active)}
+.mb-button[data-variant=ghost]{--bg:transparent;--border:transparent;--fg:var(--color-accent-text);--bg-hover:var(--color-bg-hover);--bg-active:var(--color-bg-active)}
+.mb-button[data-variant=danger]{--bg:var(--color-danger-fill);--border:var(--color-danger-fill);--fg:var(--color-on-danger);--bg-hover:var(--color-danger-fill-hover);--bg-active:var(--color-danger-fill-hover)}
+.mb-button[data-variant=danger-secondary]{--bg:var(--color-bg-raised);--border:var(--color-border-control);--fg:var(--color-danger);--bg-hover:var(--color-bg-hover);--bg-active:var(--color-bg-active)}
+.mb-button:not([aria-disabled=true]):not([aria-busy=true]):hover{background:var(--bg-hover);border-color:var(--bg-hover)}
+.mb-button[data-variant=secondary]:not([aria-disabled=true]):not([aria-busy=true]):hover,.mb-button[data-variant=danger-secondary]:not([aria-disabled=true]):not([aria-busy=true]):hover{border-color:var(--color-text-secondary)}
+.mb-button[data-variant=ghost]:not([aria-disabled=true]):not([aria-busy=true]):hover{border-color:transparent}
+.mb-button:not([aria-disabled=true]):not([aria-busy=true]):active{background:var(--bg-active)}
+.mb-button[aria-disabled=true]{background:var(--color-bg-panel);border-color:var(--color-border-subtle);color:var(--color-text-disabled);cursor:not-allowed}
+.mb-button[data-variant=ghost][aria-disabled=true]{background:transparent;border-color:transparent}
+.mb-button[aria-busy=true]{cursor:progress}
+@media (forced-colors:active){.mb-button{border-color:ButtonBorder}.mb-button[aria-disabled=true]{color:GrayText;border-color:GrayText}}

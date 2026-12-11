@@ -1,0 +1,46 @@
+import type {MtField} from '../bridge/types.ts';
+
+// Client-side value checks, moved unchanged from src/api.ts (docs/ux/05-modes-onboarding-config.md §3.4).
+const utf8Len=(s:string)=>new TextEncoder().encode(s).length;
+function base64Len(s:string){if(!/^[A-Za-z0-9+/]*={0,2}$/.test(s)||s.length%4!==0)return -1;try{return atob(s).length}catch{return -1}}
+/** Login passwords are limited to 15 UTF-8 bytes by the companion protocol. */
+export const maxRemotePasswordBytes=15;
+export const utf8Bytes=(s:string)=>new TextEncoder().encode(s).length;
+/** Integer ranges of the wire types; the server enforces the narrower MeshBridge policy bounds. */
+export const intRanges:Record<string,[number,number]>={uint32:[0,4294967295],fixed32:[0,4294967295],int32:[-2147483648,2147483647],sint32:[-2147483648,2147483647],sfixed32:[-2147483648,2147483647]};
+/** Human description of a field's bounds from its metadata. */
+export function boundsText(f:MtField){
+ const parts:string[]=[];
+ if(f.min!==undefined||f.max!==undefined)parts.push(`${f.min??'…'}–${f.max??'…'}`);
+ if(f.zeroDefault)parts.push('0 = firmware default');
+ if(f.extra?.length)parts.push(`also ${f.extra.map(v=>v===4294967295?`${v} (always on)`:String(v)).join(', ')}`);
+ if(f.lengths?.length)parts.push(`exactly ${f.lengths.join(', ')} bytes`);
+ else if(f.maxBytes)parts.push(`${f.minBytes?f.minBytes+'–':'up to '}${f.maxBytes} bytes`);
+ if(f.printableAscii)parts.push('printable ASCII');
+ if(f.notBlank)parts.push('not blank');
+ return parts.join('; ');
+}
+/**
+ * Client-side check of one edited value against its metadata, for immediate feedback only; the server stays
+ * authoritative (and enforces cross-field rules on write). Returns an error message or ''.
+ */
+export function validateField(f:MtField,v:unknown):string{
+ const t=f.type.replace(/^optional /,'');
+ if(f.options){const o=f.options.find(x=>x.name===v);return o&&o.allowed?'':o?`${f.path}: ${o.name} is not allowed`:`${f.path}: unknown value`}
+ if(typeof v==='number'){
+  if(!Number.isFinite(v))return `${f.path}: enter a number`;
+  if(intRanges[t]&&!Number.isInteger(v))return `${f.path}: whole numbers only`;
+  if((f.zeroDefault&&v===0)||f.extra?.includes(v))return '';
+  if((f.min!==undefined&&v<f.min)||(f.max!==undefined&&v>f.max))return `${f.path} must be ${boundsText(f)}`;
+  return '';
+ }
+ if(typeof v==='string'){
+  const n=t==='bytes'?base64Len(v):utf8Len(v);
+  if(t==='bytes'&&n<0)return `${f.path}: enter base64`;
+  if(f.lengths?.length&&!f.lengths.includes(n))return `${f.path} must be exactly ${f.lengths.join(', ')} bytes (got ${n})`;
+  if((f.maxBytes&&n>f.maxBytes)||(f.minBytes&&n<f.minBytes))return `${f.path} must be ${boundsText(f)} (got ${n})`;
+  if(f.printableAscii&&!/^[\x20-\x7e]*$/.test(v))return `${f.path}: printable ASCII only`;
+  if(f.notBlank&&!v.trim())return `${f.path} must not be blank`;
+ }
+ return '';
+}

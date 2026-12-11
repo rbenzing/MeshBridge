@@ -1,0 +1,5 @@
+.mb-spinner{flex:none;display:inline-block;width:16px;height:16px;border-radius:var(--radius-full);border:2px solid var(--color-border-strong);border-top-color:currentColor;animation:mb-spin .8s linear infinite;vertical-align:middle}
+.mb-spinner[data-size="20"]{width:20px;height:20px}
+@keyframes mb-spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.mb-spinner{animation:none;border-top-color:currentColor;border-right-color:currentColor}}
+@media (forced-colors:active){.mb-spinner{border-color:GrayText;border-top-color:CanvasText}}

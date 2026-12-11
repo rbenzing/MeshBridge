@@ -1,0 +1,13 @@
+.mb-stepper__list{display:grid;gap:2px;margin:0;padding:0;list-style:none;width:220px}
+.mb-stepper__button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:4px 8px;border:0;border-radius:var(--radius-md);background:none;color:var(--color-text-secondary);font:inherit;font-size:var(--text-md);text-align:left}
+button.mb-stepper__button{cursor:pointer}
+button.mb-stepper__button:hover{background:var(--color-bg-hover);color:var(--color-text)}
+.mb-stepper__mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border:1px solid var(--color-border-control);border-radius:var(--radius-full);font-size:var(--text-xs);font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}
+.mb-stepper__step[data-state=done] .mb-stepper__mark{border-color:var(--color-accent);background:var(--color-accent);color:var(--color-on-accent)}
+.mb-stepper__step[data-state=current] .mb-stepper__button{background:var(--color-bg-selected);color:var(--color-text);font-weight:var(--weight-semibold)}
+.mb-stepper__step[data-state=current] .mb-stepper__mark{border-color:var(--color-accent);color:var(--color-text)}
+.mb-stepper__step[data-state=blocked] .mb-stepper__mark{border-style:dashed}
+.mb-stepper__title{display:grid}
+.mb-stepper__note{font-size:var(--text-xs);color:var(--color-text-secondary);font-weight:var(--weight-regular)}
+.mb-stepper__compact{display:none;margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
+@media (max-width:1023px){.mb-stepper__list{display:none}.mb-stepper__compact{display:block}}

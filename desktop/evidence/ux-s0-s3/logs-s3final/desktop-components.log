@@ -1,0 +1,51 @@
+axe 4.14.1: no serious/critical WCAG violations in gallery, all components (dark, 1280x800); reported: landmark-unique(moderate, best-practice)x2
+ok   Button: disabled stays focusable with its reason (aria-disabled, describedby, tooltip; Esc hides); busy; ≥24 px
+ok   IconButton/Tooltip: aria-label = tooltip text; immediate on keyboard focus, 500 ms on hover, Esc dismisses
+ok   Menu: Enter/Space/Down open on the first item, Up on the last; arrows wrap; Home/End; type-ahead; disabled item inert; Enter runs; Esc returns focus; Tab and outside click close
+ok   SplitButton: main action plus a menu button of alternatives
+ok   ContextMenu: Shift+F10, Menu key and right-click (at the pointer); Esc returns focus
+ok   Text, number and secret fields: labels, byte counter crossing the limit, invalid/disabled semantics, Up/Down stepping, Show toggle
+ok   Checkbox, radio group, segmented, select, switch: native keys, role="switch" aria-checked, disabled ones keep their value
+ok   Combobox: Down opens, aria-activedescendant moves, typing filters, Enter selects, Esc closes then clears
+ok   SearchField: role=search, debounced filtering, count as description, Enter next, Esc clears then blurs
+ok   SettingsRow/Panel/Disclosure: label for control; description, "Changed from", More and error in describedby; dependency reason; disclosure aria-expanded; forced open
+ok   Tabs: automatic activation with Left/Right/Home/End, Ctrl+Tab, roving tabindex, dirty marker in the name, 4 tab(s) in the More menu when narrow
+ok   Breadcrumb (aria-current, separators hidden, 24-character truncation with tooltip), Banner roles and dismiss, Table (caption, th scope, aria-sort)
+ok   Listbox: roving focus with Up/Down/Home/End and type-ahead; unread count in the option name
+axe 4.14.1: no serious/critical WCAG violations in confirmation dialog (dark)
+axe 4.14.1: no serious/critical WCAG violations in typed acknowledgement dialog (dark)
+axe 4.14.1: no serious/critical WCAG violations in review dialog (dark)
+ok   Dialogs: modal, initial focus, Tab cycles, Esc cancels and focus returns; confirmation defaults to Cancel; typed acknowledgement; review acknowledgements, ordering, invalid and applying states
+axe 4.14.1: no serious/critical WCAG violations in command palette (dark)
+ok   CommandPalette: modal combobox + grouped listbox, aria-activedescendant, recent first, raw identifiers, disabled with reason, Esc
+axe 4.14.1: no serious/critical WCAG violations in slide-out (dark); reported: landmark-unique(moderate, best-practice)x2
+ok   SlideOut (focus to title, non-modal, Esc, focus return), Toast (dismiss, 6 s auto-dismiss only for info/success), Progress values, Stepper, DeliveryState classes
+axe 4.14.1: no serious/critical WCAG violations in gallery after interaction (dark); reported: landmark-unique(moderate, best-practice)x2
+axe 4.14.1: no serious/critical WCAG violations in gallery, all components (dark, 1024x700); reported: landmark-unique(moderate, best-practice)x2
+axe 4.14.1: no serious/critical WCAG violations in gallery, all components (light, 1280x800); reported: landmark-unique(moderate, best-practice)x2
+ok   Button: disabled stays focusable with its reason (aria-disabled, describedby, tooltip; Esc hides); busy; ≥24 px
+ok   IconButton/Tooltip: aria-label = tooltip text; immediate on keyboard focus, 500 ms on hover, Esc dismisses
+ok   Menu: Enter/Space/Down open on the first item, Up on the last; arrows wrap; Home/End; type-ahead; disabled item inert; Enter runs; Esc returns focus; Tab and outside click close
+ok   SplitButton: main action plus a menu button of alternatives
+ok   ContextMenu: Shift+F10, Menu key and right-click (at the pointer); Esc returns focus
+ok   Text, number and secret fields: labels, byte counter crossing the limit, invalid/disabled semantics, Up/Down stepping, Show toggle
+ok   Checkbox, radio group, segmented, select, switch: native keys, role="switch" aria-checked, disabled ones keep their value
+ok   Combobox: Down opens, aria-activedescendant moves, typing filters, Enter selects, Esc closes then clears
+ok   SearchField: role=search, debounced filtering, count as description, Enter next, Esc clears then blurs
+ok   SettingsRow/Panel/Disclosure: label for control; description, "Changed from", More and error in describedby; dependency reason; disclosure aria-expanded; forced open
+ok   Tabs: automatic activation with Left/Right/Home/End, Ctrl+Tab, roving tabindex, dirty marker in the name, 4 tab(s) in the More menu when narrow
+ok   Breadcrumb (aria-current, separators hidden, 24-character truncation with tooltip), Banner roles and dismiss, Table (caption, th scope, aria-sort)
+ok   Listbox: roving focus with Up/Down/Home/End and type-ahead; unread count in the option name
+axe 4.14.1: no serious/critical WCAG violations in confirmation dialog (light)
+axe 4.14.1: no serious/critical WCAG violations in typed acknowledgement dialog (light)
+axe 4.14.1: no serious/critical WCAG violations in review dialog (light)
+ok   Dialogs: modal, initial focus, Tab cycles, Esc cancels and focus returns; confirmation defaults to Cancel; typed acknowledgement; review acknowledgements, ordering, invalid and applying states
+axe 4.14.1: no serious/critical WCAG violations in command palette (light)
+ok   CommandPalette: modal combobox + grouped listbox, aria-activedescendant, recent first, raw identifiers, disabled with reason, Esc
+axe 4.14.1: no serious/critical WCAG violations in slide-out (light); reported: landmark-unique(moderate, best-practice)x2
+ok   SlideOut (focus to title, non-modal, Esc, focus return), Toast (dismiss, 6 s auto-dismiss only for info/success), Progress values, Stepper, DeliveryState classes
+axe 4.14.1: no serious/critical WCAG violations in gallery after interaction (light); reported: landmark-unique(moderate, best-practice)x2
+axe 4.14.1: no serious/critical WCAG violations in gallery, all components (light, 1024x700); reported: landmark-unique(moderate, best-practice)x2
+ok   Reduced motion: no running animations (spinners, progress, dialog, slide-out)
+screenshots: <home>\AppData\Local\Temp\claude\s\627711410969\scratchpad\wp0\shots-s3final
+Design-system components (17 checks, axe in both themes at 1280x800, 1024x700): PASS

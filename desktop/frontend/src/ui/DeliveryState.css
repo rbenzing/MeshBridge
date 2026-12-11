@@ -1,0 +1,6 @@
+.mb-delivery{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-sm)}
+.mb-delivery .mb-icon{width:14px;height:14px}
+.mb-delivery.status-delivered{color:var(--color-success);font-weight:var(--weight-semibold)}
+.mb-delivery.status-unconfirmed{color:var(--color-warning)}
+.mb-delivery.status-failed{color:var(--color-danger);font-weight:var(--weight-semibold)}
+.mb-delivery.status-neutral{color:var(--color-text-secondary)}

@@ -1,0 +1,21 @@
+.mb-row{container-type:inline-size;border-bottom:1px solid var(--color-border-subtle);box-shadow:inset 0 0 0 transparent;transition:box-shadow var(--dur-fast) var(--ease-standard)}
+.mb-row:last-child{border-bottom:0}
+.mb-row__grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,280px);column-gap:24px;row-gap:8px;align-items:start;min-height:var(--row-min-h);padding:12px 16px}
+@container (max-width:720px){.mb-row__grid{grid-template-columns:minmax(0,1fr)}}
+.mb-row__text{display:grid;gap:2px;min-width:0}
+.mb-row__head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.mb-row__label{font-size:var(--text-md);font-weight:var(--weight-medium);color:var(--color-text)}
+.mb-row__path{font-size:var(--text-xs);color:var(--color-text-secondary)}
+.mb-row__description,.mb-row__extended{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.mb-row__more{padding:0;border:0;background:none;color:var(--color-accent-text);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.mb-row__control{display:grid;gap:4px;justify-items:stretch;min-width:0}
+.mb-row__control>.mb-switch,.mb-row__control>.mb-segmented{justify-self:end}
+@container (max-width:720px){.mb-row__control>.mb-switch,.mb-row__control>.mb-segmented{justify-self:start}}
+.mb-row__value{display:inline-flex;align-items:center;gap:6px;min-height:var(--control-h);justify-self:end;color:var(--color-text);overflow-wrap:anywhere}
+.mb-row__secret{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.mb-row__was{justify-self:end;font-size:var(--text-xs);color:var(--color-text-secondary)}
+.mb-row[data-dirty]{box-shadow:inset 3px 0 0 var(--color-warning)}
+.mb-row[data-highlighted]{box-shadow:inset 3px 0 0 var(--color-accent);animation:mb-row-highlight 2s var(--ease-standard)}
+@keyframes mb-row-highlight{from{background:var(--color-bg-selected)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){.mb-row[data-highlighted]{animation:none;background:var(--color-bg-selected)}}
+@media (forced-colors:active){.mb-row[data-dirty]{border-left:3px solid CanvasText;box-shadow:none}}

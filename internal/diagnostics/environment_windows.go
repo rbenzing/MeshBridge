@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"os/exec"
-	"time"
 )
 
 // pnpQuery lists present COM ports, Bluetooth-class devices and USB devices
@@ -19,7 +18,7 @@ const pnpQuery = `Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Ports' OR P
 const maxPnPOutput = 4 << 20
 
 func platformDevices(ctx context.Context) ([]SerialAdapter, []BluetoothAdapter, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, DeviceQueryTime)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", pnpQuery)
 	out, err := cmd.StdoutPipe()

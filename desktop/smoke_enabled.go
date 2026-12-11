@@ -262,8 +262,8 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	files := []struct{ name, want string }{
 		{"01-meshbridge-console.txt", "native-raw-smoke"},
 		{"02-meshbridge-history.json", "Echo: native-chat-smoke"},
-		{"03-meshbridge-settings-report.json", "{"},
-		{"04-meshbridge-local-settings.json", `"bundle"`},
+		{"03-meshbridge-local-settings.json", `"bundle"`},
+		{"04-meshbridge-settings-report.json", "{"},
 		{"05-meshcore-advert.txt", "11"},
 		{"06-meshcore-advert.txt", "22"},
 		{"07-meshbridge-local-settings.json", `"bundle"`},

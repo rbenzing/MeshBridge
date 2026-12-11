@@ -215,7 +215,7 @@ function BackupPanel({radio,ready,maxChannels,run,busy}:Props&{ready:boolean;max
    <button disabled={busy||!ready||!bundle} onClick={previewRestore}>Preview restore</button>
   </div>
   {preview&&<>
-   <pre tabIndex={0} aria-label="Restore differences">{JSON.stringify({current:preview.current,desired:preview.desired,channelKeyChanged:!!preview.channelKeyChanged,changedKeySlots:preview.changedKeySlots},null,2)}</pre>
+   <pre tabIndex={0} role="region" aria-label="Restore differences">{JSON.stringify({current:preview.current,desired:preview.desired,channelKeyChanged:!!preview.channelKeyChanged,changedKeySlots:preview.changedKeySlots},null,2)}</pre>
    <h3>Restorable sections that differ</h3>
    {preview.sections.length?<div className="toolbar">{preview.sections.map(section=><button key={section} disabled={busy||!ready} onClick={()=>apply(section)}>Restore {section}</button>)}</div>:<p>None: the supported settings already match.</p>}
    {<p className="muted">Restore order: {repeatOrderWarning} Restore each section separately and preview again in between.</p>}

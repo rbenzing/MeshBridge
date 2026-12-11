@@ -117,7 +117,7 @@ function Console({radio,logs,clear,enabled,run,busy}:{radio:string;logs:Log[];cl
   <h2 id="console-title">Raw console</h2>
   <div className="toolbar"><Check label="Hex view" value={hex} onChange={setHex}/><button onClick={clear}>Clear view</button><button disabled={busy} onClick={()=>run(async()=>{setStatus('');setStatus(await save('console',output)?'Console log exported':'Export cancelled')})}>Export log</button></div>
   <Status>{status}</Status>
-  <pre ref={ref} tabIndex={0} aria-label="Radio console">{output}</pre>
+  <pre ref={ref} tabIndex={0} role="log" aria-label="Radio console">{output}</pre>
   <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('send',radio,{text:text+(newline?(hexSend?' 0a':'\n'):''),hex:hexSend});setText('')})}}>
    <Field label="Input"><textarea rows={3} maxLength={4096} value={text} onChange={e=>setText(e.target.value)}/></Field>
    <Check label="Hex input" value={hexSend} onChange={setHexSend}/><Check label="Append LF" value={newline} onChange={setNewline}/>
@@ -163,7 +163,7 @@ function CoreChat({radio,core,run,busy}:{radio:string;core:Core;run:Run;busy:boo
 }
 
 function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
- const [data,setData]=useState<History>(),[q,setQ]=useState(''),[conversation,setConversation]=useState(''),[current,setCurrent]=useState(true),[before,setBefore]=useState(0),[revision,setRevision]=useState(0),[direct,setDirect]=useState(false),[peer,setPeer]=useState(''),[channel,setChannel]=useState(0),[text,setText]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState('');
+ const [data,setData]=useState<History>(),[q,setQ]=useState(''),[conversation,setConversation]=useState(''),[current,setCurrent]=useState(true),[before,setBefore]=useState(0),[revision,setRevision]=useState(0),[direct,setDirect]=useState(false),[peer,setPeer]=useState(''),[channel,setChannel]=useState(0),[text,setText]=useState(''),[error,setError]=useState(''),[formError,setFormError]=useState(''),[status,setStatus]=useState('');
  const mounted=useRef(true),epoch=useRef(0);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const poll=useCallback(async()=>{
@@ -175,21 +175,23 @@ function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
   }catch(e){if(mounted.current&&g===epoch.current){setData(undefined);setError(message(e))}}
  },[q,conversation,current,before,radio,revision]);
  usePoll(poll,1500);
- const action=(path:string,body:unknown,prompt='',queued=false)=>run(async()=>{if(prompt&&!await ask(prompt))return;epoch.current++;await api('history/'+path,radio,body);epoch.current++;if(queued)setText('');setBefore(0);setRevision(v=>v+1)});
+ const action=(path:string,body:unknown,prompt='',queued=false)=>run(async()=>{if(prompt&&!await ask(prompt))return;epoch.current++;await api('history/'+path,radio,body);epoch.current++;if(queued){setText('');setFormError('')}setBefore(0);setRevision(v=>v+1)});
  const target=data?.target,core=target?.protocol==='meshcore';
- const submit=(e:FormEvent)=>{e.preventDefault();if(!target?.identity)return;try{const to=target.protocol==='meshtastic'?(direct?parseNode(peer):0xffffffff):0;action('queue',{target,to,peer:direct&&core?peer.trim():'',channel:direct&&core?null:channel,text},'',true)}catch(e){setError(message(e))}};
+ const submit=(e:FormEvent)=>{e.preventDefault();if(!target?.identity)return;try{const to=target.protocol==='meshtastic'?(direct?parseNode(peer):0xffffffff):0;action('queue',{target,to,peer:direct&&core?peer.trim():'',channel:direct&&core?null:channel,text},'',true)}catch(e){setFormError(message(e))}};
  const reset=(f:()=>void)=>{epoch.current++;f();setBefore(0)};
  return <section aria-labelledby="history-title">
   <h2 id="history-title">Persistent chat &amp; outbox</h2>
   <Status>{targetText(target)} · {data?.ready?'connected and synchronized':'offline / not synchronized'}</Status>
   <p className="error" role="alert">{error}</p>
-  <form onSubmit={submit}>
+  {/* Composer validation errors persist (and are announced) until the user edits the composer or a send succeeds. */}
+  <form onSubmit={submit} onInput={()=>setFormError('')} onChange={()=>setFormError('')}>
    <Check label="Direct message" value={direct} onChange={setDirect}/>
    {direct&&<Field label="Node ID or full contact key"><input maxLength={64} value={peer} onChange={e=>setPeer(e.target.value)}/></Field>}
    {!(direct&&core)&&<Field label="Channel"><input type="number" min={0} max={core?255:7} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>}
    <Field label="Message"><input required maxLength={core?133:200} value={text} onChange={e=>setText(e.target.value)}/></Field>
    <button disabled={busy||!target?.identity||!target?.network}>Save to outbox</button>
   </form>
+  <p className="error" role="alert">{formError}</p>
   <p className="muted">Outbox entries never transmit automatically. Reconnect to the recorded radio, verify its channel settings, then release an entry explicitly. Native notifications are opt-in and contain no message text.</p>
   <div className="toolbar">
    <Field label="Search"><input type="search" maxLength={200} placeholder="Text or delivery state" value={q} onChange={e=>{const v=e.target.value;reset(()=>setQ(v))}}/></Field>

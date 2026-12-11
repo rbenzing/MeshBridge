@@ -1,0 +1,656 @@
+{
+  "tests": {
+    "__main__.ChatE2E.test_01_multi_radio_isolation": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:58264/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [],
+      "outcome": "PASS",
+      "seconds": 14.3,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_02_meshtastic_delivery_labels": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:58277/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          true
+        ]
+      ],
+      "outcome": "PASS",
+      "seconds": 19.1,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_03_meshcore_direct_channel_labels": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:58286/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          true
+        ],
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          true
+        ],
+        [
+          "alert",
+          "unknown contact or ambiguous public-key prefix",
+          true
+        ],
+        [
+          "alert",
+          "full contact key required",
+          true
+        ]
+      ],
+      "outcome": "PASS",
+      "seconds": 9.2,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_04_history_search_unread_delete_export": {
+      "exportKeys": [
+        "address",
+        "channel",
+        "conversation",
+        "created",
+        "id",
+        "identity",
+        "kind",
+        "network",
+        "outgoing",
+        "peer",
+        "protocol",
+        "radio",
+        "sender",
+        "status",
+        "target",
+        "text",
+        "to",
+        "unread",
+        "updated"
+      ],
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:58295/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [
+        [
+          "confirm",
+          "Delete this local record? This cannot retract a transmitted message.",
+          false
+        ],
+        [
+          "confirm",
+          "Delete this local record? This cannot retract a transmitted message.",
+          true
+        ]
+      ],
+      "outcome": "PASS",
+      "seconds": 16.3,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_05_offline_outbox_restart_manual_release": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56809/#<token>",
+        "host stop: exit 0",
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56815/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [
+        [
+          "confirm",
+          "Delete this local record? This cannot retract a transmitted message.",
+          true
+        ],
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          false
+        ],
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          true
+        ],
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          true
+        ]
+      ],
+      "outcome": "PASS",
+      "seconds": 29.2,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_06_wrong_radio_and_stale_identity_refused": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56826/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [
+        [
+          "alert",
+          "radio identity changed; refresh",
+          true
+        ]
+      ],
+      "outcome": "PASS",
+      "seconds": 15.3,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_07_network_change_blocks_release_reconnect": {
+      "settingsResult": "Verified slot 1: qa-slot. Read again to edit.",
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56838/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [
+        [
+          "confirm",
+          "Apply channel change to default, slot 1? Existing channel access may be lost.",
+          true
+        ],
+        [
+          "confirm",
+          "Transmit this queued message using the recorded radio? Verify its current channel settings first.",
+          true
+        ]
+      ],
+      "outcome": "PASS",
+      "seconds": 18.1,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_08_accessibility_axe": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56848/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [],
+      "outcome": "PASS",
+      "seconds": 6.7,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_09_keyboard_only": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56853/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [],
+      "outcome": "PASS",
+      "seconds": 3.6,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_10_incoming_messages_and_unread": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56859/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [],
+      "outcome": "PASS",
+      "seconds": 18.7,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_11_meshcore_ack_outcomes": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56870/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [],
+      "outcome": "PASS",
+      "seconds": 22.8,
+      "detail": ""
+    },
+    "__main__.ChatE2E.test_12_broadcast_history_label_matches_docs": {
+      "log": [
+        "host start: MeshBridge 0.6.20 | Local session: http://127.0.0.1:56877/#<token>",
+        "host stop: exit 0"
+      ],
+      "dialogs": [],
+      "outcome": "PASS",
+      "seconds": 3.3,
+      "detail": ""
+    }
+  },
+  "axe": {
+    "initial-disconnected": {
+      "violations": [],
+      "incomplete": [],
+      "passes": 34
+    },
+    "meshtastic-chat-history-outbox": {
+      "violations": [],
+      "incomplete": [],
+      "passes": 36
+    },
+    "meshcore-chat-history": {
+      "violations": [],
+      "incomplete": [],
+      "passes": 36
+    }
+  },
+  "keyboard": {
+    "stops": [
+      {
+        "tag": "select",
+        "id": "radio",
+        "name": "Active radio",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "radioName",
+        "name": "New radio ID",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "addRadio",
+        "name": "Add radio",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "select",
+        "id": "profiles",
+        "name": "Saved profiles",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "profileName",
+        "name": "Profile name",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "saveProfile",
+        "name": "Save",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "deleteProfile",
+        "name": "Delete",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "select",
+        "id": "kind",
+        "name": "Transport",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "address",
+        "name": "Address",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "select",
+        "id": "protocol",
+        "name": "Protocol",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "auto",
+        "name": "Auto reconnect (USB/TCP/native Bluetooth",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "scan",
+        "name": "Scan ports",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "name": "Connect",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "disconnect",
+        "name": "Disconnect",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "hexView",
+        "name": "Hex view",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "clear",
+        "name": "Clear view",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "download",
+        "name": "Export log",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "pre",
+        "id": "log",
+        "name": "Radio console",
+        "focusVisible": true,
+        "outline": "auto 1px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "textarea",
+        "id": "text",
+        "name": "Input",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "hexSend",
+        "name": "Hex input",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "newline",
+        "name": "Append LF",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "to",
+        "name": "Destination",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "channel",
+        "name": "Channel",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "message",
+        "name": "Message",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "chatSend",
+        "name": "Send",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "select",
+        "id": "mtSection",
+        "name": "Settings section",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "mtReveal",
+        "name": "Reveal secrets on the next read",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "mtRead",
+        "name": "Read section",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "mtChannelsRead",
+        "name": "Read all channels",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "mtOwnerEdit",
+        "name": "Edit owner",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "mtBackupPass",
+        "name": "Full backup passphrase (16\u20131024 bytes)",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "mtBackupSecrets",
+        "name": "Include secrets in the full backup",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "mtBackupCreate",
+        "name": "Export full backup",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "mtBackupFile",
+        "name": "Open full backup",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "mtBackupPreview",
+        "name": "Preview full restore",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "mtReport",
+        "name": "Export reported settings (redacted)",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "select",
+        "id": "historyMode",
+        "name": "Destination type",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "historyChannel",
+        "name": "Channel",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "historyText",
+        "name": "Message",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "queueMessage",
+        "name": "Save to outbox",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "historySearch",
+        "name": "Search",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "select",
+        "id": "historyConversation",
+        "name": "Conversation",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "input",
+        "id": "historyCurrent",
+        "name": "Current radio identity only",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "historyRead",
+        "name": "Mark page read",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      },
+      {
+        "tag": "button",
+        "id": "historyExport",
+        "name": "Export page JSON",
+        "focusVisible": true,
+        "outline": "solid 2px",
+        "shadow": "none",
+        "visible": true
+      }
+    ]
+  },
+  "environment": {
+    "hostVersion": "0.6.20",
+    "chromium": "160.0.8195.19",
+    "python": "3.14.10",
+    "axe": "4.14.1"
+  }
+}

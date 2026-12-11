@@ -200,7 +200,7 @@ func TestConcurrentTakeOver(t *testing.T) {
 }
 
 func TestIsMeshBridge(t *testing.T) {
-	for name, want := range map[string]bool{"MeshBridge.exe": true, "meshbridge": true, `C:\x\meshbridge-desktop.exe`: true, "storage.test.exe": false, "bash": false} {
+	for name, want := range map[string]bool{"MeshBridge.exe": true, "meshbridge": true, filepath.Join("x", "meshbridge-desktop.exe"): true, "storage.test.exe": false, "bash": false} {
 		if isMeshBridge(name) != want {
 			t.Error(name)
 		}

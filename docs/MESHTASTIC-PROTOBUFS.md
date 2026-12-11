@@ -29,6 +29,24 @@ or offer, the corresponding source. Third-party Go and npm dependencies are unde
 permissive licences (BSD-3-Clause, MIT, Apache-2.0) that are compatible with
 GPL-3.0; a full licence inventory and SBOM are part of the 0.9.0 release-hardening gate.
 
+## Validated firmware (write gate)
+
+| Item | Value |
+|---|---|
+| Validated range | **2.7.26 – 2.7.26** (any build suffix, e.g. `2.7.26.54e0d8d`) |
+| Source audited | firmware commit `54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb`: `src/modules/AdminModule.cpp` (SHA256 `e7f629667d022f282dcc9f948c64c56ad2254f0df3c8991da54f6013011ceed3`), `src/mesh/RadioInterface.cpp` (`16b97b6f…f52c`), `src/mesh/MeshRadio.h` (`2cbe5595…a68b`), `src/mesh/NodeDB.cpp` (`dedb7c3a…335d`), `PhoneAPI.cpp`, `Router.cpp`, `ReliableRouter.cpp`, `Power.cpp`, `SerialConsole.cpp`, `modules/Modules.cpp` |
+| Code | `internal/protocol/meshtastic/firmware.go` (`ValidatedFirmware`, `CheckFirmware`) |
+
+The PROVENANCE file names 2.7.15–2.7.26 as the intended *schema* compatibility
+range (reading and decoding). Writes are narrower: every firmware behaviour
+MeshBridge relies on when it writes (reboot table, edit transactions, value
+clamps, region table, maintenance commands, remote-admin authorisation) was
+read from 2.7.26 only, so writes and maintenance commands are refused for
+any other reported version, or when the radio did not report one in the
+current session; reads keep working. To widen the range, audit the firmware
+diff of the files above, update the citations and tables, then change
+`validatedMin`/`validatedMax`.
+
 ## Regenerating
 
 1. Download `protoc-37.0-win64.zip` from

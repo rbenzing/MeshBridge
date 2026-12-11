@@ -3,6 +3,7 @@ package application
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,17 +85,18 @@ func TestBridgeMeshtasticSettings(t *testing.T) {
 	preset := set
 	preset.Expected, preset.Changes = map[string]any{"modem_preset": "LONG_FAST"}, map[string]any{"modem_preset": "MEDIUM_FAST"}
 	h.call("meshtastic/section/plan", preset, &plan)
-	if plan.Strategy != "transaction" || !plan.RequiresConfirmReboot || len(plan.RebootFields) != 1 || plan.RebootFields[0] != "modem_preset" || !strings.Contains(plan.Citation, "AdminModule.cpp:778-787") {
+	// MEDIUM_FAST also changes the preset-derived spread_factor (RadioInterface.cpp:508-534).
+	if plan.Strategy != "transaction" || !plan.RequiresConfirmReboot || !slices.Contains(plan.RebootFields, "modem_preset") || !strings.Contains(plan.Citation, "AdminModule.cpp:778-787") {
 		t.Fatalf("%+v", plan)
 	}
 	h.rejected("meshtastic/section/set", preset, "confirmReboot")
-	h.rejected("meshtastic/section/plan", map[string]any{"local": lora.Local, "section": "config.lora", "changes": map[string]any{"region": "EU_868"}}, "unsupported")
+	h.rejected("meshtastic/section/plan", map[string]any{"local": lora.Local, "section": "config.lora", "changes": map[string]any{"override_frequency": 869.5}}, "unsupported")
 	h.rejected("meshtastic/section/set", map[string]any{"local": lora.Local, "unknown": true}, "unknown field")
 	// The client cannot supply a plan: the server always recomputes it.
 	h.rejected("meshtastic/section/set", map[string]any{"local": lora.Local, "section": "config.lora", "strategy": "direct"}, "unknown field")
 	bad := set
-	bad.Changes = map[string]any{"region": "EU_868"}
-	bad.Expected = map[string]any{"region": "US"}
+	bad.Changes = map[string]any{"override_duty_cycle": true}
+	bad.Expected = map[string]any{"override_duty_cycle": false}
 	h.rejected("meshtastic/section/set", bad, "unsupported")
 	bad = set
 	bad.Expected = map[string]any{"hop_limit": 4}

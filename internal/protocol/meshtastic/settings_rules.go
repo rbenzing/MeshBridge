@@ -29,6 +29,8 @@ type rule struct {
 	min, max int64
 	zeroOK   bool
 	extra    []int64
+	// values, when set, are the only accepted integers (bounds still apply).
+	values []int64
 	// enums restricts enum values (nil: every non-deprecated value in the schema).
 	enums []protoreflect.EnumNumber
 	// String/bytes length bounds in bytes; lens lists exact allowed lengths.
@@ -37,7 +39,12 @@ type rule struct {
 	printableASCII bool
 	nonBlank       bool
 	bytesCheck     func([]byte) error
-	note           string
+	// Repeated scalar fields: maxItems > 0 makes the list editable (whole-list
+	// replacement); every element must satisfy the scalar bounds above, and
+	// unique forbids repeated elements.
+	maxItems int
+	unique   bool
+	note     string
 }
 
 func edit(note string) rule { return rule{access: AccessEditable, note: note} }
@@ -64,6 +71,9 @@ func (r rule) allowsEnum(n protoreflect.EnumNumber) bool {
 	return r.enums == nil || slices.Contains(r.enums, n)
 }
 func (r rule) allowsInt(n int64) bool {
+	if r.values != nil && !slices.Contains(r.values, n) {
+		return false
+	}
 	if !r.ranged {
 		return true
 	}
@@ -89,6 +99,16 @@ func (r rule) bounds() string {
 		}
 		for _, x := range r.extra {
 			s += fmt.Sprintf(" or %d", x)
+		}
+		parts = append(parts, s)
+	}
+	if r.values != nil {
+		parts = append(parts, fmt.Sprintf("one of %v", r.values))
+	}
+	if r.maxItems > 0 {
+		s := fmt.Sprintf("at most %d items", r.maxItems)
+		if r.unique {
+			s += ", no duplicates"
 		}
 		parts = append(parts, s)
 	}
@@ -124,11 +144,12 @@ func (s *sectionDef) rule(path string) rule {
 
 const (
 	pinNote      = "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
-	regionNote   = "regulatory parameter; legality depends on region, licence and hardware and cannot be validated by MeshBridge"
+	regionNote   = "regulatory parameter; MeshBridge checks only the firmware's own limits, which are not regulatory certification; legality depends on region, licence, antenna and hardware"
+	rfNote       = "changes the radio network: nodes that do not match can no longer hear this radio"
 	lockoutNote  = "can sever the client link or lock out local administration"
 	deprecNote   = "deprecated in the pinned schema"
 	undocNote    = "semantics are undocumented in the pinned schema (\"TODO: REPLACE\")"
-	firmwareNote = "firmware v2.7.26 AdminModule does not handle this variant for get or set"
+	firmwareNote = "firmware v2.7.26 has no case for this variant in handleGetModuleConfig (AdminModule.cpp:1131-1202) or handleSetModuleConfig (923-1017): get answers no variant and set is a no-op, so nothing could be verified"
 )
 
 func configRules() map[string]map[string]rule {
@@ -213,27 +234,36 @@ func configRules() map[string]map[string]rule {
 			"enable_message_bubbles":    edit(""),
 		},
 		"lora": {
-			"use_preset": readOnly("custom modem parameters are unsupported; MeshBridge edits presets only"),
-			"modem_preset": edit("only with use_preset = true; changing it splits the node from the existing mesh until all nodes match; LITE_*/NARROW_* are excluded because they are specific to EU 866/868 sub-bands").
+			"use_preset": edit("false selects the custom bandwidth/spread_factor/coding_rate; " + rfNote),
+			"modem_preset": edit("only with use_preset = true; a preset wider than the region is refused (firmware would fall back to LONG_FAST, RadioInterface.cpp:526-530); "+rfNote+"; LITE_*/NARROW_* are excluded because firmware v2.7.26 has no parameters for them (MeshRadio.h:176, default LONG_FAST)").
 				only(0, 3, 4, 5, 6, 7, 8, 9),
-			"bandwidth":              unsupported("custom modem parameter; " + regionNote),
-			"spread_factor":          unsupported("custom modem parameter; " + regionNote),
-			"coding_rate":            unsupported("custom modem parameter; " + regionNote),
-			"frequency_offset":       unsupported("crystal calibration (float)"),
-			"region":                 unsupported(regionNote + "; first set regenerates PKI keys and reboots"),
+			"bandwidth": func() rule {
+				r := rangeRule(31, 500, "custom modem only (use_preset = false); kHz code (31 = 31.25, 62 = 62.5); must fit the region span; "+rfNote)
+				r.values = customBandwidths
+				return r
+			}(),
+			"spread_factor":    rangeRule(7, 12, "custom modem only; firmware accepts 5–12 (MeshRadio.h:56-79) but RF95 radios reject 5–6, so MeshBridge requires 7–12; "+rfNote),
+			"coding_rate":      rangeRule(5, 8, "custom modem only; 4/5–4/8 (MeshRadio.h:61-88); firmware stores 5 for an out-of-range value (AdminModule.cpp:767-770); "+rfNote),
+			"frequency_offset": unsupported("crystal calibration (float); a wrong offset moves the radio off its channel and cannot be validated without measuring the hardware"),
+			"region": edit("firmware region table (RadioInterface.cpp:43-219, docs/MESHTASTIC-ADMIN.md); tx_power and channel_num are checked against the new region; the first set from UNSET enables tx, sets ignore_mqtt in duty-cycle-limited regions and generates PKI keys (AdminModule.cpp:817-842); " + regionNote).
+				only(regionNumbers()...),
 			"hop_limit":              rangeRule(1, 7, "schema: cannot be greater than 7"),
 			"tx_enabled":             edit("false makes the radio receive-only"),
-			"tx_power":               unsupported("dBm; 0 = maximum legal default. " + regionNote),
-			"channel_num":            unsupported("frequency slot; " + regionNote),
-			"override_duty_cycle":    unsupported(regionNote),
+			"tx_power":               rangeRule(0, 36, "dBm; 0 = region maximum; must not exceed the firmware limit of the region (10–36 dBm, RadioInterface.cpp:43-219); MeshBridge writes the value firmware applies (0 or above the limit → the limit, RadioInterface.cpp:832-843); the firmware limit is not a certified EIRP: antenna gain and local law still apply"),
+			"channel_num":            rangeRule(0, 1000, "frequency slot; 0 derives it from the primary channel name; 1–N where N = floor(region span / bandwidth) (RadioInterface.cpp:846-851); "+rfNote),
+			"override_duty_cycle":    unsupported("disables the firmware duty-cycle limit of EU_433, EU_868, TH and UA_*; only licensed operation could justify it and MeshBridge cannot validate a licence; " + regionNote),
 			"sx126x_rx_boosted_gain": edit("SX126x radios only"),
-			"override_frequency":     unsupported(regionNote),
+			"override_frequency":     unsupported("arbitrary centre frequency (float MHz) that bypasses the region table (RadioInterface.cpp:864-868); " + regionNote),
 			"pa_fan_disabled":        unsupported("power-amplifier fan control; thermal risk"),
-			"ignore_incoming":        readOnly("repeated node numbers (nanopb max_count 3); list editing not implemented"),
-			"ignore_mqtt":            edit(""),
-			"config_ok_to_mqtt":      edit("sets the ok_to_mqtt bit on outgoing packets"),
-			"fem_lna_mode":           unsupported("front-end-module hardware setting; firmware normalises unsupported values"),
-			"serial_hal_only":        unsupported("schema: do not initialise the radio with RadioLib; wait for an external serial HAL connection"),
+			"ignore_incoming": func() rule {
+				r := rangeRule(1, 4294967294, "node numbers whose packets the radio ignores; whole-list replacement; nanopb max_count 3; 0 and broadcast are invalid")
+				r.maxItems, r.unique = 3, true
+				return r
+			}(),
+			"ignore_mqtt":       edit(""),
+			"config_ok_to_mqtt": edit("sets the ok_to_mqtt bit on outgoing packets"),
+			"fem_lna_mode":      unsupported("front-end-module hardware setting; firmware normalises unsupported values"),
+			"serial_hal_only":   unsupported("schema: do not initialise the radio with RadioLib; wait for an external serial HAL connection"),
 		},
 		"bluetooth": {
 			"enabled": unsupported("disabling Bluetooth " + lockoutNote),
@@ -360,7 +390,7 @@ func moduleRules() map[string]map[string]rule {
 		"remote_hardware": {
 			"enabled":                    unsupported("allows remote nodes to drive GPIO; security sensitive"),
 			"allow_undefined_pin_access": unsupported("allows remote access to arbitrary GPIO; security sensitive"),
-			"available_pins":             readOnly("repeated RemoteHardwarePin (nanopb max_count 4); list editing not implemented"),
+			"available_pins":             unsupported("permanent exclusion: GPIO pins exposed to remote nodes; pin numbers cannot be validated without board data and the remote hardware module itself is unsupported (security sensitive)"),
 		},
 		"neighbor_info": {
 			"enabled":            edit(""),
@@ -434,22 +464,18 @@ func ownerRules() map[string]rule {
 		"short_name":      short,
 		"macaddr":         readOnly(deprecNote),
 		"hw_model":        readOnly("reported hardware model"),
-		"is_licensed":     unsupported("licensed (ham) mode makes firmware enforce unencrypted operation (channels.ensureLicensedOperation); use set_ham_mode (not implemented)"),
+		"is_licensed":     unsupported("licensed (ham) mode: firmware removes channel encryption (Channels::ensureLicensedOperation, AdminModule.cpp:613-619) and lifts the region power limit (RadioInterface.cpp:834, 917); MeshBridge cannot validate a licence, so neither this field nor set_ham_mode is supported"),
 		"role":            readOnly("mirror of device.role"),
 		"public_key":      readOnly("node public key"),
 		"is_unmessagable": edit("advertises that the node does not accept messages"),
 	}
 }
 
-func checkLoRa(m protoreflect.Message, changed map[string]bool) error {
-	l := m.Interface().(*pb.Config_LoRaConfig)
-	if changed["modem_preset"] && !l.GetUsePreset() {
-		return errors.New("modem_preset applies only when use_preset is true")
-	}
-	return nil
+func checkLoRaSection(before, m protoreflect.Message, changed map[string]bool) error {
+	return checkLoRa(before.Interface().(*pb.Config_LoRaConfig), m.Interface().(*pb.Config_LoRaConfig), changed)
 }
 
-func checkBluetooth(m protoreflect.Message, changed map[string]bool) error {
+func checkBluetooth(_, m protoreflect.Message, changed map[string]bool) error {
 	b := m.Interface().(*pb.Config_BluetoothConfig)
 	if (changed["mode"] || changed["fixed_pin"]) && b.GetMode() == pb.Config_BluetoothConfig_FIXED_PIN && (b.GetFixedPin() < 100000 || b.GetFixedPin() > 999999) {
 		return errors.New("FIXED_PIN pairing requires a six-digit fixed_pin")
@@ -457,7 +483,7 @@ func checkBluetooth(m protoreflect.Message, changed map[string]bool) error {
 	return nil
 }
 
-func checkNetwork(m protoreflect.Message, changed map[string]bool) error {
+func checkNetwork(_, m protoreflect.Message, changed map[string]bool) error {
 	n := m.Interface().(*pb.Config_NetworkConfig)
 	if changed["wifi_psk"] && n.GetWifiPsk() != "" && len(n.GetWifiPsk()) < 8 {
 		return errors.New("wifi_psk must be empty (open network) or 8–64 bytes")
@@ -468,7 +494,7 @@ func checkNetwork(m protoreflect.Message, changed map[string]bool) error {
 	return nil
 }
 
-func checkChannel(m protoreflect.Message, changed map[string]bool) error {
+func checkChannel(_, m protoreflect.Message, changed map[string]bool) error {
 	c := m.Interface().(*pb.Channel)
 	if !changed["role"] {
 		return nil
@@ -496,6 +522,17 @@ func checkChannel(m protoreflect.Message, changed map[string]bool) error {
 
 // sectionTable lists the sections in schema order. ConfigType and
 // ModuleConfigType come from the generated enums, matched explicitly.
+// regionNumbers are the region codes MeshBridge accepts as new values.
+func regionNumbers() []protoreflect.EnumNumber {
+	var out []protoreflect.EnumNumber
+	for _, r := range regionTable {
+		if r.Settable {
+			out = append(out, protoreflect.EnumNumber(r.Number))
+		}
+	}
+	return out
+}
+
 func sectionTable() []*sectionDef {
 	configTypes := map[string]pb.AdminMessage_ConfigType{
 		"device": pb.AdminMessage_DEVICE_CONFIG, "position": pb.AdminMessage_POSITION_CONFIG,
@@ -519,12 +556,12 @@ func sectionTable() []*sectionDef {
 		note   string
 	}{
 		"config.sessionkey":         {AccessReadOnly, "empty message; the session passkey travels in AdminMessage.session_passkey"},
-		"config.device_ui":          {AccessUnsupported, "firmware answers get/set_config for device_ui with an empty no-op; the TFT UI uses get_ui_config_request/store_ui_config, which MeshBridge does not implement"},
-		"module.traffic_management": {AccessUnsupported, firmwareNote},
-		"module.tak":                {AccessUnsupported, firmwareNote},
+		"config.device_ui":          {AccessUnsupported, "permanent exclusion: get/set_config for device_ui is a firmware no-op (AdminModule.cpp:902-904, 1104-1106); the TFT device-ui uses store_ui_config, which only writes /prefs/uiconfig.proto without validation or updating the running copy (AdminModule.cpp:1377-1380), so get_ui_config cannot verify a write before a restart; it applies only to boards with a colour TFT UI"},
+		"module.traffic_management": {AccessUnsupported, "permanent exclusion: " + firmwareNote},
+		"module.tak":                {AccessUnsupported, "permanent exclusion: " + firmwareNote},
 	}
-	checks := map[string]func(protoreflect.Message, map[string]bool) error{
-		"config.lora": checkLoRa, "config.bluetooth": checkBluetooth, "config.network": checkNetwork,
+	checks := map[string]func(before, after protoreflect.Message, changed map[string]bool) error{
+		"config.lora": checkLoRaSection, "config.bluetooth": checkBluetooth, "config.network": checkNetwork,
 	}
 	var out []*sectionDef
 	add := func(prefix string, oneof protoreflect.OneofDescriptor, rules map[string]map[string]rule, request func(string) (int32, bool), kind sectionKind) {

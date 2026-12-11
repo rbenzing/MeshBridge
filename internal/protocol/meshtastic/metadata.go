@@ -25,6 +25,13 @@ type FieldMeta struct {
 	Max         *int64  `json:"max,omitempty"`
 	ZeroDefault bool    `json:"zeroDefault,omitempty"`
 	Extra       []int64 `json:"extra,omitempty"`
+	// Values, when set, are the only accepted integers.
+	Values []int64 `json:"values,omitempty"`
+	// MaxItems > 0: an editable repeated field, replaced as a whole list of at
+	// most MaxItems elements that each meet the bounds above (Unique: no
+	// duplicates).
+	MaxItems int  `json:"maxItems,omitempty"`
+	Unique   bool `json:"unique,omitempty"`
 	// String (UTF-8 bytes, no NUL) and bytes length bounds; Lengths lists the
 	// only accepted lengths when set.
 	MinBytes       int    `json:"minBytes,omitempty"`
@@ -71,9 +78,10 @@ func meta(path string, fd protoreflect.FieldDescriptor, r rule) FieldMeta {
 				Allowed: r.access == AccessEditable && r.enumAllowed(ev)})
 		}
 	}
-	if r.access != AccessEditable || fd.IsList() {
+	if r.access != AccessEditable || (fd.IsList() && r.maxItems == 0) {
 		return m
 	}
+	m.MaxItems, m.Unique, m.Values = r.maxItems, r.unique, r.values
 	if lo, hi, ok := intRange(fd.Kind()); ok {
 		if r.ranged {
 			lo, hi = max(lo, r.min), min(hi, r.max)

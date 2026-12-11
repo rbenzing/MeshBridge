@@ -22,7 +22,14 @@ func TestFieldMetadataMatchesValidation(t *testing.T) {
 		for _, m := range s.fieldMetas() {
 			fd := chains[m.Path][len(chains[m.Path])-1]
 			r := s.rule(m.Path)
-			accepts := func(v any) bool { _, e := convertValue(fd, r, v); return e == nil }
+			accepts := func(v any) bool {
+				if fd.IsList() { // bounds apply to every element
+					_, e := convertScalar(fd, r, v)
+					return e == nil
+				}
+				_, e := convertValue(fd, r, v)
+				return e == nil
+			}
 			if m.Access != AccessEditable {
 				if m.Min != nil || m.MaxBytes != 0 {
 					t.Errorf("%s.%s: bounds on a non-editable field", s.id, m.Path)
@@ -31,6 +38,19 @@ func TestFieldMetadataMatchesValidation(t *testing.T) {
 			}
 			if s.kind != kindChannel || s.index == 0 {
 				checked++ // the matrix counts the eight identical channel slots once
+			}
+			if m.MaxItems > 0 {
+				list := func(n int) bool {
+					items := make([]any, n)
+					for i := range items {
+						items[i] = *m.Min + int64(i)
+					}
+					_, e := convertList(fd, r, items, (&pb.Config_LoRaConfig{}).ProtoReflect().NewField(fd).List())
+					return e == nil
+				}
+				if !list(m.MaxItems) || list(m.MaxItems+1) {
+					t.Errorf("%s.%s: list limit %d not enforced as advertised", s.id, m.Path, m.MaxItems)
+				}
 			}
 			switch {
 			case m.Min != nil:
@@ -41,7 +61,7 @@ func TestFieldMetadataMatchesValidation(t *testing.T) {
 					}
 				}
 				for _, v := range []int64{lo - 1, hi + 1} {
-					want := (m.ZeroDefault && v == 0) || contains(m.Extra, v)
+					want := ((m.ZeroDefault && v == 0) || contains(m.Extra, v)) && (m.Values == nil || contains(m.Values, v))
 					if accepts(v) != want {
 						t.Errorf("%s.%s: %d accepted=%v, metadata says %v", s.id, m.Path, v, !want, want)
 					}
@@ -81,8 +101,8 @@ func TestFieldMetadataMatchesValidation(t *testing.T) {
 			}
 		}
 	}
-	if checked != 125 {
-		t.Fatalf("checked %d editable fields, the matrix lists 125", checked)
+	if checked != 133 {
+		t.Fatalf("checked %d editable fields, the matrix lists 133", checked)
 	}
 }
 

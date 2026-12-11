@@ -30,7 +30,7 @@ func TestSectionRulesCoverSchema(t *testing.T) {
 				if deprecated(fd.Options()) {
 					t.Errorf("%s.%s is deprecated but editable", s.id, p)
 				}
-				if fd.IsList() || fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.FloatKind || fd.Kind() == protoreflect.Uint64Kind {
+				if (fd.IsList() && r.maxItems == 0) || fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.FloatKind || fd.Kind() == protoreflect.Uint64Kind {
 					t.Errorf("%s.%s editable with unsupported kind %s", s.id, p, fd.Kind())
 				}
 			}
@@ -98,17 +98,26 @@ func TestEditSectionPolicy(t *testing.T) {
 		t.Fatalf("%v", &c)
 	}
 	for _, bad := range []map[string]any{
-		{"hop_limit": 8},                // schema maximum 7
-		{"hop_limit": 2.5},              // not an integer
-		{"region": "US"},                // regulatory: unsupported
-		{"tx_power": 10},                // regulatory: unsupported
-		{"modem_preset": "LONG_SLOW"},   // deprecated enum value
-		{"modem_preset": "NARROW_FAST"}, // region specific: excluded
-		{"modem_preset": 99},            // undefined enum value
-		{"use_preset": false},           // read-only
-		{"ignore_incoming": []any{1}},   // repeated: read-only
-		{"nonexistent": true},           // unknown path
-		{"tx_enabled": "yes"},           // wrong type
+		{"hop_limit": 8},                       // schema maximum 7
+		{"hop_limit": 2.5},                     // not an integer
+		{"region": "LORA_24"},                  // needs SX128x hardware: refused
+		{"region": "UNSET"},                    // factory state: refused
+		{"region": "ITU1_2M"},                  // no row in the firmware region table
+		{"tx_power": 28},                       // above the EU_868 firmware limit (27 dBm)
+		{"tx_power": -1},                       // below 0
+		{"override_frequency": 869.5},          // bypasses the region table: unsupported
+		{"override_duty_cycle": true},          // unsupported
+		{"modem_preset": "LONG_SLOW"},          // deprecated enum value
+		{"modem_preset": "NARROW_FAST"},        // region specific: excluded
+		{"modem_preset": 99},                   // undefined enum value
+		{"use_preset": false},                  // custom modem without valid parameters
+		{"ignore_incoming": []any{0}},          // 0 is not a node
+		{"ignore_incoming": []any{1, 1}},       // duplicate
+		{"ignore_incoming": []any{1, 2, 3, 4}}, // nanopb max_count 3
+		{"ignore_incoming": []any{0xffffffff}}, // broadcast
+		{"ignore_incoming": 1},                 // not a list
+		{"nonexistent": true},                  // unknown path
+		{"tx_enabled": "yes"},                  // wrong type
 	} {
 		if _, _, e := EditSection("config.lora", lora, bad, EditOptions{}); e == nil {
 			t.Errorf("accepted %v", bad)

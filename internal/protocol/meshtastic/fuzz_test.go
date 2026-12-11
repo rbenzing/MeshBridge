@@ -162,7 +162,9 @@ func FuzzEditSection(f *testing.F) {
 			t.Fatal("unknown fields changed")
 		}
 		for i := range before.Fields {
-			if before.Fields[i].Path != field.Path && !sameAny(before.Fields[i].Value, after.Fields[i].Value) {
+			// config.lora edits also write the values firmware derives (normalizeLoRa).
+			derived := s.id == "config.lora" && contains(loraDerived, before.Fields[i].Path)
+			if before.Fields[i].Path != field.Path && !derived && !sameAny(before.Fields[i].Value, after.Fields[i].Value) {
 				t.Fatalf("unedited field %s changed", before.Fields[i].Path)
 			}
 		}

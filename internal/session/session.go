@@ -197,7 +197,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 			f = append([]byte{0x94, 0x94, 0x94, 0x94}, f...)
 		}
 		if e = m.write(gen, f, true); e != nil {
-			m.closeGeneration(gen)
+			m.closeLost(gen) // the link refused the first write
 			return e
 		}
 		go m.maintain(gen)
@@ -213,6 +213,9 @@ func (m *Manager) maintain(g uint64) {
 		m.mu.Lock()
 		valid := m.generation == g && m.link != nil
 		ready := m.ready
+		if m.mta.syncGen == g && m.mta.syncStarted.After(start) {
+			start = m.mta.syncStarted // a resynchronisation restarts the sync timeout
+		}
 		if valid && !ready && now.Sub(start) > 20*time.Second {
 			m.eventLocked("system", "Meshtastic sync timed out; verify firmware and reconnect", nil)
 		}
@@ -227,7 +230,7 @@ func (m *Manager) maintain(g uint64) {
 		if now.Sub(last) >= 30*time.Second {
 			f, _ := mt.Frame(mt.Heartbeat())
 			if m.write(g, f, true) != nil {
-				m.closeGeneration(g)
+				m.closeLost(g)
 				return
 			}
 			last = now
@@ -431,18 +434,30 @@ func (m *Manager) observeLocked(msg mt.Message) {
 		m.historyError = e.Error()
 	}
 }
-func (m *Manager) closeGeneration(g uint64) {
+
+// closeGeneration deliberately ends session generation g; a Meshtastic link
+// first tells the firmware (meshtasticGoodbye).
+func (m *Manager) closeGeneration(g uint64) { m.closeGen(g, true) }
+
+// closeLost ends generation g after its link failed (no goodbye).
+func (m *Manager) closeLost(g uint64) { m.closeGen(g, false) }
+
+func (m *Manager) closeGen(g uint64, goodbye bool) {
 	m.mu.Lock()
 	if m.generation != g {
 		m.mu.Unlock()
 		return
 	}
 	l := m.link
+	meshtastic := m.spec.Protocol == "meshtastic"
 	m.link = nil
 	m.ready = false
 	m.generation++
 	m.mu.Unlock()
 	if l != nil {
+		if goodbye && meshtastic {
+			m.meshtasticGoodbye(l)
+		}
 		l.Close()
 	}
 }
@@ -451,6 +466,7 @@ func (m *Manager) Disconnect() error {
 	core := m.core
 	m.core = nil
 	l := m.link
+	meshtastic := m.spec.Protocol == "meshtastic"
 	m.link = nil
 	m.ready = false
 	m.generation++
@@ -460,6 +476,9 @@ func (m *Manager) Disconnect() error {
 		return core.Close()
 	}
 	if l != nil {
+		if meshtastic {
+			m.meshtasticGoodbye(l)
+		}
 		return l.Close()
 	}
 	return nil

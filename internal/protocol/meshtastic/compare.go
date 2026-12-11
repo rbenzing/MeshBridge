@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // SameFieldValue reports whether a client-supplied value (as accepted by
@@ -25,8 +26,19 @@ func SameFieldValue(section, path string, reported, given any) (bool, error) {
 		return false, fmt.Errorf("%s: unknown field %q", section, path)
 	}
 	fd := chain[len(chain)-1]
-	if fd.IsList() || fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.FloatKind || fd.Kind() == protoreflect.Uint64Kind {
+	if fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.FloatKind || fd.Kind() == protoreflect.Uint64Kind {
 		return false, fmt.Errorf("%s.%s cannot be compared with a client value", section, path)
+	}
+	if fd.IsList() {
+		l, e := convertList(fd, rule{access: AccessEditable, maxItems: math.MaxInt}, given, dynamicpb.NewMessage(fd.ContainingMessage()).NewField(fd).List())
+		if e != nil {
+			return false, e
+		}
+		out := make([]any, 0, l.Len())
+		for i := 0; i < l.Len(); i++ {
+			out = append(out, scalarValue(fd, l.Get(i)))
+		}
+		return sameAny(reported, out), nil
 	}
 	v, e := convertValue(fd, rule{access: AccessEditable}, given)
 	if e != nil {

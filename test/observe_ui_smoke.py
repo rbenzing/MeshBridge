@@ -1,95 +1,102 @@
-"""Shared map/topology/telemetry views (0.7 maps-topology UI) in both front ends, against CONTRACT FIXTURES.
+"""Shared map/topology/telemetry views (0.7 maps-topology UI) in both front ends, against the REAL backend.
 
-The observation and map-package routes are answered by fixtures that follow the coordinator's contract until the
-GIS backend lands (then this test must run against the real routes). Everything else (radios, chat, state) is the
-real Go host. Every request that leaves the page's own origin fails the test, and so does any CSP violation:
-the map must render fully offline. The test map is a synthetic raster grid generated here (no third-party data).
+Everything is real: the compiled browser host (cmd/meshbridge) with its encrypted observation store and map
+package store, fed by the Meshtastic and MeshCore simulators (docs/MAPS-TOPOLOGY.md, "Simulator traffic") and by
+the remote-node MeshCore simulator (desktop/cmd/remotesim, test-only) for stored contact paths. No observation or
+map route is answered by a fixture. The map package is the BSD-3 PMTiles test fixture
+internal/maps/testdata/test_fixture_1.pmtiles (see its PROVENANCE); no OSM-derived tiles are used.
 
-Usage: python test/observe_ui_smoke.py <meshbridge-console.exe> <desktop/frontend/dist>   (AXE_CORE optional)
+Part 1 drives the browser host UI. Part 2 drives the React desktop UI, served from desktop/frontend/dist, with a
+test binding shim in place of Wails: Request goes to the real host's HTTP API, and the asset server's same-origin
+/maps/ route is proxied to the real map handler (/api/maps/); the native dialogs are replaced by recorders. The
+native WebView2 smoke (desktop/native_smoke.js) covers the real Wails binding, dialogs and asset handler.
+
+Any request that leaves the page's own origin fails the test, as do CSP violations and page errors: the map must
+render fully offline.
+
+Usage: python test/observe_ui_smoke.py <meshbridge-console.exe> <desktop/frontend/dist> [--evidence <dir>]
+       (AXE_CORE optional: axe-core runs on every view; serious/critical violations fail the test)
 """
-import functools, http.server, json, os, signal, struct, subprocess, sys, tempfile, threading, time, zlib
+import argparse, functools, http.server, json, math, os, re, subprocess, sys, tempfile, threading, time
 from pathlib import Path
-from urllib.parse import urlsplit, urlencode, parse_qs
+from urllib.error import HTTPError
+from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, build_opener, ProxyHandler
-from playwright.sync_api import sync_playwright, expect
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e.harness import REPO, Host, add_radio, connect, disconnect, redact, select_radio  # noqa: E402
+from playwright.sync_api import sync_playwright, expect  # noqa: E402
 
 AXE = os.environ.get('AXE_CORE', '')
+FIXTURE = REPO / 'internal' / 'maps' / 'testdata' / 'test_fixture_1.pmtiles'
+BROKEN = b'<script>alert(1)</script>' + bytes(range(200))
+DEMO, CHATTY, DISTANT, LOCAL = '!87654321', '!13572468', '!0d15ea5e', '!12345678'
+OPENER = build_opener(ProxyHandler({}))
+LOG = []
+TIMINGS = []
 
-def png_tile(z, x, y):
-    """256x256 synthetic grid tile (generated, CC0): a different shade per tile, a 1-px border."""
-    shade = 40 + (x * 37 + y * 17 + z * 5) % 80
-    rows = []
-    for j in range(256):
-        row = bytearray([0])
-        for i in range(256):
-            edge = i == 0 or j == 0
-            row += bytes((200, 200, 200) if edge else (shade, shade + 20, shade + 40))
-        rows.append(bytes(row))
-    def chunk(kind, data):
-        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff)
-    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 256, 256, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows), 9)) + chunk(b'IEND', b'')
 
-NOW = int(time.time())
-PACKAGE = {'id': 'synthetic', 'name': 'Synthetic test grid', 'attribution': 'Synthetic test grid (generated, CC0)', 'format': 'raster', 'minzoom': 0, 'maxzoom': 6}
-def style(prefix):
-    return {'version': 8, 'sources': {'grid': {'type': 'raster', 'tiles': [prefix + '/maps/tile/synthetic/{z}/{x}/{y}'], 'tileSize': 256, 'maxzoom': 6}},
-            'layers': [{'id': 'grid', 'type': 'raster', 'source': 'grid'}]}
+def log(line):
+    LOG.append(line)
+    print(line, flush=True)
 
-class Fixtures:
-    """Contract fixtures per radio. Radio 'default' (A) and any other radio (B) have disjoint nodes."""
-    def __init__(self):
-        self.packages = []
-        self.calls = []
-        self.retention = 30
-    def nodes(self, radio):
-        if radio != 'default':
-            return [{'node': '!b0000001', 'name': 'Bravo only', 'lastHeard': NOW - 60, 'position': {'lat': 10.0, 'lon': 10.0, 't': NOW - 60, 'source': 'advert'}}]
-        return [
-            {'node': '!a0000000', 'name': 'Self', 'short': 'ME', 'hops': 0, 'lastHeard': NOW, 'position': {'lat': 0.0005, 'lon': 179.99, 't': NOW, 'source': 'self-report'}},
-            {'node': '!a0000001', 'name': 'East of line', 'short': 'EAST', 'hops': 1, 'snr': 6.5, 'rssi': -71, 'lastHeard': NOW - 120, 'position': {'lat': 0.001, 'lon': 179.995, 't': NOW - 120, 'source': 'observer'}},
-            {'node': '!a0000002', 'name': 'West of line', 'short': 'WEST', 'hops': 2, 'lastHeard': NOW - 30 * 86400, 'position': {'lat': 0.001, 'lon': -179.995, 't': NOW - 30 * 86400, 'source': 'advert'}},
-            {'node': '!a0000003', 'name': 'No fix', 'hops': 1, 'lastHeard': NOW - 300, 'position': None},
-            {'node': '!a0000004', 'name': 'Bad coordinate', 'hops': 3, 'lastHeard': NOW - 400, 'position': {'lat': 95.0, 'lon': 10.0, 't': NOW - 400, 'source': 'advert'}},
-        ]
-    def answer(self, route, radio, body):
-        path, _, query = route.partition('?')
-        q = {k: v[0] for k, v in parse_qs(query).items()}
-        self.calls.append((path, radio, body))
-        if path == 'maps/packages': return self.packages
-        if path.startswith('maps/style/'): return style(self.style_prefix)
-        if path == 'maps/delete':
-            self.packages = []; return {'ok': True}
-        if path == 'observe/nodes': return self.nodes(radio)
-        if path == 'observe/links':
-            return [] if radio != 'default' else [
-                {'from': '!a0000000', 'to': '!a0000001', 'kind': 'neighbor', 'confirmed': True, 'snr': 6.5},
-                {'from': '!a0000001', 'to': '!a0000002', 'kind': 'route-path', 'confirmed': False, 'hops': 2}]
-        if path == 'observe/positions':
-            n = 20000  # large history; crosses the antimeridian and contains invalid fixes
-            pts = []
-            for i in range(n):
-                lon = 179.9 + (i % 400) * 0.0005
-                if lon > 180: lon -= 360
-                pts.append({'t': NOW - (n - i) * 30, 'lat': 0.001 * (i % 50), 'lon': lon, 'source': 'self-report'})
-            pts[100] = {'t': pts[100]['t'], 'lat': 0, 'lon': 0, 'source': 'self-report'}
-            pts[200] = {'t': pts[200]['t'], 'lat': 123.0, 'lon': 5, 'source': 'self-report'}
-            return {'node': q.get('node'), 'points': pts}
-        if path == 'observe/telemetry/metrics': return [{'metric': 'battery', 'unit': '%'}, {'metric': 'voltage', 'unit': 'V'}]
-        if path == 'observe/telemetry':
-            frm, to = int(q['from']), int(q['to'])
-            pts = [{'t': frm + i * 600, 'v': 80 - i * 0.1} for i in range(40)] + [{'t': frm + 40 * 600, 'v': None}] + [{'t': frm + 40 * 600 + 20000 + i * 600, 'v': 70 - i * 0.1} for i in range(20)]
-            return {'metric': q['metric'], 'unit': '%' if q['metric'] == 'battery' else 'V', 'points': pts}
-        if path == 'observe/traceroute':
-            return {'node': body['node'], 'route': ['!a0000000', '!a0000001', body['node']], 'snr': [None, 6.5, 3.25], 'back': [body['node'], '!a0000000'], 'snrBack': [4.0, None], 'hops': 2}
-        if path == 'observe/export':
-            loc = body['includeLocation']
-            rows = 'node,name' + (',lat,lon' if loc else '') + '\n' + '\n'.join(f"{n['node']},{n.get('name','')}" + (f",{n['position']['lat']},{n['position']['lon']}" if loc and n.get('position') else (',,' if loc else '')) for n in self.nodes(radio))
-            return {'filename': f'meshbridge-observations.{body["format"]}', 'mime': 'text/csv', 'content': rows}
-        if path == 'observe/retention':
-            if body is not None: self.retention = body['days']
-            return {'days': self.retention, 'minDays': 1, 'maxDays': 365}
-        if path == 'observe/delete': return {'ok': True}
-        raise KeyError(path)
+
+def call(host, method, route, radio='default', body=None, raw=None, content_type='application/json', headers=None):
+    """One real API call. Returns (status, bytes); with a headers dict, the response headers are copied into it."""
+    u = urlsplit(host.url)
+    url = f'http://{u.netloc}/api/{route}' + ('&' if '?' in route else '?') + urlencode({'radio': radio})
+    data = raw if raw is not None else (body.encode() if body else None)
+    req = Request(url, data=data, method=method, headers={'Authorization': 'Bearer ' + u.fragment, 'Content-Type': content_type})
+    try:
+        with OPENER.open(req, timeout=90) as r:
+            if headers is not None: headers.update(r.headers.items())
+            return r.status, r.read()
+    except HTTPError as e:
+        return e.code, e.read()
+
+
+def api(host, route, radio='default'):
+    status, data = call(host, 'GET', route, radio)
+    assert status == 200, (route, status, data)
+    return json.loads(data or b'null')
+
+
+def wait_for(name, fn, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = fn()
+        if v:
+            return v
+        time.sleep(0.25)
+    raise AssertionError('timed out waiting for ' + name)
+
+
+def battery_samples(host, radio='default'):
+    m = [x for x in api(host, f'observe/telemetry/metrics?node={DEMO}', radio) if x['metric'] == 'device.battery_level']
+    return m[0]['count'] if m else 0
+
+
+def make_gaps(host, connect_ui, disconnect_ui):
+    """Real telemetry gaps: Demo peer sends one battery sample per connection (device time = connect - 20 s).
+    Connections 2 s, 2 s and then 21 s apart give runs split at the long step (seriesRuns: > 3x the median step)."""
+    for pause in (2, 2, 21):
+        disconnect_ui()
+        time.sleep(pause)
+        before = battery_samples(host)
+        connect_ui()
+        wait_for('battery sample', lambda: battery_samples(host) > before)
+    log(f'telemetry: {battery_samples(host)} battery samples from 4 connections with an intentional gap')
+
+
+def haversine_text(a, b):
+    R, rad = 6371008.8, math.pi / 180
+    dlat = (b['lat'] - a['lat']) * rad
+    dlon = (b['lon'] - a['lon']) * rad
+    dlon = math.atan2(math.sin(dlon), math.cos(dlon))
+    h = math.sin(dlat / 2) ** 2 + math.cos(a['lat'] * rad) * math.cos(b['lat'] * rad) * math.sin(dlon / 2) ** 2
+    m = 2 * R * math.asin(min(1, math.sqrt(h)))
+    return f'{round(m)} m' if m < 1000 else f'{m / 1000:.{2 if m < 10000 else 1}f} km'
+
 
 def install_network_guard(context, origins, external):
     """Fails on any request that leaves the allowed origins (the map must never go online)."""
@@ -101,181 +108,419 @@ def install_network_guard(context, origins, external):
         return route.abort()
     context.route('**/*', guard)
 
+
 def run_axe(page, view):
     if not AXE:
-        print(f'axe: skipped for {view} (AXE_CORE not set)'); return
-    if not page.evaluate('() => !!window.axe'): page.evaluate(Path(AXE).read_text(encoding='utf-8'))
-    found = page.evaluate('''() => axe.run(document).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''')
+        log(f'axe: skipped for {view} (AXE_CORE not set)'); return
+    if not page.evaluate('() => !!window.axe'):
+        page.evaluate(Path(AXE).read_text(encoding='utf-8'))
+    found = page.evaluate('''() => axe.run(document.querySelector('.obs-root')).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''')
     assert not found, (view, found)
-    print(f'axe: no serious/critical violations in {view}')
+    log(f'axe: no serious/critical violations in {view}')
 
-def check_views(page, fx, prompts, downloads_dir, label, export_seen):
-    """Common assertions for one mounted set of views (radio 'default')."""
+
+def timing(label, view, status):
+    expect(status).to_have_attribute('data-render-ms', re.compile(r'^\d'))
+    ms = float(status.get_attribute('data-render-ms'))
+    TIMINGS.append((label, view, ms, status.text_content()))
+    log(f'{label}: {view} rendered in {ms:.1f} ms ({status.text_content()})')
+
+
+class UI:
+    """What differs between the two front ends."""
+    label = ''
+    def switch(self, radio): raise NotImplementedError
+    def import_file(self, data, name): raise NotImplementedError
+    def export(self, root): raise NotImplementedError  # click Export, return the file content
+
+
+def check_maps(page, ui, host, tile_requests):
     root = page.locator('.obs-root')
-    expect(root.get_by_role('tab', name='Map & nodes')).to_have_attribute('aria-selected', 'true')
-    # Nodes: invalid or missing positions are listed separately, never placed.
-    expect(root.locator('.obs-marker')).to_have_count(3, timeout=30000)  # self, east, west
-    unplaced = root.get_by_role('region', name='Nodes without a reported position')
-    expect(unplaced).to_contain_text('No fix'); expect(unplaced).to_contain_text('Bad coordinate')
-    expect(unplaced).to_contain_text('reported position invalid; not drawn')
-    expect(root).to_contain_text('SNR 6.5 dB (measured)'); expect(root).to_contain_text('source: observer')
-    # Great-circle distance across the antimeridian (~1.1 km, not ~40 000 km).
-    root.get_by_label('Select East of line').check(); root.get_by_label('Select West of line').check()
-    expect(root).to_contain_text(f'East of line ↔ West of line: 1.11 km')
-    # Large trail history with invalid fixes, rendered and timed.
-    root.get_by_role('button', name='Trail for Self').click()
-    status = root.locator('[data-render-ms]')
-    expect(status).to_contain_text('20000 positions', timeout=60000)
-    expect(status).to_contain_text('2 invalid not drawn')
-    print(f'{label}: 20000-point trail rendered in {status.get_attribute("data-render-ms")} ms')
-    run_axe(page, f'{label} map & nodes')
-    # Topology: confirmed (solid, SNR) vs route path (dashed, not adjacency); traceroute with confirmation.
-    root.get_by_role('tab', name='Topology').click()
-    expect(root.locator('line.obs-link-confirmed')).to_have_count(1); expect(root.locator('line.obs-link-path')).to_have_count(1)
-    expect(root.locator('.obs-topology')).to_contain_text('path, not adjacency'); expect(root.locator('.obs-topology')).to_contain_text('6.5 dB')
-    expect(root).to_contain_text('Not complete mesh visibility')
-    root.get_by_label('Destination').select_option('!a0000002'); root.get_by_role('button', name='Send traceroute').click()
-    expect(root.get_by_role('region', name='Traceroute result')).to_contain_text('Towards: Self → East of line (6.5 dB) → West of line (3.25 dB)')
-    assert any('traceroute' in p for p in prompts), prompts
-    run_axe(page, f'{label} topology')
-    # Telemetry with a gap: two runs, the gap visible in the table.
-    root.get_by_role('tab', name='Telemetry').click()
-    root.get_by_label('Node', exact=True).select_option('!a0000001')
-    expect(root.locator('.obs-chart polyline.obs-series')).to_have_count(2)
-    expect(root).to_contain_text('in 2 continuous run(s); gaps are shown as breaks')
-    root.get_by_text('Show 61 samples as a table').click(); expect(root.get_by_role('table', name='battery (%)')).to_contain_text('— (no sample)')
-    run_axe(page, f'{label} telemetry')
-    # Export: location opt-in defaults off.
-    root.get_by_role('tab', name='Export').click()
-    loc = root.get_by_label('Include location (off by default)')
-    expect(loc).not_to_be_checked()
-    root.get_by_role('button', name='Export', exact=True).click()
-    expect(root).to_contain_text('meshbridge-observations.geojson')
-    assert [c for c in fx.calls if c[0] == 'observe/export'][-1][2]['includeLocation'] is False
-    loc.check(); root.get_by_role('button', name='Export', exact=True).click()
-    expect(root).to_contain_text('meshbridge-observations.geojson')
-    assert [c for c in fx.calls if c[0] == 'observe/export'][-1][2]['includeLocation'] is True
-    assert any('Include node locations' in p for p in prompts), prompts
-    export_seen()
-    # Retention and delete-history with confirmation.
+    expect(root).to_contain_text('No offline map package installed.', timeout=20000)
+    expect(root).to_contain_text('never loads an online map')
     root.get_by_role('tab', name='Privacy & maps').click()
-    root.get_by_label('Keep observations for (days)').fill('60'); root.get_by_role('button', name='Save retention').click()
-    expect(root).to_contain_text('Retention set to 60 days'); assert fx.retention == 60
-    root.get_by_role('button', name='Delete observation history').click(); expect(root).to_contain_text('Observation history deleted')
-    run_axe(page, f'{label} privacy & maps')
+    ui.import_file(BROKEN, 'broken.pmtiles')
+    expect(root.get_by_role('alert').filter(has_text='invalid PMTiles archive')).to_have_count(1)
+    assert api(host, 'maps/packages') == [], 'a rejected import was stored'
+    ui.import_file(FIXTURE.read_bytes(), FIXTURE.name)
+    expect(root).to_contain_text('Imported test_fixture_1')
+    pkgs = api(host, 'maps/packages'); assert len(pkgs) == 1, pkgs
+    expect(root.get_by_role('region', name='Installed map packages')).to_contain_text('Attribution: attribution not provided by package')
+    root.get_by_role('tab', name='Map & nodes').click()
+    expect(root.locator('.obs-attribution')).to_have_text('Map data: attribution not provided by package')
+    expect(root.locator('.obs-map-canvas[data-tiles=rendered]')).to_have_count(1, timeout=30000)
+    wanted = f"/maps/tile/{pkgs[0]['id']}/0/0/0"
+    wait_for('tile request', lambda: any(u.endswith(wanted) for u, _ in tile_requests), 10)
+    log(f'{ui.label}: offline map rendered from the imported package (tile requests: {len(tile_requests)})')
+    return pkgs[0]
+
+
+def check_views(page, ui, host, prompts):
+    """All views on the Meshtastic radio 'default', then radio separation, then retention and deletion."""
+    root = page.locator('.obs-root')
+    nodes = api(host, 'observe/nodes')
+    placed = {n['node']: n for n in nodes if n.get('position')}
+    assert set(placed) == {DEMO, DISTANT}, sorted(placed)
+    # Node list and map: no estimated positions; reduced precision drawn as uncertainty.
+    expect(root.locator('.obs-marker')).to_have_count(2, timeout=30000)
+    expect(root.locator('.obs-marker.obs-imprecise')).to_have_count(1)
+    expect(root.locator('.obs-marker.obs-imprecise')).to_have_attribute('aria-label', re.compile('reduced precision'))
+    unplaced = root.get_by_role('region', name='Nodes without a reported position')
+    expect(unplaced).to_contain_text('Chatty peer')
+    expect(root.get_by_role('region', name='Nodes heard by this radio')).to_contain_text('(13-bit precision)')
+    timing(ui.label, 'node list + markers', root.locator('p[role=status][data-render-ms]', has_text='known to this radio'))
+    # Dateline track: the real Distant-node positions either side of the antimeridian form one segment.
+    track = api(host, f'observe/positions?node={DISTANT}&limit=10000')
+    assert len(track) >= 2 and {p['lon'] > 0 for p in track} == {True, False}, track
+    root.get_by_role('button', name='Trail for Distant node').click()
+    trail = root.locator('p[role=status]', has_text='Trail for Distant node')
+    expect(trail).to_contain_text(f'{len(track)} position(s) in 1 segment(s)', timeout=30000)
+    timing(ui.label, f'dateline trail ({len(track)} points)', trail)
+    root.get_by_label('Select Demo peer').check(); root.get_by_label('Select Distant node').check()
+    expect(root).to_contain_text(f"Demo peer ↔ Distant node: {haversine_text(placed[DEMO]['position'], placed[DISTANT]['position'])} (at least one position has reduced precision)")
+    run_axe(page, f'{ui.label} map & nodes')
+
+    # Topology: confirmed NeighborInfo links, then a real traceroute adds an unconfirmed hop.
+    root.get_by_role('tab', name='Topology').click()
+    expect(root.locator('line.obs-link-confirmed')).to_have_count(2)
+    expect(root.locator('line.obs-link-path')).to_have_count(0)
+    expect(root.locator('.obs-topology')).to_contain_text('6.5 dB')
+    expect(root).to_contain_text('Not complete mesh visibility')
+    timing(ui.label, 'topology', root.locator('p[role=status][data-render-ms]', has_text='link(s) between'))
+    panel = root.locator('#panel-topology')
+    expect(panel.get_by_label('Destination').locator(f'option[value="{LOCAL}"]')).to_have_count(0)
+    panel.get_by_label('Destination').select_option(DISTANT)
+    expect(panel).to_contain_text('Earlier traceroutes to Distant node (0)')
+    panel.get_by_role('button', name='Send traceroute').click()
+    result = root.get_by_role('region', name='Traceroute result')
+    expect(result).to_contain_text('Towards: Simulated Heltec → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node', timeout=70000)
+    expect(result).to_contain_text('Back: Distant node → Chatty peer (-5 dB) → Demo peer (2 dB) → Simulated Heltec (6 dB)')
+    assert any('Send a traceroute to Distant node' in p for p in prompts), prompts
+    expect(panel).to_contain_text('Earlier traceroutes to Distant node (1)')
+    expect(root.locator('.obs-topology')).to_contain_text('unconfirmed hop')
+    expect(root.get_by_role('region', name='Links')).to_contain_text('unconfirmed hop (SNR not reported)')
+    assert len(api(host, f'observe/routes?node={DISTANT}')) == 1
+    run_axe(page, f'{ui.label} topology')
+
+    # Telemetry with real gaps (several connections).
+    root.get_by_role('tab', name='Telemetry').click()
+    tel = root.locator('#panel-telemetry')
+    tel.get_by_label('Node').select_option(DEMO)
+    expect(tel.get_by_label('Metric').locator('option[value="device.battery_level"]')).to_have_count(1)
+    tel.get_by_label('Metric').select_option('device.battery_level')
+    status = tel.locator('p[role=status]', has_text='continuous run(s)')
+    expect(status).to_contain_text('gaps are shown as breaks')
+    expect(status).to_contain_text(f'{battery_samples(host)} sample(s)')
+    runs = int(re.search(r'in (\d+) continuous run', status.text_content()).group(1)); assert runs >= 2, runs
+    assert tel.locator('.obs-chart polyline.obs-series, .obs-chart circle.obs-point').count() == runs
+    tel.locator('summary').click()
+    expect(tel.get_by_role('table', name='device.battery_level (%)')).to_contain_text('gap: no samples')
+    timing(ui.label, 'telemetry chart + table', status)
+    run_axe(page, f'{ui.label} telemetry')
+
+    # Export: location opt-in off by default; the API's refusals are mirrored before sending.
+    root.get_by_role('tab', name='Export').click()
+    ex = root.locator('#panel-export')
+    loc = ex.get_by_label('Include location (off by default)')
+    expect(loc).not_to_be_checked()
+    ex.get_by_label('Data').select_option('positions')
+    expect(ex).to_contain_text('A positions export contains locations')
+    expect(ex.get_by_role('button', name='Export', exact=True)).to_be_disabled()
+    ex.get_by_label('Data').select_option('nodes'); ex.get_by_label('Format').select_option('kml'); ex.get_by_label('Data').select_option('telemetry')
+    expect(ex).to_contain_text('KML export supports nodes, positions and links')
+    expect(ex.get_by_role('button', name='Export', exact=True)).to_be_disabled()
+    ex.get_by_label('Data').select_option('nodes'); ex.get_by_label('Format').select_option('geojson')
+    plain = json.loads(ui.export(ex))
+    assert plain['features'] and all(f['geometry'] is None for f in plain['features']), plain
+    assert 'network' not in json.dumps(plain) or all('network' not in f['properties'] for f in plain['features'])
+    loc.check()
+    located = json.loads(ui.export(ex))
+    coords = [f['geometry']['coordinates'] for f in located['features'] if f['geometry']]
+    assert len(coords) == 2 and any(abs(c[0] + 81.862) < 1e-6 and abs(c[1] - 26.562) < 1e-6 for c in coords), coords
+    assert any('Include locations in the export?' in p for p in prompts), prompts
+    log(f'{ui.label}: export without location has {len(plain["features"])} features with null geometry; with location {len(coords)} placed')
+    run_axe(page, f'{ui.label} export')
+
+    # Privacy: ingestion statistics include the simulator's rejected positions (latitude 95 and 0/0).
+    root.get_by_role('tab', name='Privacy & maps').click()
+    priv = root.locator('#panel-privacy')
+    stats = priv.locator('p[role=status]', has_text='Ingestion:')
+    expect(stats).to_contain_text('observation(s) rejected by validation')
+    rejected = int(re.search(r'(\d+) observation\(s\) rejected', stats.text_content()).group(1)); assert rejected >= 2, rejected
+    run_axe(page, f'{ui.label} privacy & maps')
+
+
+def check_radios(page, ui, host, requests):
+    """Separation: each radio shows only its own observations; MeshCore has no traceroute; route paths are dashed."""
+    root = page.locator('.obs-root')
+    ui.switch('core')
+    root.get_by_role('tab', name='Map & nodes').click()
+    expect(root).to_contain_text('Observations for radio "core" only', timeout=20000)
+    expect(root.get_by_role('region', name='Nodes heard by this radio')).to_contain_text('Demo peer', timeout=20000)
+    expect(root).not_to_contain_text('Distant node')
+    expect(root).not_to_contain_text('Chatty peer')
+    mark = len(requests)
+    root.get_by_role('button', name='Refresh observations').click()
+    expect(root.locator('p[role=status]', has_text='known to this radio')).to_be_visible()
+    wait_for('refresh requests', lambda: any(r[0] == 'observe/nodes' for r in requests[mark:]), 10)
+    wrong = [r for r in requests[mark:] if r[1] != 'core']
+    assert not wrong, f'{ui.label}: requests for another radio while "core" was mounted: {wrong}'
+    root.get_by_role('tab', name='Topology').click()
+    panel = root.locator('#panel-topology')
+    expect(panel.get_by_role('button', name='Send traceroute')).to_be_disabled()
+    expect(panel.get_by_role('note').filter(has_text='MeshCore traceroute is not offered')).to_have_count(1)
+    ui.switch('remote')
+    expect(root).to_contain_text('Observations for radio "remote" only', timeout=20000)
+    root.get_by_role('tab', name='Topology').click()
+    paths = [l for l in api(host, 'observe/links', 'remote') if l['kind'] == 'route-path']
+    assert paths and not any(l['confirmed'] for l in paths), paths
+    expect(root.locator('line.obs-link-path')).to_have_count(len(paths), timeout=20000)
+    expect(root.locator('line.obs-link-confirmed')).to_have_count(0)
+    expect(root.locator('.obs-topology')).to_contain_text('path, not adjacency')
+    expect(root.get_by_role('region', name='Links')).to_contain_text('path, not adjacency')
+    timing(ui.label, f'topology route paths ({len(paths)} links)', root.locator('p[role=status][data-render-ms]', has_text='link(s) between'))
+    run_axe(page, f'{ui.label} topology (route paths)')
+    log(f'{ui.label}: radio separation and MeshCore route paths ({len(paths)}) verified')
+    ui.switch('default')
+    expect(root).to_contain_text('Observations for radio "default" only', timeout=20000)
+
+
+def check_retention_delete(page, ui, host, prompts):
+    root = page.locator('.obs-root')
+    root.get_by_role('tab', name='Privacy & maps').click()
+    priv = root.locator('#panel-privacy')
+    want = {'positionDays': 45, 'telemetryDays': 46, 'linkDays': 47, 'maxRowsPerRadio': 150000}
+    for label, key in (('Positions (days)', 'positionDays'), ('Telemetry (days)', 'telemetryDays'), ('Links (days)', 'linkDays'), ('Max rows per table', 'maxRowsPerRadio')):
+        expect(priv.get_by_label(label)).not_to_have_value('')
+        priv.get_by_label(label).fill(str(want[key]))
+    priv.get_by_role('button', name='Save retention').click()
+    expect(priv).to_contain_text('Retention applied: positions 45 d, telemetry 46 d, links 47 d, at most 150000 rows per table')
+    assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
+    assert any('Apply these retention settings now?' in p for p in prompts), prompts
+    priv.get_by_label('Node').select_option(DISTANT)
+    priv.get_by_role('button', name='Delete this node’s history').click()
+    expect(priv.locator('p[role=status]', has_text='Deleted')).to_contain_text(re.compile(r'Deleted [1-9]\d* row\(s\)'))
+    assert api(host, f'observe/positions?node={DISTANT}') == [], 'node history not deleted'
+    assert any('Delete all stored observations of Distant node on radio "default"' in p for p in prompts), prompts
+    core_before = len(api(host, 'observe/nodes', 'core'))
+    priv.get_by_role('button', name='Delete all observation history').click()
+    expect(priv.locator('p[role=status]', has_text='Deleted')).to_contain_text(re.compile(r'Deleted [1-9]\d* row\(s\)'))
+    assert api(host, 'observe/nodes') == [], api(host, 'observe/nodes')
+    assert len(api(host, 'observe/nodes', 'core')) == core_before > 0, 'deleting one radio history touched another radio'
+    expect(root).to_contain_text('0 node(s) known to this radio')
+    log(f'{ui.label}: retention applied; one node and then the whole "default" history deleted; "core" kept {core_before} nodes')
+
+
+def start_remotesim(exe, host):
+    p = subprocess.Popen([str(exe), '-url', host.url, '-radio', 'remote'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    line = p.stdout.readline().strip()
+    if line != 'ready':
+        p.kill(); raise RuntimeError('remotesim: ' + redact(line + p.stdout.read()))
+    threading.Thread(target=lambda: [None for _ in p.stdout], daemon=True).start()
+    wait_for('remote route paths', lambda: any(l['kind'] == 'route-path' for l in api(host, 'observe/links', 'remote')), 30)
+    return p
+
+
+def stop_remotesim(p):
+    if p and p.poll() is None:
+        p.stdin.close()
+        try: p.wait(timeout=15)
+        finally:
+            if p.poll() is None: p.kill(); p.wait()
+
+
+def watch_page(page, errors, csp):
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)
+
+
+def browser_host_part(pw_browser, exe, remotesim_exe, tmp):
+    host = Host(exe, Path(tmp) / 'browser', LOG); (Path(tmp) / 'browser').mkdir(); host.start()
+    remote = None
+    try:
+        u = urlsplit(host.url); origin = f'http://{u.netloc}'
+        external, csp, errors, prompts, tiles, requests = [], [], [], [], [], []
+        ctx = pw_browser.new_context(accept_downloads=True)
+        install_network_guard(ctx, {origin}, external)
+        def on_request(r):
+            su = urlsplit(r.url)
+            if su.path.startswith('/api/maps/tile/'):
+                assert r.headers.get('authorization') == 'Bearer ' + u.fragment, 'tile request without credentials'
+                tiles.append((r.url, True))
+            elif su.path.startswith('/api/observe/'):
+                requests.append((su.path[len('/api/'):], parse_qs(su.query).get('radio', ['default'])[0]))
+        ctx.on('request', on_request)
+        page = ctx.new_page(); page.set_default_timeout(20000)
+        watch_page(page, errors, csp)
+        page.on('dialog', lambda d: (prompts.append(d.message), d.accept()))
+        page.goto(host.url)
+        connect(page, 'meshtastic')
+        wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
+        make_gaps(host, lambda: connect(page, 'meshtastic'), lambda: disconnect(page))
+        add_radio(page, 'core'); connect(page, 'meshcore')
+        wait_for('MeshCore observations', lambda: api(host, 'observe/nodes', 'core'))
+        remote = start_remotesim(remotesim_exe, host)
+        select_radio(page, 'default')
+        page.get_by_role('button', name='Show map, topology and telemetry').click()
+        ui = UI(); ui.label = 'browser host'
+        def import_file(data, name):
+            f = Path(tmp) / name; f.write_bytes(data)
+            with page.expect_file_chooser() as fc: page.locator('.obs-root').get_by_role('button', name='Import map package').click()
+            fc.value.set_files(str(f))
+        def export(panel):
+            with page.expect_download() as d: panel.get_by_role('button', name='Export', exact=True).click()
+            expect(panel).to_contain_text('Downloaded ' + d.value.suggested_filename)
+            assert re.fullmatch(r'meshbridge-nodes-default-\d{8}-\d{6}\.geojson', d.value.suggested_filename), d.value.suggested_filename
+            return Path(d.value.path()).read_text(encoding='utf-8')
+        ui.switch = lambda radio: select_radio(page, radio)
+        ui.import_file, ui.export = import_file, export
+        check_maps(page, ui, host, tiles)
+        check_views(page, ui, host, prompts)
+        check_radios(page, ui, host, requests)
+        check_retention_delete(page, ui, host, prompts)
+        assert any('Delete' in p for p in prompts)
+        assert not external, f'external requests: {external}'
+        assert not csp, f'CSP violations: {csp}'
+        assert not errors, errors
+        ctx.close()
+    finally:
+        stop_remotesim(remote)
+        host.stop()
+
+
+def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
+    host = Host(exe, Path(tmp) / 'react', LOG); (Path(tmp) / 'react').mkdir(); host.start()
+    remote = None
+    class Static(http.server.SimpleHTTPRequestHandler):
+        # Module scripts and the module worker need a JavaScript MIME type (Windows registries vary).
+        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.css': 'text/css'}
+        def log_message(self, *a): pass
+    web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Static, directory=str(assets)))
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    try:
+        hu = urlsplit(host.url); static = f'http://127.0.0.1:{web.server_port}'
+        external, csp, errors, prompts, exported, tiles, requests = [], [], [], [], [], [], []
+        pending_import, observe_open = {}, {'on': False}
+        def bridge(route, radio, body):
+            path = route.partition('?')[0]
+            if path.startswith('observe/') or path.startswith('maps/'):
+                requests.append((path, radio))
+            http_route = 'observe/retention' + route[len('observe/retention/set'):] if route.startswith('observe/retention/set') else route
+            status, data = call(host, 'POST' if body else 'GET', http_route, radio, body)
+            if status != 200:
+                return json.dumps({'error': json.loads(data).get('error', str(status))})
+            return json.dumps({'body': data.decode()})
+        def import_package():
+            status, data = call(host, 'POST', 'maps/import', raw=pending_import['data'], content_type='application/octet-stream')
+            d = json.loads(data)
+            return json.dumps({'error': d['error']} if status != 200 else {'name': d['name']})
+        def maps_proxy(route):
+            # The desktop asset server's same-origin /maps/ route, served by the real map handler (/api/maps/).
+            su = urlsplit(route.request.url)
+            got = {}
+            status, data = call(host, 'GET', 'maps/' + su.path[len('/maps/'):], headers=got)
+            keep = {k: v for k, v in got.items() if k.lower() in ('content-type', 'content-encoding')}
+            if su.path.startswith('/maps/tile/'):
+                tiles.append((route.request.url, True))
+                return route.fulfill(status=status, body=data, headers=keep)
+            # The handler names the request host in tile URLs (http://<host>/api/maps/... or //<host>/api/maps/...):
+            # as on the desktop, they point back at the page's own /maps/ route.
+            text = re.sub(r'(?:https?:)?//' + re.escape(hu.netloc) + '/api/maps/', static + '/maps/', data.decode())
+            return route.fulfill(status=status, body=text, headers=keep)
+        ctx = pw_browser.new_context()
+        install_network_guard(ctx, {static}, external)
+        ctx.route(static + '/maps/**', maps_proxy)
+        page = ctx.new_page(); page.set_default_timeout(20000)
+        watch_page(page, errors, csp)
+        page.expose_function('testBridge', bridge)
+        page.expose_function('testConfirm', lambda m: (prompts.append(m), True)[1])
+        page.expose_function('testExport', lambda kind, contents: (exported.append((kind, contents)), True)[1])
+        page.expose_function('testImport', import_package)
+        page.add_init_script("""window.go={main:{Desktop:{
+ Request:async(r,ra,b)=>{const x=JSON.parse(await window.testBridge(r,ra,b));if('error' in x)throw x.error;return x.body},
+ Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject('not tested'),Confirm:m=>window.testConfirm(m),SetUnreadTitle:()=>Promise.resolve(),
+ ImportMapPackage:async()=>{const x=JSON.parse(await window.testImport());if('error' in x)throw x.error;return x.name}}}};""")
+        page.goto(static + '/')
+        def field(name):
+            # React Field: <label>{name}<select|input/></label>; a wrapped select's accessible name includes its value.
+            return page.locator('label:visible', has_text=re.compile('^' + re.escape(name))).locator('input,select').first
+        def react_connect(protocol):
+            field('Protocol').select_option(protocol)
+            page.get_by_role('button', name='Connect', exact=True).click()
+            expect(page.locator('#status')).to_have_text('Connected', timeout=15000)
+        def react_disconnect():
+            page.get_by_role('button', name='Disconnect', exact=True).click()
+            expect(page.get_by_role('button', name='Connect', exact=True)).to_be_enabled(timeout=15000)
+        def switch(radio):
+            field('Active radio').select_option(radio)
+            expect(field('Active radio')).to_have_value(radio)
+            # Each radio has its own workspace (keyed by radio), which opens on the console view.
+            if page.locator('.obs-root').count() == 0 and observe_open['on']:
+                page.get_by_role('button', name='Map & topology').click()
+        react_connect('meshtastic')
+        wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
+        make_gaps(host, lambda: react_connect('meshtastic'), react_disconnect)
+        field('New radio ID').fill('core'); page.get_by_role('button', name='Add radio').click()
+        expect(field('Active radio')).to_have_value('core')
+        react_connect('meshcore')
+        wait_for('MeshCore observations', lambda: api(host, 'observe/nodes', 'core'))
+        remote = start_remotesim(remotesim_exe, host)
+        expect(field('Active radio').locator('option[value=remote]')).to_have_count(1, timeout=15000)
+        switch('default')
+        page.get_by_role('button', name='Map & topology').click(); observe_open['on'] = True
+        ui = UI(); ui.label = 'React desktop'
+        def import_file(data, name):
+            pending_import['data'] = data
+            page.locator('.obs-root').get_by_role('button', name='Import map package').click()
+        def export(panel):
+            n = len(exported)
+            panel.get_by_role('button', name='Export', exact=True).click()
+            expect(panel.locator('p[role=status]', has_text='Exported')).to_contain_text(re.compile(r'Exported meshbridge-nodes-default-\d{8}-\d{6}\.geojson'))
+            wait_for('export', lambda: len(exported) > n, 5)
+            assert exported[-1][0] == 'observe-geojson', exported[-1][0]
+            return exported[-1][1]
+        ui.switch, ui.import_file, ui.export = switch, import_file, export
+        check_maps(page, ui, host, tiles)
+        check_views(page, ui, host, prompts)
+        check_radios(page, ui, host, requests)
+        check_retention_delete(page, ui, host, prompts)
+        assert not external, f'external requests: {external}'
+        assert not csp, f'CSP violations: {csp}'
+        assert not errors, errors
+        ctx.close()
+    finally:
+        stop_remotesim(remote)
+        web.shutdown(); web.server_close()
+        host.stop()
+
 
 def main():
-    exe = str(Path(sys.argv[1]).resolve()); assets = Path(sys.argv[2]).resolve()
-    opener = build_opener(ProxyHandler({}))
+    ap = argparse.ArgumentParser()
+    ap.add_argument('exe'); ap.add_argument('assets'); ap.add_argument('--evidence')
+    a = ap.parse_args()
+    exe = Path(a.exe).resolve(); assets = Path(a.assets).resolve()
+    ok = False
     with tempfile.TemporaryDirectory() as tmp:
-        kw = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == 'nt' else {}
-        p = subprocess.Popen([exe, '-no-browser', '-profiles', str(Path(tmp) / 'profiles.json')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **kw)
-        class Static(http.server.SimpleHTTPRequestHandler):
-            # Module scripts and the module worker need a JavaScript MIME type (Windows registries vary).
-            extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.css': 'text/css'}
-        web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Static, directory=str(assets)))
-        threading.Thread(target=web.serve_forever, daemon=True).start()
+        remotesim = Path(tmp) / ('remotesim.exe' if os.name == 'nt' else 'remotesim')
+        subprocess.run(['go', 'build', '-tags', 'meshbridge_native_smoke', '-o', str(remotesim), './cmd/remotesim'], cwd=REPO / 'desktop', check=True)
         try:
-            p.stdout.readline(); line = p.stdout.readline(); assert line.startswith('Local session: '), line
-            u = urlsplit(line.split('Local session: ', 1)[1].strip())
-            def real(route, radio, body):
-                r = Request(f'http://{u.netloc}/api/{route}' + ('&' if '?' in route else '?') + urlencode({'radio': radio}), data=body.encode() if body else None,
-                            headers={'Authorization': 'Bearer ' + u.fragment, 'Content-Type': 'application/json'})
-                with opener.open(r, timeout=20) as resp: return resp.read().decode()
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
-                # ---- Browser host ----
-                external, csp, errors, prompts = [], [], [], []
-                fx = Fixtures(); fx.style_prefix = '/api'
-                ctx = browser.new_context(bypass_csp=False, accept_downloads=True)
-                install_network_guard(ctx, {f'http://{u.netloc}'}, external)
-                def api_fixture(route):
-                    req = route.request; su = urlsplit(req.url); path = su.path[len('/api/'):]
-                    q = parse_qs(su.query); radio = q.get('radio', ['default'])[0]
-                    if path.startswith('maps/tile/'):
-                        assert req.headers.get('authorization') == 'Bearer ' + u.fragment, 'tile request without credentials'
-                        z, x, y = (int(v) for v in path.split('/')[-3:]); return route.fulfill(status=200, body=png_tile(z, x, y), content_type='image/png')
-                    if path == 'maps/import':
-                        data = req.post_data_buffer or b''
-                        if not data.startswith(b'PMTiles'): return route.fulfill(status=400, json={'error': 'not a PMTiles archive (bad magic); nothing was imported'})
-                        fx.packages = [PACKAGE]; return route.fulfill(json={'name': PACKAGE['name']})
-                    body = json.loads(req.post_data) if req.method == 'POST' and req.post_data else None
-                    try: return route.fulfill(json=fx.answer(path + ('?' + su.query if su.query else ''), radio, body))
-                    except KeyError: return route.fallback()
-                ctx.route(f'http://{u.netloc}/api/observe/**', api_fixture); ctx.route(f'http://{u.netloc}/api/maps/**', api_fixture)
-                page = ctx.new_page(); page.set_default_timeout(20000)
-                page.on('pageerror', lambda e: errors.append(str(e)))
-                page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)
-                page.on('dialog', lambda d: (prompts.append(d.message), d.accept()))
-                page.goto(f'http://{u.netloc}/#{u.fragment}')
-                page.get_by_role('button', name='Show map, topology and telemetry').click()
-                root = page.locator('.obs-root')
-                # Empty state, then a broken import refused, then a valid package: the map renders offline.
-                expect(root).to_contain_text('No offline map package installed.')
-                expect(root).to_contain_text('never loads an online map')
-                root.get_by_role('tab', name='Privacy & maps').click()
-                bad = Path(tmp) / 'broken.pmtiles'; bad.write_bytes(b'<script>alert(1)</script>' + os.urandom(64))
-                with page.expect_file_chooser() as fc: root.get_by_role('button', name='Import map package').click()
-                fc.value.set_files(str(bad)); expect(root).to_contain_text('not a PMTiles archive (bad magic)')
-                good = Path(tmp) / 'grid.pmtiles'; good.write_bytes(b'PMTiles\x03' + b'\x00' * 120)
-                with page.expect_file_chooser() as fc: root.get_by_role('button', name='Import map package').click()
-                fc.value.set_files(str(good)); expect(root).to_contain_text('Imported Synthetic test grid')
-                root.get_by_role('tab', name='Map & nodes').click()
-                expect(root.locator('.obs-attribution')).to_have_text('Map data: Synthetic test grid (generated, CC0)')
-                expect(root.locator('.obs-map-canvas canvas')).to_have_count(1, timeout=30000)
-                downloads = []
-                page.on('download', lambda d: downloads.append(d.suggested_filename))
-                check_views(page, fx, prompts, tmp, 'browser host', lambda: None)
-                assert 'meshbridge-observations.geojson' in downloads, downloads
-                # Multi-radio: radio B shows only its own nodes; every observe request named the mounted radio.
-                page.locator('#radioName').fill('bravo'); page.locator('#addRadio').click()
-                root.get_by_role('tab', name='Map & nodes').click()
-                expect(root).to_contain_text('Bravo only', timeout=15000); expect(root).not_to_contain_text('East of line')
-                assert [c for c in fx.calls if c[0] == 'observe/nodes'][-1][1] == 'bravo', fx.calls[-3:]
-                # Package delete with confirmation returns to the empty state.
-                root.get_by_role('tab', name='Privacy & maps').click()
-                root.get_by_role('button', name='Delete Synthetic test grid').click()
-                expect(root).to_contain_text('No offline map package installed.')
-                assert any('Delete the offline map package' in m for m in prompts), prompts
-                assert not external, f'external requests: {external}'
-                assert not csp, f'CSP violations: {csp}'
-                assert not errors, errors
-                ctx.close()
-                # ---- React desktop UI (test binding shim; native dialogs replaced by recorders) ----
-                external, csp, errors, prompts = [], [], [], []
-                fx = Fixtures(); fx.style_prefix = ''; fx.packages = [PACKAGE]
-                ctx = browser.new_context()
-                install_network_guard(ctx, {f'http://127.0.0.1:{web.server_port}'}, external)
-                ctx.route(f'http://127.0.0.1:{web.server_port}/maps/tile/**', lambda r: r.fulfill(status=200, content_type='image/png', body=png_tile(*(int(v) for v in urlsplit(r.request.url).path.split('/')[-3:]))))
-                page = ctx.new_page(); page.set_default_timeout(20000)
-                page.on('pageerror', lambda e: errors.append(str(e)))
-                page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)
-                def bridge(route, radio, body):
-                    if route.startswith('observe/') or route.startswith('maps/'):
-                        return json.dumps(fx.answer(route, radio, json.loads(body) if body else None))
-                    return real(route, radio, body)
-                exported = []
-                page.expose_function('testBridge', bridge)
-                page.expose_function('testConfirm', lambda m: (prompts.append(m), True)[1])
-                page.expose_function('testExport', lambda kind, contents: (exported.append((kind, contents)), True)[1])
-                page.add_init_script("window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a),Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject(Error('not tested')),Confirm:m=>window.testConfirm(m),SetUnreadTitle:()=>Promise.resolve()}}};")
-                page.goto(f'http://127.0.0.1:{web.server_port}/')
-                page.get_by_role('button', name='Map & topology').click()
-                expect(page.locator('.obs-attribution')).to_have_text('Map data: Synthetic test grid (generated, CC0)')
-                expect(page.locator('.obs-map-canvas canvas')).to_have_count(1, timeout=30000)
-                check_views(page, fx, prompts, tmp, 'React desktop', lambda: None)
-                assert exported and exported[0][0] == 'observe-geojson', exported
-                assert not external, f'external requests: {external}'
-                assert not csp, f'CSP violations: {csp}'
-                assert not errors, errors
+                browser_host_part(browser, exe, remotesim, tmp)
+                react_part(browser, exe, remotesim, assets, tmp)
                 browser.close()
-            print('Observation views (map, nodes, topology, telemetry, export, privacy) in both front ends against contract fixtures: PASS (offline; no external requests)')
+            ok = True
+            log('Observation views (map, nodes, topology, telemetry, export, privacy) in both front ends against the real backend '
+                'and simulators: PASS (offline; no external requests, no CSP violations)')
         finally:
-            web.shutdown(); web.server_close()
-            if p.poll() is None:
-                try: p.send_signal(signal.CTRL_BREAK_EVENT if os.name == 'nt' else signal.SIGINT); p.wait(timeout=10)
-                finally:
-                    if p.poll() is None: p.kill(); p.wait()
+            if a.evidence:
+                out = Path(a.evidence); out.mkdir(parents=True, exist_ok=True)
+                lines = ['# python test/observe_ui_smoke.py <console exe> desktop/frontend/dist  (AXE_CORE ' + ('set' if AXE else 'not set') + ')',
+                         f'# result: {"PASS" if ok else "FAIL"}', '', '## Render timings (real backend data, Chromium headless)']
+                lines += [f'{label:14} | {view:40} | {ms:8.1f} ms | {text}' for label, view, ms, text in TIMINGS]
+                lines += ['', '## Run log'] + LOG
+                (out / 'observe_ui_smoke.txt').write_text(redact('\n'.join(lines)) + '\n', encoding='utf-8')
+
 
 if __name__ == '__main__':
     main()

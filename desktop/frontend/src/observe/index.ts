@@ -58,8 +58,8 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
  const nodesFb=fb(),trailFb=fb();
  const search=h('input',{type:'search',maxlength:64});
  const filter=h('select',{},h('option',{value:'all'},'All nodes'),h('option',{value:'recent'},'Recently heard'),h('option',{value:'stale'},'Stale (over 2 hours)'),h('option',{value:'nolocation'},'No reported location'));
- const list=h('div',{role:'region','aria-label':'Nodes heard by this radio',className:'obs-list'});
- const noLocation=h('div',{role:'region','aria-label':'Nodes without a reported position',className:'obs-list'});
+ const list=h('div',{role:'region','aria-label':'Nodes heard by this radio',className:'obs-list',tabindex:0});
+ const noLocation=h('div',{role:'region','aria-label':'Nodes without a reported position',className:'obs-list',tabindex:0});
  const distance=h('p',{role:'status',className:'statusline'});
  const trailRange=rangeSelect(uid('trail-range'),86400);
  const mapHost=h('div',{className:'obs-map','aria-label':'Map of node positions (the node list below has the same data)',role:'region'});
@@ -106,8 +106,8 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
 
  // ---- Topology and traceroute ----
  const trFb=fb(),topoFb=fb();
- const graph=h('div',{className:'obs-graph'});const linkTable=h('div',{role:'region','aria-label':'Links',className:'obs-list'});
- const trNode=h('select',{});const trResult=h('div',{role:'region','aria-label':'Traceroute result',className:'obs-list'});const trHistory=h('div',{role:'region','aria-label':'Earlier traceroutes',className:'obs-list'});
+ const graph=h('div',{className:'obs-graph'});const linkTable=h('div',{role:'region','aria-label':'Links',className:'obs-list',tabindex:0});
+ const trNode=h('select',{});const trResult=h('div',{role:'region','aria-label':'Traceroute result',className:'obs-list',tabindex:0});const trHistory=h('div',{role:'region','aria-label':'Earlier traceroutes',className:'obs-list',tabindex:0});
  const trNote=h('p',{className:'muted',role:'note'});
  function renderTopology(){
   const started=performance.now();graph.replaceChildren(topologySvg(state.nodes,state.links,name));
@@ -140,7 +140,7 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
 
  // ---- Telemetry ----
  const telFb=fb();const telNode=h('select',{});const telMetric=h('select',{});const telRange=rangeSelect(uid('tel-range'));
- const chart=h('div',{className:'obs-chart'});const table=h('div',{role:'region','aria-label':'Telemetry data table',className:'obs-list'});
+ const chart=h('div',{className:'obs-chart'});const table=h('div',{role:'region','aria-label':'Telemetry data table',className:'obs-list',tabindex:0});
  async function loadMetrics(){telMetric.replaceChildren();chart.replaceChildren();table.replaceChildren();if(!telNode.value)return;
   try{const m=await host.get<MetricInfo[]>(`observe/telemetry/metrics?${q({node:telNode.value})}`)??[];
    telMetric.replaceChildren(...m.map(x=>h('option',{value:x.metric},`${x.metric} (${x.unit}) · ${x.count} sample(s)`)));
@@ -177,7 +177,7 @@ export function mountObserve(root:HTMLElement,host:ObserveHost):ObserveView{
  const privFb=fb(),pkgFb=fb();
  const ret={positionDays:num(1,3650),telemetryDays:num(1,3650),linkDays:num(1,3650),maxRowsPerRadio:num(1000,2000000)};
  const stats=h('p',{role:'status',className:'statusline'});const delNode=h('select',{});
- const pkgList=h('div',{role:'region','aria-label':'Installed map packages',className:'obs-list'});
+ const pkgList=h('div',{role:'region','aria-label':'Installed map packages',className:'obs-list',tabindex:0});
  async function loadRetention(){try{const r=await host.get<Retention>('observe/retention');for(const k of Object.keys(ret) as (keyof Retention)[])ret[k].value=String(r[k])}catch(e){privFb.fail(e)}}
  async function loadStats(){try{const st=await host.get<Stats>('observe/stats');stats.textContent=`Ingestion: ${st.written} batch(es) written, ${st.dropped} dropped, ${st.rejected} observation(s) rejected by validation, ${st.failed} failed${st.lastError?`; last error: ${st.lastError}`:''}`}catch(e){privFb.fail(e)}}
  async function loadPackages(){try{const p=await host.get<MapPackage[]>('maps/packages')??[];renderPackages(p);await map.setPackages(p)}catch(e){pkgFb.fail(e)}}

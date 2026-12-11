@@ -158,3 +158,43 @@ from production) that carries the companion stream over the existing browser-Blu
   runs axe on the React console view and the browser host MeshCore and Meshtastic views when `AXE_CORE` is set.
 - QA D2 fixed: composer validation errors stay in the alert region until the user edits the composer or a send
   succeeds (browser `#historyError`; React composer alert).
+
+## 0.7 maps-topology views (shared module, real backend)
+
+The map, node list, topology, telemetry, export and privacy views are written once in
+`desktop/frontend/src/observe/` (framework-free TypeScript) and used by both front ends: the desktop imports them
+from source (tab "Map & topology"); the browser host loads the emitted bundle `internal/webapp/ui/observe.js` +
+`observe.css` through `observe-host.js`. Parity between the two front ends is therefore structural. The two host
+adapters differ only where the platforms differ:
+
+| | Desktop (Wails) | Browser host |
+|---|---|---|
+| Routes | `Bridge.Request(route, radio, body)`; retention write `observe/retention/set` | `/api/<route>?radio=`; retention write POST `observe/retention` |
+| Map import | `Desktop.ImportMapPackage`: native open dialog, then `Application.ImportMapPackage` (validated copy) | upload to POST `/api/maps/import` |
+| Tiles and styles | `Application.MapHandler` on the Wails asset server at `/maps/` (no StripPrefix) | `/api/maps/` behind the token; MapLibre `transformRequest` adds `Authorization` only to same-origin `/api/maps/` URLs (`mapRequest`, unit tested; scheme-relative tile URLs resolved first) |
+| Export | native save dialog, new file only | download |
+| Traceroute identity | Meshtastic `!xxxxxxxx` / MeshCore companion key from the radio state | same, from `state` |
+
+**Verification (simulators and a BSD-3 PMTiles fixture only; no hardware):**
+
+- `test/observe_ui_smoke.py`, both front ends against the real Go host and simulators (React through a
+  `window.go` shim that calls the real HTTP API): planted stray package reported by `maps/problems`; broken import
+  refused with the server's message; real import of `internal/maps/testdata/test_fixture_1.pmtiles` and offline
+  tile rendering (any other origin, CSP violation or page error fails the test; the browser tile requests carry the
+  token); markers only for valid positions, reduced precision marked; the simulator's dateline track as one segment
+  and the great-circle distance; confirmed neighbour links; Meshtastic traceroute and history; route-path links of
+  the remote-node MeshCore simulator (`desktop/cmd/remotesim`, test-only build tag) drawn dashed as "path, not
+  adjacency"; MeshCore trace refused for a chat contact with the server's reason and run to a saved repeater with
+  hash-labelled hops; telemetry gaps from real reconnects (chart breaks and a gap row); export location opt-in,
+  refused positions export without it and no KML telemetry; retention and delete; multi-radio separation; axe on
+  each view; render timings. Evidence: `evidence/0.7-ui-real-backend/`.
+- Native WebView2 smoke (`build-windows.ps1 -NativeSmoke`): the same flows through the real React UI, Wails binding,
+  native dialogs (scripted answers only) and Go core, on a dedicated Meshtastic simulator radio `obs`, the MeshCore
+  radio `third` and the remote-node radio `remote`; the page also fetches the style and a tile from the production
+  `/maps/` route and checks that every style tile URL is on the page's origin. Go then checks the stored package
+  (also after restart), the exported files (null geometry without the opt-in, coordinates with it), retention, the
+  deleted history, the traceroute records and radio separation. MapLibre fetches tiles in its worker, which page
+  scripts cannot observe, so offline rendering in WebView2 rests on the rendered-tiles state, the local-only style,
+  and the absence of off-origin main-thread resources and CSP violations; Playwright's network guard covers worker
+  requests in Chromium.
+- Go: `desktop/maps_test.go` (import through the dialog seam, rejection, cancel, not ready; `/maps/` routing).

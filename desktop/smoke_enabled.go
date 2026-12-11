@@ -22,7 +22,7 @@ import (
 //go:embed native_smoke.js
 var smokeScript string
 
-const smokeTimeout = 420 * time.Second
+const smokeTimeout = 540 * time.Second
 
 // smokeDialogs replaces only the OS prompt UI. Every renderer call still crosses
 // the real Wails binding and the production Export/OpenBackup/Confirm code; the
@@ -37,6 +37,9 @@ type smokeDialogs struct {
 	saves       int
 	lastSave    string
 	lastBackup  string
+	mapChoice   string // what the next map-package open dialog returns
+	brokenMap   string // a file that is not a PMTiles archive
+	fixtureMap  string // the BSD-3 PMTiles fixture (MESHBRIDGE_SMOKE_PMTILES)
 }
 
 func (s *smokeDialogs) dialogs() nativeDialogs {
@@ -61,9 +64,12 @@ func (s *smokeDialogs) dialogs() nativeDialogs {
 			}
 			return path, nil
 		},
-		open: func(context.Context, wruntime.OpenDialogOptions) (string, error) {
+		open: func(_ context.Context, o wruntime.OpenDialogOptions) (string, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
+			if o.Title == mapImportTitle {
+				return s.mapChoice, nil
+			}
 			return s.lastBackup, nil
 		},
 		message: func(_ context.Context, o wruntime.MessageDialogOptions) (string, error) {
@@ -96,6 +102,16 @@ func (c *SmokeControl) CancelNext() { c.set(&c.s.cancelNext) }
 // ReuseNext makes the next save dialog return the previously saved (existing) file.
 func (c *SmokeControl) ReuseNext() { c.set(&c.s.reuseNext) }
 
+// PickBrokenMap makes the next map-package open dialog return a file that is not a PMTiles archive.
+func (c *SmokeControl) PickBrokenMap() { c.s.mu.Lock(); c.s.mapChoice = c.s.brokenMap; c.s.mu.Unlock() }
+
+// PickFixtureMap makes the next map-package open dialog return the PMTiles test fixture.
+func (c *SmokeControl) PickFixtureMap() {
+	c.s.mu.Lock()
+	c.s.mapChoice = c.s.fixtureMap
+	c.s.mu.Unlock()
+}
+
 // LastPrompt returns the text of the most recent native confirmation.
 func (c *SmokeControl) LastPrompt() string {
 	c.s.mu.Lock()
@@ -118,7 +134,16 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 		return nil, err
 	}
 	d.profilePath = filepath.Join(dir, "profiles.json")
-	scripted := &smokeDialogs{dir: exports}
+	// A license-clean PMTiles package for the real import (internal/maps/testdata, BSD-3; see its PROVENANCE).
+	fixture := os.Getenv("MESHBRIDGE_SMOKE_PMTILES")
+	if fi, e := os.Stat(fixture); fixture == "" || e != nil || !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("MESHBRIDGE_SMOKE_PMTILES must name the PMTiles test fixture: %q %v", fixture, e)
+	}
+	broken := filepath.Join(dir, "broken.pmtiles")
+	if err = os.WriteFile(broken, append([]byte("<script>alert(1)</script>"), make([]byte, 200)...), 0o600); err != nil {
+		return nil, err
+	}
+	scripted := &smokeDialogs{dir: exports, brokenMap: broken, fixtureMap: fixture}
 	d.dialogs = scripted.dialogs()
 	// Awaitable from JS (window.go.main.SmokeControl), so a scripted answer is set
 	// before the action that triggers the next prompt. Exists only in this build.
@@ -267,6 +292,8 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 		{"05-meshcore-advert.txt", "11"},
 		{"06-meshcore-advert.txt", "22"},
 		{"07-meshbridge-local-settings.json", `"bundle"`},
+		{"08-meshbridge-observations.geojson", `"geometry":null`},
+		{"09-meshbridge-observations.geojson", `"coordinates"`},
 	}
 	entries, err := os.ReadDir(s.dir)
 	if err != nil || len(entries) != len(files) {
@@ -284,12 +311,53 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	s.mu.Lock()
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
-	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "REBOOTS the radio", "Restore config.lora", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning"} {
+	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "REBOOTS the radio", "Restore config.lora", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning",
+		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Apply these retention settings now", "Delete all stored observations of Distant node"} {
 		if !strings.Contains(prompts, want) {
 			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
 		}
 	}
-	return nil
+	return verifyObservations(d)
+}
+
+// verifyObservations checks the 0.7 observation and map actions the UI made through the real bridge.
+func verifyObservations(d *Desktop) error {
+	for _, c := range []struct{ route, radio, want string }{
+		{"maps/packages", "default", `"name":"test_fixture_1.pmtiles"`},
+		{"observe/retention", "obs", `{"positionDays":45,"telemetryDays":46,"linkDays":47,"maxRowsPerRadio":150000}`},
+		{"observe/telemetry/metrics?node=!87654321", "obs", `"metric":"device.battery_level"`},
+	} {
+		if got, err := d.Request(c.route, c.radio, ""); err != nil || !strings.Contains(got, c.want) {
+			return fmt.Errorf("observation evidence %s (%s) missing %s: %v %.300s", c.route, c.radio, c.want, err, got)
+		}
+	}
+	// The deleted node's history (positions and the traceroute made from the UI) is gone.
+	for _, route := range []string{"observe/positions?node=!0d15ea5e", "observe/routes?node=!0d15ea5e"} {
+		if got, err := d.Request(route, "obs", ""); err != nil || strings.Contains(got, `"lat"`) || strings.Contains(got, `"route"`) {
+			return fmt.Errorf("deleted node history still present in %s: %v %.300s", route, err, got)
+		}
+	}
+	// Separation: radio obs's observations never appear for the MeshCore radio.
+	if got, err := d.Request("observe/nodes", "third", ""); err != nil || strings.Contains(got, "!0d15ea5e") || !strings.Contains(got, `"firmware":"meshcore"`) {
+		return fmt.Errorf("observation radio separation: %v %.300s", err, got)
+	}
+	nodes, err := d.Request("observe/nodes", "remote", "")
+	if err != nil {
+		return err
+	}
+	var list []struct{ Node, Name string }
+	if err = json.Unmarshal([]byte(nodes), &list); err != nil {
+		return err
+	}
+	for _, n := range list {
+		if n.Name == "Sim repeater" {
+			if got, err := d.Request("observe/routes?node="+n.Node, "remote", ""); err != nil || !strings.Contains(got, `"node":"hash:ab"`) {
+				return fmt.Errorf("MeshCore trace evidence missing: %v %.300s", err, got)
+			}
+			return nil
+		}
+	}
+	return errors.New("Sim repeater not observed on radio remote")
 }
 
 // Reopen the actual databases after normal window shutdown.
@@ -314,6 +382,9 @@ func verifyRestart(profilePath string) error {
 	p, e := b.Request("profiles", "default", "")
 	if e != nil || !strings.Contains(p, "native-smoke-profile") {
 		return fmt.Errorf("native restart profile missing: %v", e)
+	}
+	if m, e := b.Request("maps/packages", "default", ""); e != nil || !strings.Contains(m, `"name":"test_fixture_1.pmtiles"`) {
+		return fmt.Errorf("native restart map package missing: %v %s", e, m)
 	}
 	return nil
 }

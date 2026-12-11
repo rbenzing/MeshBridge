@@ -139,6 +139,22 @@ func TestUnreadTitle(t *testing.T) {
 	}
 }
 
+func TestExportFormatObservations(t *testing.T) {
+	for kind, want := range map[string]string{"observe-geojson": "meshbridge-observations.geojson", "observe-kml": "meshbridge-observations.kml", "observe-csv": "meshbridge-observations.csv"} {
+		if name, pattern, err := exportFormat(kind, "x"); err != nil || name != want || pattern != "*"+want[strings.LastIndex(want, "."):] {
+			t.Errorf("%s: %q %q %v", kind, name, pattern, err)
+		}
+	}
+	for _, bad := range []string{"", "\xff"} {
+		if _, _, err := exportFormat("observe-csv", bad); err == nil {
+			t.Errorf("accepted observation export %q", bad)
+		}
+	}
+	if _, _, err := exportFormat("observe-exe", "x"); err == nil {
+		t.Error("unknown observation export kind accepted")
+	}
+}
+
 func TestExportFormatMeshCoreAdvert(t *testing.T) {
 	if name, pattern, err := exportFormat("meshcore-advert", "11aabb\n"); err != nil || name != "meshcore-advert.txt" || pattern != "*.txt" {
 		t.Fatalf("advert card: %q %q %v", name, pattern, err)

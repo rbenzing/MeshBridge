@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/rbenzing/meshbridge/internal/application"
@@ -104,6 +106,26 @@ func (d *Desktop) window() (context.Context, error) {
 	return d.ctx, nil
 }
 
+// maps routes /maps/ (offline map tiles and styles) on the Wails asset server
+// to the application's map handler, unchanged (no StripPrefix: the handler
+// expects the full path). Every other request goes to the embedded assets.
+func (d *Desktop) maps(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/maps/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		d.mu.RLock()
+		a := d.app
+		d.mu.RUnlock()
+		if a == nil {
+			http.Error(w, "map packages unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		a.MapHandler().ServeHTTP(w, r)
+	})
+}
+
 func run() error {
 	assets, err := fs.Sub(bundle, "frontend/dist")
 	if err != nil {
@@ -111,7 +133,7 @@ func run() error {
 	}
 	d := &Desktop{dialogs: systemDialogs()}
 	defer d.shutdown(context.Background())
-	opts := &options.App{Title: "MeshBridge " + application.Version, Width: 1200, Height: 850, MinWidth: 800, MinHeight: 600, AssetServer: &assetserver.Options{Assets: assets}, OnStartup: d.startup, OnShutdown: d.shutdown, Bind: []interface{}{d}}
+	opts := &options.App{Title: "MeshBridge " + application.Version, Width: 1200, Height: 850, MinWidth: 800, MinHeight: 600, AssetServer: &assetserver.Options{Assets: assets, Middleware: d.maps}, OnStartup: d.startup, OnShutdown: d.shutdown, Bind: []interface{}{d}}
 	finish, err := configureNativeSmoke(d, opts)
 	if err != nil {
 		return err

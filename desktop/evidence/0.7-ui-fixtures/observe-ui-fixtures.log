@@ -1,0 +1,14 @@
+# source commit: 44f89cc6119ca142a4db2d1848183319a5f02b93; 2026-12-11T02:13:20Z
+$ /c/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/pwvenv/Scripts/python.exe test/observe_ui_smoke.py /c/Users/<user>/AppData/Local/Temp/claude/s/627711410969/scratchpad/meshbridge-console.exe desktop/frontend/dist
+browser host: 20000-point trail rendered in 35.3 ms
+axe: no serious/critical violations in browser host map & nodes
+axe: no serious/critical violations in browser host topology
+axe: no serious/critical violations in browser host telemetry
+axe: no serious/critical violations in browser host privacy & maps
+React desktop: 20000-point trail rendered in 30.5 ms
+axe: no serious/critical violations in React desktop map & nodes
+axe: no serious/critical violations in React desktop topology
+axe: no serious/critical violations in React desktop telemetry
+axe: no serious/critical violations in React desktop privacy & maps
+Observation views (map, nodes, topology, telemetry, export, privacy) in both front ends against contract fixtures: PASS (offline; no external requests)
+EXIT=0

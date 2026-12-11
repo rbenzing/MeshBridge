@@ -1,0 +1,53 @@
+# python test/observe_ui_smoke.py <console exe> desktop/frontend/dist  (AXE_CORE set)
+# result: PASS
+
+## Render timings (real backend data, Chromium headless)
+browser host   | node list + markers                      |      3.2 ms | 5 node(s) known to this radio
+browser host   | dateline trail (8 points)                |     15.7 ms | Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 15.7 ms
+browser host   | topology                                 |      0.9 ms | 2 link(s) between 3 node(s)
+browser host   | telemetry chart + table                  |      0.4 ms | 4 sample(s) in 2 continuous run(s); gaps are shown as breaks
+browser host   | topology route paths (7 links)           |      0.8 ms | 11 link(s) between 8 node(s)
+React desktop  | node list + markers                      |      3.4 ms | 5 node(s) known to this radio
+React desktop  | dateline trail (8 points)                |     45.5 ms | Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 45.5 ms
+React desktop  | topology                                 |      0.9 ms | 2 link(s) between 3 node(s)
+React desktop  | telemetry chart + table                  |      0.3 ms | 4 sample(s) in 2 continuous run(s); gaps are shown as breaks
+React desktop  | topology route paths (7 links)           |      0.8 ms | 11 link(s) between 8 node(s)
+
+## Run log
+host start: MeshBridge 0.6.21 | Local session: http://127.0.0.1:58294/#<token>
+telemetry: 4 battery samples from 4 connections with an intentional gap
+browser host: offline map rendered from the imported package (tile requests: 1)
+browser host: node list + markers rendered in 3.2 ms (5 node(s) known to this radio)
+browser host: dateline trail (8 points) rendered in 15.7 ms (Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 15.7 ms)
+axe: no serious/critical violations in browser host map & nodes
+browser host: topology rendered in 0.9 ms (2 link(s) between 3 node(s))
+axe: no serious/critical violations in browser host topology
+browser host: telemetry chart + table rendered in 0.4 ms (4 sample(s) in 2 continuous run(s); gaps are shown as breaks)
+axe: no serious/critical violations in browser host telemetry
+browser host: export without location has 5 features with null geometry; with location 2 placed
+axe: no serious/critical violations in browser host export
+axe: no serious/critical violations in browser host privacy & maps
+browser host: topology route paths (7 links) rendered in 0.8 ms (11 link(s) between 8 node(s))
+axe: no serious/critical violations in browser host topology (route paths)
+browser host: radio separation and MeshCore route paths (7) verified
+browser host: retention applied; one node and then the whole "default" history deleted; "core" kept 5 nodes
+host stop: exit 0
+host start: MeshBridge 0.6.21 | Local session: http://127.0.0.1:58335/#<token>
+telemetry: 4 battery samples from 4 connections with an intentional gap
+React desktop: offline map rendered from the imported package (tile requests: 3)
+React desktop: node list + markers rendered in 3.4 ms (5 node(s) known to this radio)
+React desktop: dateline trail (8 points) rendered in 45.5 ms (Trail for Distant node: 8 position(s) in 1 segment(s); prepared and rendered in 45.5 ms)
+axe: no serious/critical violations in React desktop map & nodes
+React desktop: topology rendered in 0.9 ms (2 link(s) between 3 node(s))
+axe: no serious/critical violations in React desktop topology
+React desktop: telemetry chart + table rendered in 0.3 ms (4 sample(s) in 2 continuous run(s); gaps are shown as breaks)
+axe: no serious/critical violations in React desktop telemetry
+React desktop: export without location has 5 features with null geometry; with location 2 placed
+axe: no serious/critical violations in React desktop export
+axe: no serious/critical violations in React desktop privacy & maps
+React desktop: topology route paths (7 links) rendered in 0.8 ms (11 link(s) between 8 node(s))
+axe: no serious/critical violations in React desktop topology (route paths)
+React desktop: radio separation and MeshCore route paths (7) verified
+React desktop: retention applied; one node and then the whole "default" history deleted; "core" kept 5 nodes
+host stop: exit 0
+Observation views (map, nodes, topology, telemetry, export, privacy) in both front ends against the real backend and simulators: PASS (offline; no external requests, no CSP violations)

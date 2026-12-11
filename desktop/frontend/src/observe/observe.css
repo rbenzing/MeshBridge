@@ -1,0 +1,33 @@
+/* Shared observation views (desktop and browser host). Colours match both themes' dark palette. */
+.obs-root{display:grid;gap:12px}
+.obs-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.obs-tabs [role=tab][aria-selected=true]{background:#346c68;outline:1px solid #78d6bd}
+.obs-panel{display:grid;gap:10px}
+.obs-panel h3,.obs-panel h4{margin:8px 0 4px}
+.obs-map-canvas{height:420px;border:1px solid #344255;border-radius:6px;overflow:hidden}
+.obs-map-notice:empty{display:none}
+.obs-map-notice{border:1px dashed #536176;border-radius:6px;padding:10px}
+.obs-attribution{font-size:.85rem;color:#aebfd2;margin:0}
+.obs-marker{min-width:28px;height:28px;padding:0 4px;border-radius:14px;border:2px solid #101722;font:600 11px system-ui,sans-serif;cursor:pointer}
+.obs-marker.obs-recent{background:#78d6bd;color:#101722}
+.obs-marker.obs-stale{background:#8a97a8;color:#101722;border-style:dashed}
+.obs-marker.obs-unknown{background:#536176;color:#e3ecf6}
+.obs-marker.obs-selected{outline:3px solid #f3d48a}
+.obs-marker:focus-visible{outline:3px solid #fff}
+.obs-list{max-height:40vh;overflow:auto}
+.obs-node{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px;border-bottom:1px solid #344255}
+.obs-node.obs-stale strong::after{content:" (stale)";font-weight:400;color:#aebfd2}
+.obs-node.obs-unknown strong::after{content:" (never heard)";font-weight:400;color:#aebfd2}
+.obs-topology{width:100%;max-width:640px;background:#0b111a;border-radius:6px}
+.obs-link-confirmed{stroke:#78d6bd;stroke-width:2.5}
+.obs-link-path{stroke:#f3d48a;stroke-width:1.5;stroke-dasharray:6 5}
+.obs-link-label,.obs-topo-label,.obs-tick{fill:#e3ecf6;font:11px system-ui,sans-serif}
+.obs-topo-node{fill:#254d50;stroke:#78d6bd}
+.obs-chart-svg{width:100%;max-width:640px;background:#0b111a;border-radius:6px}
+.obs-axis{stroke:#536176}
+.obs-series{fill:none;stroke:#78d6bd;stroke-width:2}
+.obs-point{fill:#78d6bd}
+.obs-root table{border-collapse:collapse}
+.obs-root th,.obs-root td{border-bottom:1px solid #344255;padding:4px 8px;text-align:left}
+.obs-path td{font-style:italic}
+.obs-field{display:inline-grid;gap:4px}

@@ -1,0 +1,4 @@
+# source commit: 44f89cc6119ca142a4db2d1848183319a5f02b93; 2026-12-11T02:13:20Z
+$ go test -count=1 -tags meshbridge_native_smoke ./...
+ok  	github.com/rbenzing/meshbridge/desktop	1.647s
+EXIT=0

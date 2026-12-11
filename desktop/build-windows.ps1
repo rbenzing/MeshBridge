@@ -16,7 +16,8 @@ function Get-SmokeMarkers([string]$Path) {
 Push-Location $PSScriptRoot
 $oldFlags = $env:GOFLAGS
 try {
-  $lockPaths = @('go.mod','go.sum','frontend/package.json','frontend/package-lock.json')
+  # The browser host's observation bundle is a pinned build output: a locked build must regenerate it byte for byte.
+  $lockPaths = @('go.mod','go.sum','frontend/package.json','frontend/package-lock.json','../internal/webapp/ui/observe.js','../internal/webapp/ui/observe.css','../internal/webapp/ui/maplibre-gl-worker.js')
   if ($Locked) {
     foreach ($path in $lockPaths) { if (-not (Test-Path $path -PathType Leaf)) { throw "Missing reviewed lockfile: $path" } }
     $hashes = @{}; foreach ($path in $lockPaths) { $hashes[$path] = (Get-FileHash $path -Algorithm SHA256).Hash }
@@ -27,6 +28,7 @@ try {
     if (Test-Path package-lock.json) { Invoke-Checked { npm ci --no-audit --no-fund } }
     else { Invoke-Checked { npm install --no-audit --no-fund } }
     Invoke-Checked { npm run build }
+    Invoke-Checked { npm test }
   } finally { Pop-Location }
   if (-not $Locked) { Invoke-Checked { go mod tidy } }
   Invoke-Checked { go mod download }
@@ -55,6 +57,8 @@ try {
       # Positive control: the marker search must detect the harness when it is present.
       $found = Get-SmokeMarkers $smoke
       if ($found.Count -ne $SmokeMarkers.Count) { throw "Smoke executable is missing harness markers; the production check is not meaningful" }
+      # License-clean PMTiles package (BSD-3 fixture, see its PROVENANCE) for the real map import.
+      $env:MESHBRIDGE_SMOKE_PMTILES = (Resolve-Path '../internal/maps/testdata/test_fixture_1.pmtiles').Path
       $process = Start-Process $smoke -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
       $null = $process.Handle # keep the handle open so ExitCode is available after exit
       $exited = $process.WaitForExit(600000)

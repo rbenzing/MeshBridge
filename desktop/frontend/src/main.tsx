@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {api,save,ask,setUnreadTitle,message,normalizeSpec,nodeID,parseNode,sameTarget,targetText,nativeBLE,deliveryClass,Spec,State,Radio,Profile,Port,Log,History,Core,UnreadSummary} from './api';
 import {Run,Field,Check,Records,Item,Status,usePoll} from './ui';
 import {SettingsView} from './settings';
+import {ObserveTab} from './observe-tab';
 import {BleScan,BleProblemNote} from './ble';
 
 type Notification={enabled:boolean;lastError?:string};
@@ -50,7 +51,7 @@ function App(){
  </>;
 }
 
-const tabs=[['console','Console'],['chat','Live chat & nodes'],['history','History & outbox'],['settings','Settings']] as const;
+const tabs=[['console','Console'],['chat','Live chat & nodes'],['history','History & outbox'],['settings','Settings'],['observe','Map & topology']] as const;
 type Tab=typeof tabs[number][0];
 
 function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;initial?:Radio;profiles:Profile[];refresh:()=>Promise<void>;run:Run;busy:boolean}){
@@ -106,6 +107,7 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
   <div hidden={tab!=='chat'}>{current==='meshtastic'&&state?<MeshChat radio={radio} state={state} run={run} busy={busy}/>:current==='meshcore'&&state?.meshcore?<CoreChat radio={radio} core={state.meshcore} run={run} busy={busy}/>:<section><h2>Live chat</h2><p>Connect a supported mesh protocol to view messages and nodes.</p></section>}</div>
   <div hidden={tab!=='settings'}><SettingsView radio={radio} state={state} protocol={current} run={run} busy={busy}/></div>
   <div hidden={tab!=='history'}><HistoryView radio={radio} run={run} busy={busy}/></div>
+  {tab==='observe'&&<ObserveTab radio={radio} local={state?.local} coreKey={state?.meshcore?.self?.key} protocol={state?.spec?.protocol}/>}
  </>;
 }
 

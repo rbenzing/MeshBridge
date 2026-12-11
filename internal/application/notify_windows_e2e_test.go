@@ -267,11 +267,15 @@ func (x *e2eApp) arrivals(t testing.TB) uint64 {
 	return s.Arrivals
 }
 
-// receive sends one chat on each radio; the simulator answers with an
-// incoming "Echo: ..." message that is archived as an unread arrival.
-func (x *e2eApp) receive(t testing.TB, radios ...string) {
+// receive sends one channel chat on each radio and returns how many incoming
+// messages the application archived as a result. The simulator answers each
+// post with at least one incoming message (an echo, plus the Chatty peer's
+// channel reply), so the exact count is measured once arrivals settle rather
+// than assumed; assertions compare OS-side totals against this measurement.
+func (x *e2eApp) receive(t testing.TB, radios ...string) uint64 {
 	t.Helper()
-	want := x.arrivals(t) + uint64(len(radios))
+	before := x.arrivals(t)
+	want := before + uint64(len(radios))
 	for _, radio := range radios {
 		x.call(t, "chat", radio, `{"to":4294967295,"channel":0,"text":"`+canaryText+`"}`)
 	}
@@ -282,6 +286,18 @@ func (x *e2eApp) receive(t testing.TB, radios ...string) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// Settled: no new arrival for 1.5 s.
+	last, since := x.arrivals(t), time.Now()
+	for time.Since(since) < 1500*time.Millisecond {
+		if time.Now().After(end) {
+			t.Fatal("incoming messages did not settle")
+		}
+		time.Sleep(50 * time.Millisecond)
+		if n := x.arrivals(t); n != last {
+			last, since = n, time.Now()
+		}
+	}
+	return last - before
 }
 
 type notifyStatus struct {
@@ -365,20 +381,23 @@ func TestWindowsNativeNotificationE2E(t *testing.T) {
 	}
 
 	t.Log("all-radio unread: one arrival on each radio is reported as a content-free count")
-	x.receive(t, "default", canaryRadio)
+	got := x.receive(t, "default", canaryRadio)
+	if got < 2 {
+		t.Fatalf("expected at least one arrival per radio, got %d", got)
+	}
 	var shown []osNotification
-	eventually(t, 15*time.Second, "OS notification for 2 arrivals", func() bool {
+	eventually(t, 15*time.Second, fmt.Sprintf("OS notification for %d arrivals", got), func() bool {
 		shown = fresh(probe.notifications(t), before)
 		var total uint64
 		for _, n := range shown {
 			total += checkContentFree(t, n)
 		}
-		return total == 2
+		return total == got
 	})
 	for _, n := range shown {
 		t.Logf("OS notification %d from %q: %q", n.ID, n.App, n.Texts)
 	}
-	if s := x.status(t); !s.Enabled || s.Submitted != 2 || s.LastError != "" {
+	if s := x.status(t); !s.Enabled || s.Submitted != got || s.LastError != "" {
 		t.Fatalf("status after submission: %+v", s)
 	}
 
@@ -403,10 +422,13 @@ func TestWindowsNativeNotificationE2E(t *testing.T) {
 		t.Fatal("icon not registered after re-enable")
 	}
 	hwnd = w[0]
-	x.receive(t, "default")
+	again := x.receive(t, "default")
 	eventually(t, 15*time.Second, "OS notification after re-enable", func() bool {
-		n := fresh(probe.notifications(t), before)
-		return len(n) == 1 && checkContentFree(t, n[0]) == 1
+		var total uint64
+		for _, n := range fresh(probe.notifications(t), before) {
+			total += checkContentFree(t, n)
+		}
+		return total == again
 	})
 	if err := x.a.Close(); err != nil {
 		t.Fatal(err)
@@ -452,23 +474,26 @@ func processExit(t *testing.T, mode string) {
 	}
 	defer cmd.Process.Kill()
 	lines := bufio.NewScanner(stdout)
-	waitFor := func(token string) {
-		for lines.Scan() {
-			if strings.TrimSpace(lines.Text()) == token {
-				return
-			}
+	var submitted uint64
+	for {
+		if !lines.Scan() {
+			t.Fatalf("helper ended before HELPER-SUBMITTED: %v", lines.Err())
 		}
-		t.Fatalf("helper ended before %s: %v", token, lines.Err())
+		if _, err := fmt.Sscanf(strings.TrimSpace(lines.Text()), "HELPER-SUBMITTED %d", &submitted); err == nil && submitted > 0 {
+			break
+		}
 	}
-	waitFor("HELPER-SUBMITTED")
 	w := notifyWindows(uint32(cmd.Process.Pid))
 	if len(w) != 1 || !iconRegistered(w[0]) {
 		t.Fatal("child notification icon not registered")
 	}
 	hwnd := w[0]
 	eventually(t, 15*time.Second, "child OS notification", func() bool {
-		n := fresh(probe.notifications(t), before)
-		return len(n) == 1 && checkContentFree(t, n[0]) == 1
+		var total uint64
+		for _, n := range fresh(probe.notifications(t), before) {
+			total += checkContentFree(t, n)
+		}
+		return total == submitted
 	})
 	fmt.Fprintln(stdin, "exit")
 	go func() {
@@ -497,16 +522,16 @@ func TestWindowsNotificationHelperProcess(t *testing.T) {
 	}
 	x := openE2EApp(t, dir)
 	x.enable(t, true)
-	x.receive(t, canaryRadio)
+	got := x.receive(t, canaryRadio)
 	end := time.Now().Add(10 * time.Second)
-	for x.status(t).Submitted < 1 {
+	for x.status(t).Submitted < got {
 		if time.Now().After(end) {
 			x.a.Close()
 			t.Fatal(errors.New("notification not submitted"))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	fmt.Println("HELPER-SUBMITTED")
+	fmt.Printf("HELPER-SUBMITTED %d\n", got)
 	bufio.NewReader(os.Stdin).ReadString('\n')
 	if os.Getenv(notifyHelperModeEnv) == "abrupt" {
 		os.Exit(0) // no deferred cleanup, no Close

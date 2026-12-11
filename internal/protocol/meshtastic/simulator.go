@@ -90,6 +90,8 @@ type SimDevice struct {
 	// one to-phone queue (MeshService toPhoneQueue), so such a client keeps
 	// "downloading" mesh packets meant for the active one.
 	stale map[string]time.Time
+	// remote holds simulated mesh nodes that answer remote admin (sim_remote.go).
+	remote map[uint32]*SimRemote
 }
 
 // FailNextSet makes the next set_config/module_config/channel/owner request
@@ -456,6 +458,10 @@ func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio), texts *
 			d.traceroute(pkt, send)
 		}
 	case pb.PortNum_ADMIN_APP:
+		if r := d.remote[pkt.GetTo()]; r != nil {
+			d.remoteAdmin(r, pkt, send)
+			return
+		}
 		if pkt.GetTo() != local {
 			return
 		}

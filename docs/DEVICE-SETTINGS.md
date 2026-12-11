@@ -76,6 +76,7 @@ Full API, inputs, risk classes and result/error semantics: [MESHTASTIC-ADMIN.md]
 - **Lists.** `config.lora.ignore_incoming` (≤ 3 node numbers) is editable as a whole list (`maxItems`, `unique` in the field metadata; `values` lists the only accepted integers where set).
 - **Permanent exclusions.** `module.remote_hardware.available_pins`, `config.device_ui`, `module.traffic_management`, `module.tak` — firmware rationale in the matrix.
 - **Maintenance operations.** reboot and shutdown (disruptive); factory reset of configuration or of the whole device, node database reset (destructive); remove/favourite/ignore a node and set/remove the fixed position (write). Each is verified by readback (after the restart where firmware restarts); shutdown ends the session and must not be reconnected automatically; a factory reset is treated as a new device.
+- **Remote nodes.** Read sections of, write sections to and reboot another node over the mesh with PKI admin: explicit node number and confirmed public key, remote firmware gate, strand-risk acknowledgement for RF/channel/security/power changes, one attempt per request, verification by a second read, `ErrUnverified` without an answer; passkeys never leave the session.
 - **Session end.** A deliberate end of a Meshtastic session sends one `ToRadio.disconnect` so the firmware releases its API client; another application connected to the same radio can still take admin replies (timeouts then say so).
 
 ## Simulated Meshtastic radio (test target for QA)

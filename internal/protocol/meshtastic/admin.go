@@ -21,18 +21,7 @@ func ReadSectionRequest(local, id uint32, section string) ([]byte, error) {
 	if s.access == AccessUnsupported {
 		return nil, fmt.Errorf("%s is unsupported: %s", s.id, s.note)
 	}
-	a := &pb.AdminMessage{}
-	switch s.kind {
-	case kindConfig:
-		a.PayloadVariant = &pb.AdminMessage_GetConfigRequest{GetConfigRequest: pb.AdminMessage_ConfigType(s.request)}
-	case kindModule:
-		a.PayloadVariant = &pb.AdminMessage_GetModuleConfigRequest{GetModuleConfigRequest: pb.AdminMessage_ModuleConfigType(s.request)}
-	case kindChannel:
-		a.PayloadVariant = &pb.AdminMessage_GetChannelRequest{GetChannelRequest: uint32(s.index) + 1}
-	default:
-		a.PayloadVariant = &pb.AdminMessage_GetOwnerRequest{GetOwnerRequest: true}
-	}
-	return localAdminPacket(local, id, a, true)
+	return localAdminPacket(local, id, getMessage(s), true)
 }
 
 // WriteSectionRequest builds a framed set_config, set_module_config,
@@ -42,27 +31,9 @@ func ReadSectionRequest(local, id uint32, section string) ([]byte, error) {
 // The firmware answers with a routing ACK/NAK correlated by RequestID; verify
 // with a fresh read afterwards.
 func WriteSectionRequest(local, id uint32, section string, payload, passkey []byte) ([]byte, error) {
-	s, e := lookupSection(section)
+	a, e := setMessage(section, payload, passkey)
 	if e != nil {
 		return nil, e
-	}
-	if s.access != AccessEditable {
-		return nil, fmt.Errorf("%s is %s: %s", s.id, s.access, s.note)
-	}
-	m, _, e := s.parse(payload)
-	if e != nil {
-		return nil, e
-	}
-	a := &pb.AdminMessage{SessionPasskey: passkey}
-	switch v := m.(type) {
-	case *pb.Config:
-		a.PayloadVariant = &pb.AdminMessage_SetConfig{SetConfig: v}
-	case *pb.ModuleConfig:
-		a.PayloadVariant = &pb.AdminMessage_SetModuleConfig{SetModuleConfig: v}
-	case *pb.Channel:
-		a.PayloadVariant = &pb.AdminMessage_SetChannel{SetChannel: v}
-	case *pb.User:
-		a.PayloadVariant = &pb.AdminMessage_SetOwner{SetOwner: v}
 	}
 	return localAdminPacket(local, id, a, false)
 }
@@ -79,7 +50,12 @@ func CommitEditRequest(local, id uint32, passkey []byte) ([]byte, error) {
 	return localAdminPacket(local, id, &pb.AdminMessage{SessionPasskey: passkey, PayloadVariant: &pb.AdminMessage_CommitEditSettings{CommitEditSettings: true}}, false)
 }
 
-// decodeAdmin returns a correlated get_*_response for a settings section, or
+// MetadataSection is the AdminDisplayReply.Section of a
+// get_device_metadata_response (Config holds the DeviceMetadata bytes).
+const MetadataSection = "metadata"
+
+// decodeAdmin returns a correlated get_*_response for a settings section (or
+// device metadata), or
 // nil for other admin traffic. Malformed or ambiguous settings are errors.
 func decodeAdmin(payload []byte, from, to, request uint32) (*AdminDisplayReply, error) {
 	if e := validateStrict(payload, adminDesc); e != nil {
@@ -111,6 +87,8 @@ func decodeAdmin(payload []byte, from, to, request uint32) (*AdminDisplayReply, 
 		}
 	case *pb.AdminMessage_GetOwnerResponse:
 		r.Section = "owner"
+	case *pb.AdminMessage_GetDeviceMetadataResponse:
+		r.Section = MetadataSection
 	default:
 		return nil, nil
 	}
@@ -118,6 +96,12 @@ func decodeAdmin(payload []byte, from, to, request uint32) (*AdminDisplayReply, 
 	r.Config = append([]byte(nil), rawField(payload, fd.Number())...)
 	if r.Section == "" {
 		return nil, errors.New("admin response carries no known settings section")
+	}
+	if r.Section == MetadataSection {
+		if _, e := DecodeMetadata(r.Config); e != nil {
+			return nil, e
+		}
+		return r, nil
 	}
 	if _, _, e := sectionByID[r.Section].parse(r.Config); e != nil {
 		return nil, e

@@ -34,8 +34,8 @@ func done(since, api, why string) coverage { return coverage{CoverageImplemented
 func excluded(why string) coverage         { return coverage{status: CoverageExcluded, rationale: why} }
 
 const (
-	sectionsAPI = "ReadSectionRequest / decodeAdmin; session MeshtasticSection"
-	writeAPI    = "WriteSectionRequest; session WriteMeshtastic"
+	sectionsAPI = "ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection"
+	writeAPI    = "WriteSectionRequest, RemoteWriteSectionRequest; session WriteMeshtastic, WriteMeshtasticRemote"
 	opAPI       = "OperationRequest; session MeshtasticOperation"
 	cannedWhy   = "canned-message texts are UI content of devices with input hardware (CannedMessageModule.cpp:2330-2345), not radio administration; no MeshBridge feature uses them"
 	ringtoneWhy = "buzzer RTTTL tune (ExternalNotificationModule.cpp:483-495), not radio administration; no MeshBridge feature uses it"
@@ -55,8 +55,8 @@ var adminCoverage = map[string]coverage{
 	"get_module_config_response":                  done("0.6", sectionsAPI, "decoded strictly"),
 	"get_canned_message_module_messages_request":  excluded(cannedWhy),
 	"get_canned_message_module_messages_response": excluded(cannedWhy),
-	"get_device_metadata_request":                 excluded("the local radio reports DeviceMetadata during every configuration sync (FromRadio.metadata), which gates writes; no separate request is needed"),
-	"get_device_metadata_response":                excluded("see get_device_metadata_request"),
+	"get_device_metadata_request":                 done("0.8", "RemoteMetadataRequest; session MeshtasticRemoteState", "remote firmware check before remote writes (AdminModule.cpp:292-296); the local radio reports DeviceMetadata during every sync"),
+	"get_device_metadata_response":                done("0.8", "decodeAdmin (Section \"metadata\"), DecodeMetadata", "decoded strictly; firmware_version gates remote writes"),
 	"get_ringtone_request":                        excluded(ringtoneWhy),
 	"get_ringtone_response":                       excluded(ringtoneWhy),
 	"get_device_connection_status_request":        excluded("the response carries the Bluetooth fixed PIN in clear (AdminModule.cpp:1299-1301); no MeshBridge feature needs it"),
@@ -96,7 +96,7 @@ var adminCoverage = map[string]coverage{
 	"factory_reset_device":                        done("0.8", opAPI+" (factory-reset-device)", "destructive; treated as a new device"),
 	"reboot_ota_seconds":                          excluded("deprecated in the pinned schema; replaced by ota_request"),
 	"exit_simulator":                              excluded("Linux native (portduino) simulator only (AdminModule.cpp:516-521)"),
-	"reboot_seconds":                              done("0.8", opAPI+" (reboot)", "waits for the reboot count and re-verifies"),
+	"reboot_seconds":                              done("0.8", opAPI+" (reboot); RemoteOperationRequest, session RebootMeshtasticRemote", "waits for the reboot count and re-verifies"),
 	"shutdown_seconds":                            done("0.8", opAPI+" (shutdown)", "ends the session; no automatic reconnect"),
 	"factory_reset_config":                        done("0.8", opAPI+" (factory-reset-config)", "destructive; treated as a new device"),
 	"nodedb_reset":                                done("0.8", opAPI+" (nodedb-reset)", "destructive; verified by the node list after the restart"),

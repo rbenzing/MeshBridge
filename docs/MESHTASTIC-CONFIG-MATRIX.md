@@ -577,22 +577,22 @@ No fields.
 
 ## AdminMessage coverage
 
-Every `AdminMessage.payload_variant` of the pinned schema (58 variants: 26 implemented, 32 excluded). "Since" 0.6 = implemented before the 0.8 radio-administration ticket, 0.8 = added by it. Rendered from `admin_coverage.go`.
+Every `AdminMessage.payload_variant` of the pinned schema (58 variants: 28 implemented, 30 excluded). "Since" 0.6 = implemented before the 0.8 radio-administration ticket, 0.8 = added by it. Rendered from `admin_coverage.go`.
 
 | Variant | # | Status | Since | API | Rationale / firmware v2.7.26 |
 |---|---|---|---|---|---|
-| `get_channel_request` | 1 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | channel.0–7 read; slot index + 1 (AdminModule.cpp:160-168) |
-| `get_channel_response` | 2 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | decoded strictly; index checked against the request |
-| `get_owner_request` | 3 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | owner read |
-| `get_owner_response` | 4 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | decoded strictly |
-| `get_config_request` | 5 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | every Config section (see the section table) |
-| `get_config_response` | 6 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | decoded strictly; session passkey kept internal |
-| `get_module_config_request` | 7 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | every handled ModuleConfig section |
-| `get_module_config_response` | 8 | implemented | 0.6 | ReadSectionRequest / decodeAdmin; session MeshtasticSection | decoded strictly |
+| `get_channel_request` | 1 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | channel.0–7 read; slot index + 1 (AdminModule.cpp:160-168) |
+| `get_channel_response` | 2 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | decoded strictly; index checked against the request |
+| `get_owner_request` | 3 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | owner read |
+| `get_owner_response` | 4 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | decoded strictly |
+| `get_config_request` | 5 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | every Config section (see the section table) |
+| `get_config_response` | 6 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | decoded strictly; session passkey kept internal |
+| `get_module_config_request` | 7 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | every handled ModuleConfig section |
+| `get_module_config_response` | 8 | implemented | 0.6 | ReadSectionRequest, RemoteReadSectionRequest / decodeAdmin; session MeshtasticSection, MeshtasticRemoteSection | decoded strictly |
 | `get_canned_message_module_messages_request` | 10 | excluded |  |  | canned-message texts are UI content of devices with input hardware (CannedMessageModule.cpp:2330-2345), not radio administration; no MeshBridge feature uses them |
 | `get_canned_message_module_messages_response` | 11 | excluded |  |  | canned-message texts are UI content of devices with input hardware (CannedMessageModule.cpp:2330-2345), not radio administration; no MeshBridge feature uses them |
-| `get_device_metadata_request` | 12 | excluded |  |  | the local radio reports DeviceMetadata during every configuration sync (FromRadio.metadata), which gates writes; no separate request is needed |
-| `get_device_metadata_response` | 13 | excluded |  |  | see get_device_metadata_request |
+| `get_device_metadata_request` | 12 | implemented | 0.8 | RemoteMetadataRequest; session MeshtasticRemoteState | remote firmware check before remote writes (AdminModule.cpp:292-296); the local radio reports DeviceMetadata during every sync |
+| `get_device_metadata_response` | 13 | implemented | 0.8 | decodeAdmin (Section "metadata"), DecodeMetadata | decoded strictly; firmware_version gates remote writes |
 | `get_ringtone_request` | 14 | excluded |  |  | buzzer RTTTL tune (ExternalNotificationModule.cpp:483-495), not radio administration; no MeshBridge feature uses it |
 | `get_ringtone_response` | 15 | excluded |  |  | buzzer RTTTL tune (ExternalNotificationModule.cpp:483-495), not radio administration; no MeshBridge feature uses it |
 | `get_device_connection_status_request` | 16 | excluded |  |  | the response carries the Bluetooth fixed PIN in clear (AdminModule.cpp:1299-1301); no MeshBridge feature needs it |
@@ -607,10 +607,10 @@ Every `AdminMessage.payload_variant` of the pinned schema (58 variants: 26 imple
 | `restore_preferences` | 25 | excluded |  |  | firmware-internal preference backup; MeshBridge has its own portable, encrypted backup. restore_preferences reboots after reboot(1000) = 1000 s (AdminModule.cpp:484-496), which cannot be verified in bounded time |
 | `remove_backup_preferences` | 26 | excluded |  |  | firmware-internal preference backup; MeshBridge has its own portable, encrypted backup. restore_preferences reboots after reboot(1000) = 1000 s (AdminModule.cpp:484-496), which cannot be verified in bounded time |
 | `send_input_event` | 27 | excluded |  |  | injects button/keyboard/touch events into the device UI (AdminModule.cpp:511-515); remote UI control, not administration |
-| `set_owner` | 32 | implemented | 0.6 | WriteSectionRequest; session WriteMeshtastic | owner names and is_unmessagable |
-| `set_channel` | 33 | implemented | 0.6 | WriteSectionRequest; session WriteMeshtastic | channel slots with key policy |
-| `set_config` | 34 | implemented | 0.6 | WriteSectionRequest; session WriteMeshtastic | Config sections; 0.8 adds regional LoRa settings and ignore_incoming |
-| `set_module_config` | 35 | implemented | 0.6 | WriteSectionRequest; session WriteMeshtastic | ModuleConfig sections |
+| `set_owner` | 32 | implemented | 0.6 | WriteSectionRequest, RemoteWriteSectionRequest; session WriteMeshtastic, WriteMeshtasticRemote | owner names and is_unmessagable |
+| `set_channel` | 33 | implemented | 0.6 | WriteSectionRequest, RemoteWriteSectionRequest; session WriteMeshtastic, WriteMeshtasticRemote | channel slots with key policy |
+| `set_config` | 34 | implemented | 0.6 | WriteSectionRequest, RemoteWriteSectionRequest; session WriteMeshtastic, WriteMeshtasticRemote | Config sections; 0.8 adds regional LoRa settings and ignore_incoming |
+| `set_module_config` | 35 | implemented | 0.6 | WriteSectionRequest, RemoteWriteSectionRequest; session WriteMeshtastic, WriteMeshtasticRemote | ModuleConfig sections |
 | `set_canned_message_module_messages` | 36 | excluded |  |  | canned-message texts are UI content of devices with input hardware (CannedMessageModule.cpp:2330-2345), not radio administration; no MeshBridge feature uses them |
 | `set_ringtone_message` | 37 | excluded |  |  | buzzer RTTTL tune (ExternalNotificationModule.cpp:483-495), not radio administration; no MeshBridge feature uses it |
 | `remove_by_nodenum` | 38 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (remove-node) | verified by a fresh configuration sync |
@@ -632,7 +632,7 @@ Every `AdminMessage.payload_variant` of the pinned schema (58 variants: 26 imple
 | `factory_reset_device` | 94 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (factory-reset-device) | destructive; treated as a new device |
 | `reboot_ota_seconds` | 95 | excluded |  |  | deprecated in the pinned schema; replaced by ota_request |
 | `exit_simulator` | 96 | excluded |  |  | Linux native (portduino) simulator only (AdminModule.cpp:516-521) |
-| `reboot_seconds` | 97 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (reboot) | waits for the reboot count and re-verifies |
+| `reboot_seconds` | 97 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (reboot); RemoteOperationRequest, session RebootMeshtasticRemote | waits for the reboot count and re-verifies |
 | `shutdown_seconds` | 98 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (shutdown) | ends the session; no automatic reconnect |
 | `factory_reset_config` | 99 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (factory-reset-config) | destructive; treated as a new device |
 | `nodedb_reset` | 100 | implemented | 0.8 | OperationRequest; session MeshtasticOperation (nodedb-reset) | destructive; verified by the node list after the restart |

@@ -13,6 +13,7 @@ import (
 // match only the routing ACK/NAK for the request id.
 type displayPending struct {
 	id, local  uint32
+	remote     uint32 // remote admin target (meshtastic_remote.go); 0 for local
 	generation uint64
 	result     chan displayResult
 	write      bool
@@ -30,6 +31,26 @@ func (r routingError) Error() string {
 	return fmt.Sprintf("local admin rejected: routing error %d", uint64(r))
 }
 
+// remoteRoutingError is a NAK from the remote target; relayError is a
+// delivery failure reported by the local radio for a remote request.
+type remoteRoutingError uint64
+type relayError uint64
+
+func (r remoteRoutingError) Error() string {
+	return "remote node rejected the request: " + routingName(uint64(r))
+}
+
+func (r relayError) Error() string {
+	return "the local radio reported " + routingName(uint64(r)) + " for the remote request"
+}
+
+func routingName(code uint64) string {
+	if n, ok := mt.RoutingErrorName(code); ok {
+		return n
+	}
+	return fmt.Sprintf("routing error %d", code)
+}
+
 func (m *Manager) receiveDisplayLocked(u mt.Update) {
 	m.observeMeshtasticLocked(u)
 	p := m.displayPending
@@ -37,7 +58,11 @@ func (m *Manager) receiveDisplayLocked(u mt.Update) {
 		return
 	}
 	var r displayResult
-	if a := u.AdminDisplay; a != nil && !p.write && a.From == p.local && a.To == p.local && a.RequestID == p.id && a.Section == p.section {
+	if p.remote != 0 {
+		if !remoteResultLocked(p, u, &r) {
+			return
+		}
+	} else if a := u.AdminDisplay; a != nil && !p.write && a.From == p.local && a.To == p.local && a.RequestID == p.id && a.Section == p.section {
 		r.reply = a
 	} else if u.Type == "routing" && u.RequestID == p.id && u.RoutingFrom == p.local && u.RoutingTo == p.local && u.RoutingChannel == 0 {
 		if u.RoutingCode != 0 {
@@ -58,11 +83,17 @@ func (m *Manager) receiveDisplayLocked(u mt.Update) {
 // request id. section != "" makes it a read awaiting that section's reply;
 // otherwise it is a write awaiting the routing ACK.
 func (m *Manager) adminExchange(g uint64, local uint32, section string, build func(id uint32) ([]byte, error)) (*mt.AdminDisplayReply, error) {
+	return m.exchange(g, local, 0, section, adminTimeout, build)
+}
+
+// exchange sends one correlated admin request to the local radio (remote 0)
+// or, relayed by it, to a remote node, and waits at most timeout.
+func (m *Manager) exchange(g uint64, local, remote uint32, section string, timeout time.Duration, build func(id uint32) ([]byte, error)) (*mt.AdminDisplayReply, error) {
 	id, e := randomID()
 	if e != nil {
 		return nil, e
 	}
-	p := &displayPending{id: id, local: local, generation: g, result: make(chan displayResult, 1), write: section == "", section: section}
+	p := &displayPending{id: id, local: local, remote: remote, generation: g, result: make(chan displayResult, 1), write: section == "", section: section}
 	f, e := build(id)
 	if e != nil {
 		return nil, e
@@ -85,15 +116,18 @@ func (m *Manager) adminExchange(g uint64, local uint32, section string, build fu
 	if e = m.write(g, f, true); e != nil {
 		return nil, e
 	}
-	timeout := time.NewTimer(adminTimeout)
-	defer timeout.Stop()
+	expire := time.NewTimer(timeout)
+	defer expire.Stop()
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
 		case r := <-p.result:
 			return r.reply, r.err
-		case <-timeout.C:
+		case <-expire.C:
+			if remote != 0 {
+				return nil, fmt.Errorf("no response from node %08x within %s (out of range, not relayed, or another client connected to the local radio took the reply)", remote, timeout)
+			}
 			return nil, errors.New("local admin response timed out; another client may be connected to this radio (firmware shares one reply queue between its serial, Bluetooth and Wi-Fi API clients)")
 		case <-tick.C:
 			m.mu.Lock()

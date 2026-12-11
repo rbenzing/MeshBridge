@@ -58,6 +58,8 @@ type meshtasticAdmin struct {
 	syncNodes   map[uint32]*pb.NodeInfo
 	syncGen     uint64
 	syncStarted time.Time
+	// Remote admin timing (meshtastic_remote.go); 0 selects the defaults.
+	remoteTimeout, remoteSettle time.Duration
 }
 
 // ErrUnverified prefixes every error after which the radio may hold the new

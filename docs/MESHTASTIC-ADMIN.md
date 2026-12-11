@@ -203,6 +203,105 @@ semantics with no muted flag to verify), `add_contact` and `key_verification`
 (not handled by AdminModule in 2.7.26), deprecated `reboot_ota_seconds`,
 `exit_simulator`.
 
+## Remote node administration (over the mesh)
+
+### How firmware 2.7.26 authorises remote admin
+
+- A request from another node is accepted only if it arrived PKI-encrypted
+  from a sender whose public key is one of the target's three
+  `security.admin_key` entries (AdminModule.cpp:97-122), or on a channel named
+  "admin" with `security.admin_channel_enabled` (the legacy channel admin;
+  off by default, NodeDB.cpp:698, otherwise `NOT_AUTHORIZED`,
+  AdminModule.cpp:91-96). MeshBridge uses PKI only and never the legacy
+  admin channel (`admin_channel_enabled` stays unsupported).
+- The local radio encrypts the request with the target's public key from its
+  node database; an unknown key fails with `PKI_SEND_FAIL_PUBLIC_KEY`, a
+  client-supplied key that differs fails with `PKI_FAILED`
+  (Router.cpp:637-680). MeshBridge pins the key the operator confirmed.
+- Every get response carries the target's 8-byte session passkey; every
+  other request must echo it, else `ADMIN_BAD_SESSION_KEY`
+  (AdminModule.cpp:133-139). The target renews the key on a get more than
+  150 s after it was made and rejects it 300 s after it was made
+  (AdminModule.cpp:1438-1459), so a key from a fresh get is valid for at
+  least 150 s. MeshBridge reads immediately before each write, uses the key
+  for that one request, clears it, and never returns or logs it.
+- With `want_response` the target's AdminModule answers every request itself
+  (response, error, or its own routing ACK, AdminModule.cpp:558-561) before
+  RoutingModule would (Modules.cpp:124, 254), so an ACK from the target means
+  the request was handled. A routing ACK from the local radio is only an
+  implicit relay acknowledgement and is ignored.
+- To administer a node, its owner must add this radio's public key
+  (`owner.public_key` of the local radio) to the node's `security.admin_key`.
+  MeshBridge does not edit admin keys (out-of-band verification required).
+
+### API
+
+```go
+type mt.RemoteTarget struct { Node uint32; PublicKey []byte } // 32-byte key the operator confirmed
+
+func (m *Manager) MeshtasticRemoteState(t mt.RemoteTarget) (MeshtasticRemoteState, error)        // read: {Node, Firmware, Model, Support}
+func (m *Manager) MeshtasticRemoteSection(t mt.RemoteTarget, section string) (MeshtasticSection, error) // read; secrets always redacted
+func (m *Manager) PlanMeshtasticRemote(e MeshtasticRemoteEdit) (MeshtasticRemotePlan, error)      // reads only
+func (m *Manager) WriteMeshtasticRemote(e MeshtasticRemoteEdit) (MeshtasticRemoteResult, error)   // risk write
+func (m *Manager) RebootMeshtasticRemote(c MeshtasticRemoteCommand) (MeshtasticRemoteResult, error) // risk disruptive
+func (m *Manager) SetMeshtasticRemoteTiming(timeout, settle time.Duration) // defaults 60 s, 37 s
+
+type MeshtasticRemoteEdit struct {
+    Local uint32; Target mt.RemoteTarget; Section, Revision string
+    Expected, Changes map[string]any
+    Confirm, ConfirmReboot, ConfirmStrandRisk, AllowSecrets bool
+}
+type MeshtasticRemotePlan struct { mt.WritePlan /* Strategy "remote" */; StrandRisk bool; StrandReason string }
+type MeshtasticRemoteCommand struct { Local uint32; Target mt.RemoteTarget; Confirm bool; Acknowledge mt.Risk /* "disruptive" */ }
+type MeshtasticRemoteResult struct {
+    Node uint32; Operation /* "write" | "reboot" */, Section string; Risk mt.Risk
+    Status string // "verified" (write read back) | "reachable" (reboot)
+    Plan *MeshtasticRemotePlan; Rebooted bool; Firmware string
+    Before, After *MeshtasticSection // redacted
+    Detail string; Started, Finished time.Time
+}
+```
+
+Every remote call holds the session's single admin slot for its whole
+duration (a write is: metadata, read, set, optional settle, read); each
+exchange is one attempt bounded by the remote timeout.
+
+Checks before anything is sent: the target is another node (not 0,
+broadcast or the local node); it is in the radio's node database from the
+latest synchronisation and the confirmed key equals the stored key; the local
+firmware is in the validated range; for writes and reboot the target's
+firmware (`get_device_metadata_request`) is in the validated range (reads work
+whatever the remote firmware); the revision and expected values match a fresh
+remote read.
+
+**Strand risk** (`mt.StrandRisk`): `config.lora`, every `channel.N`,
+`config.security`, `config.power`, and a `config.device` role change can cut
+the node off; such writes need `ConfirmStrandRisk`. A set that makes the
+remote restart (same firmware table as local) needs `ConfirmReboot`.
+
+**Write.** No edit transaction (a commit always restarts and the remote
+reboot cannot be observed): one `set_*` with the fresh passkey. Firmware saves
+before it restarts (AdminModule.cpp:1364-1374), so for restarting changes
+MeshBridge waits the settle time and then reads again. Outcomes:
+
+| Situation | Result |
+|---|---|
+| target ACK and the second read matches | `Status "verified"` |
+| target NAK (`ADMIN_BAD_SESSION_KEY`, `ADMIN_PUBLIC_KEY_UNAUTHORIZED`, `NOT_AUTHORIZED`, `BAD_REQUEST`) | `not written: remote node rejected the request: <code>` |
+| local radio refused to send (`PKI_FAILED`, `PKI_SEND_FAIL_PUBLIC_KEY`, `NO_CHANNEL`, `TOO_LARGE`) | `not written: …` |
+| no answer within the timeout, `MAX_RETRANSMIT` from the local radio, or the second read fails | `ErrUnverified` |
+| second read differs | `written, but node … reports a different <field>` |
+
+**Reboot.** `reboot_seconds = 7` with the passkey of a fresh metadata read,
+then after the settle time a second metadata read. Admin exposes no remote
+uptime or reboot counter, so the result is `Status "reachable"`: the command
+was acknowledged and the node answers afterwards; the restart itself is not
+proven. No answer is `ErrUnverified`.
+
+Not supported remotely: factory resets, node database commands, shutdown,
+fixed position (MeshBridge refuses them; they would need their own
+verification design), secret reads, and admin-key editing.
+
 ## Session end and other API clients
 
 Firmware 2.7.26 shares one to-phone queue (`MeshService::toPhoneQueue`)

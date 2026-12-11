@@ -14,16 +14,26 @@ import (
 // Synthetic companion; not a substitute for firmware interoperability tests.
 // It follows the pinned layouts in docs/MESHCORE-COMMANDS.md and defaults to the
 // pinned FIRMWARE_VER_CODE 14.
-func Simulate() io.ReadWriteCloser { return simulateVersion(pinnedVersion) }
+//
+// The default simulator saves "Demo peer" plus four chat contacts with fixed
+// ACK and reply behaviours (see simBehaviours and docs/MESHCORE.md) so every
+// ACK label and incoming direct messages are reachable from a normal
+// simulator connection. It has no repeater, room server or sensor contacts.
+func Simulate() io.ReadWriteCloser {
+	_, l := newSimWith(pinnedVersion, false, true)
+	return l
+}
 
 // SimulateWithRemoteNodes adds saved repeater, room server, sensor, legacy,
 // silent and unknown-type contacts that answer remote administration through
 // the simulated companion. Simulated passwords: "sim-admin" (admin) and
 // "sim-guest" (guest/read-write). Synthetic only.
 func SimulateWithRemoteNodes() io.ReadWriteCloser {
-	_, l := newSim(pinnedVersion, true)
+	_, l := newSimWith(pinnedVersion, true, true)
 	return l
 }
+
+// simulateVersion is the minimal companion (Demo peer only) used by protocol tests.
 func simulateVersion(version byte) io.ReadWriteCloser {
 	_, l := newSim(version, false)
 	return l
@@ -36,7 +46,31 @@ const (
 	simAckDuplicate
 	simAckNone
 	simAckUnknown
+	simAckLate  // CONFIRMED sent lateAckDelay after SENT, past the client's ACK deadline
+	simAckReply // normal ACK, then the contact replies with a direct message
 )
+
+// lateAckDelay exceeds the client's minimum ACK deadline (ackTimeoutFloor, 10 s)
+// plus one 2 s expiry tick, so the timeout label is shown before the late ACK.
+const lateAckDelay = 15 * time.Second
+
+// simBehaviours are the default simulator's chat contacts with fixed ACK
+// behaviour. Each models a pinned-firmware case: no ACK ever pushed (recipient
+// out of range); an ACK pushed after MeshBridge's deadline (the firmware's
+// expected-ACK table keeps the entry, MyMesh.cpp:404-425); the same tag pushed
+// twice (two expected-ACK entries holding the tag, each cleared on its own
+// match, 411-421, e.g. with extra ACK transmissions, 288-290); and a reply
+// queued as RESP_CODE_CONTACT_MSG_RECV_V3 with PUSH_CODE_MSG_WAITING (427-460).
+var simBehaviours = []struct {
+	b    byte
+	name string
+	mode int32
+}{
+	{0xa1, "Sim no-ACK", simAckNone},
+	{0xa2, "Sim late-ACK", simAckLate},
+	{0xa3, "Sim duplicate-ACK", simAckDuplicate},
+	{0xa4, "Sim DM reply", simAckReply},
+}
 
 // Fixed simulated keys (first byte repeated).
 const (
@@ -83,6 +117,7 @@ type sim struct {
 	queue       [][]byte
 	ackTag      uint32
 	reqTag      uint32
+	behaviour   map[string]int32 // per-contact ACK mode, overriding ackMode
 	// Test knobs, safe for concurrent use.
 	ackMode    atomic.Int32
 	ignoreSets atomic.Bool
@@ -103,9 +138,19 @@ func simContact(b byte, role byte, name string, pathLen byte) []byte {
 }
 
 func newSim(version byte, remote bool) (*sim, io.ReadWriteCloser) {
+	return newSimWith(version, remote, false)
+}
+func newSimWith(version byte, remote, behaviours bool) (*sim, io.ReadWriteCloser) {
 	a, b := net.Pipe()
 	s := &sim{version: version, b: b, name: "Demo local", rf: RFSettings{910525, 62500, 7, 5, 20}, rxDelay: 0, airtime: 1,
-		vars: []CustomVar{{"gps", "0"}, {"gps_interval", "0"}}, saved: map[string][]byte{}, nodes: map[string]*simNode{}}
+		vars: []CustomVar{{"gps", "0"}, {"gps_interval", "0"}}, saved: map[string][]byte{}, nodes: map[string]*simNode{}, behaviour: map[string]int32{}}
+	if behaviours {
+		for _, x := range simBehaviours {
+			c := simContact(x.b, 1, x.name, 255)
+			s.saved[string(c[1:33])] = c
+			s.behaviour[string(c[1:33])] = x.mode
+		}
+	}
 	peer := simContact(simPeerByte, 1, "Demo peer", 255)
 	le.PutUint32(peer[136:], 26562000)
 	le.PutUint32(peer[140:], uint32(4213051296))
@@ -533,7 +578,22 @@ func (s *sim) text(p []byte) {
 	s.ackTag++
 	tag := s.ackTag
 	confirm := le.AppendUint32(le.AppendUint32([]byte{0x82}, tag), 25)
-	switch s.ackMode.Load() {
+	mode, fixed := s.behaviour[string(c[1:33])]
+	if !fixed {
+		mode = s.ackMode.Load()
+	}
+	switch mode {
+	case simAckLate:
+		s.sent(tag)
+		late := le.AppendUint32(le.AppendUint32([]byte{0x82}, tag), uint32(lateAckDelay/time.Millisecond))
+		time.AfterFunc(lateAckDelay, func() { s.send(late) }) // net.Pipe serializes whole-frame writes
+	case simAckReply:
+		s.sent(tag)
+		s.send(confirm)
+		r := append([]byte{16, 0x28, 0, 0}, c[1:7]...)
+		r = append(r, 0xff, 0) // direct route, TXT_TYPE_PLAIN
+		r = le.AppendUint32(r, uint32(time.Now().Unix()))
+		s.enqueue(append(r, "Reply: "+string(p[13:])...))
 	case simAckEarly:
 		s.send(confirm)
 		s.sent(tag)

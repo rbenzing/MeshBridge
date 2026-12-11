@@ -77,7 +77,7 @@ func TestClient(t *testing.T) {
 	defer c.Close()
 	wait(t, c, func(s Snapshot) bool { return s.Ready })
 	s := c.Snapshot()
-	if len(s.Contacts) != 1 || s.Device.MaxChannels != 4 || s.Self.Frequency != 910.525 {
+	if len(s.Contacts) != 1+len(simBehaviours) || s.Contacts[0].Name != "Demo peer" || s.Device.MaxChannels != 4 || s.Self.Frequency != 910.525 {
 		t.Fatalf("%+v", s)
 	}
 	if e := c.Send(strings.Repeat("ff", 32), nil, "test"); e == nil {

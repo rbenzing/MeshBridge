@@ -39,7 +39,8 @@ func TestMeshtasticSimulator(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	s := m.Snapshot(0)
-	if !s.Ready || len(s.Nodes) != 2 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
+	// Simulated nodes: local, Demo peer, Chatty peer, Offline node and Distant node.
+	if !s.Ready || len(s.Nodes) != 5 || len(s.Channels) != 1 || s.Channels[0].Name != "Demo" || len(s.ConfigSections) != 3 || s.Display == nil || s.Display.OLED != 1 {
 		t.Fatalf("%+v", s)
 	}
 	if e := m.Send([]byte("raw")); e == nil {
@@ -50,7 +51,7 @@ func TestMeshtasticSimulator(t *testing.T) {
 	}
 	until = time.Now().Add(time.Second)
 	for time.Now().Before(until) {
-		if len(m.Snapshot(0).Messages) == 2 {
+		if len(m.Snapshot(0).Messages) == 3 { // sent, echo and the Chatty peer channel text
 			return
 		}
 		time.Sleep(time.Millisecond)
@@ -68,7 +69,8 @@ func TestMeshCoreSession(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	s := m.Snapshot(0)
-	if !s.Ready || s.MeshCore == nil || len(s.MeshCore.Contacts) != 1 {
+	// The simulator saves "Demo peer" (first by key) plus four ACK-behaviour contacts.
+	if !s.Ready || s.MeshCore == nil || len(s.MeshCore.Contacts) != 5 || s.MeshCore.Contacts[0].Name != "Demo peer" {
 		t.Fatalf("%+v", s)
 	}
 	if m.Send([]byte("raw")) == nil {
@@ -98,9 +100,9 @@ func TestRoutingCorrelation(t *testing.T) {
 		from, to, channel byte
 		want              string
 	}{
-		{"matching", 2, 1, 0, "radio routing acknowledgment"},
+		{"matching", 2, 1, 0, StatusDestinationAck},
 		{"wrong recipient", 2, 3, 0, "submitted to transport"},
-		{"wrong sender", 3, 1, 0, "submitted to transport"},
+		{"other sender is a relay: implicit ACK", 3, 1, 0, StatusImplicitAck},
 		{"wrong channel", 2, 1, 1, "submitted to transport"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

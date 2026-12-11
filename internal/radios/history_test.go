@@ -44,8 +44,13 @@ func TestHistoryAcrossReconnectAndRestart(t *testing.T) {
 			target := readyHistory(t, h, e)
 			ch := byte(0)
 			d := chat.Draft{Channel: &ch, Text: "durable test"}
+			// Records after the send: the outgoing text and incoming replies. The
+			// Meshtastic simulator answers a channel post with an echo and a
+			// channel text from its Chatty peer; MeshCore with one echo.
+			records, unread := 2, 1
 			if proto == "meshtastic" {
 				d.To = 0xffffffff
+				records, unread = 3, 2
 			}
 			h.Disconnect(e)
 			r, err := h.Queue(e, target, d)
@@ -70,7 +75,7 @@ func TestHistoryAcrossReconnectAndRestart(t *testing.T) {
 			end := time.Now().Add(4 * time.Second)
 			for time.Now().Before(end) {
 				p, _, u := store.List("default", "", "", nil, 100, 0)
-				if len(p) >= 2 && u == 1 {
+				if len(p) >= records && u == unread {
 					break
 				}
 				time.Sleep(20 * time.Millisecond)
@@ -83,7 +88,7 @@ func TestHistoryAcrossReconnectAndRestart(t *testing.T) {
 			}
 			defer store.Close()
 			p, _, u := store.List("default", "", "", nil, 100, 0)
-			if len(p) != 2 || u != 1 {
+			if len(p) != records || u != unread {
 				t.Fatalf("%+v unread=%d", p, u)
 			}
 			for _, v := range p {

@@ -42,3 +42,28 @@ meshbridge -key-restore profiles.mbkey -key-file profiles.json.sqlite3.key -key-
 ```
 
 Restore wraps the recovered key for the current OS account (DPAPI on Windows, owner-only key file on Unix). Neither operation overwrites existing files. Verify the recovered database by opening it with MeshBridge; the existing key verifier rejects a mismatched key. Do not remove a working key to test recovery against your only database copy. Lost passphrases and keys cannot be recovered. No automatic key rotation is provided. Linux tests cover both database restores, wrong passwords, wrong purpose, tampering and no-overwrite. Windows cross-compilation is not DPAPI runtime verification.
+
+## 0.6.21 secrets in transit and in memory
+
+Scope: MeshCore remote-login passwords, Meshtastic channel PSKs and other secret settings fields, MeshCore channel secrets, the Meshtastic admin session passkey, and settings/key backup passphrases.
+
+What is protected (tested):
+
+- **API responses and errors.** No response body echoes a supplied password, PSK, channel secret or passphrase, on success or failure. Failures covered: wrong revision, missing confirmation, invalid encoding or length, wrong JSON type, malformed JSON, a secret sent as the value of an unknown field, a rejected login, an unknown node, a wrong passphrase and a corrupt bundle. Session state, session events and the standard logger were also checked. Every check covers the raw, base64, hex and byte-list forms. Tests: `internal/webapp/secrets_test.go` (`TestMeshtasticSecretsNeverEchoed`, `TestMeshCoreSecretsNeverEchoed`).
+- **Remote-login passwords.** These are never logged or stored. `RemoteLoginRequest` formats as `[redacted]`.
+- **Meshtastic admin session passkey.** It is cleared after each exchange and never returned.
+- **Meshtastic section reads and edit results.** Secrets are redacted unless the client explicitly asks for them (`secrets=1`, or `allowSecrets` for writes).
+- **Backup secrets.** These leave the application only inside a passphrase-encrypted bundle, and only when they are explicitly included.
+- **HTTP request bodies.** Bodies are read into a handler-owned buffer that is cleared after decoding.
+- **Native BLE writes.** A native BLE write hands the OS call a link-owned copy of the frame, never the caller's slice. The copy is zeroed once the OS call returns, including a late return after a timeout. Read buffers are zeroed after delivery or abandonment, and nothing is retransmitted. Tests: `internal/transport/ble_native_buffer_test.go`.
+
+What is not protected:
+
+- **Error-message content.** Error messages may quote a JSON field name, or one offending character of malformed JSON. A secret typed into a field name (key) position is therefore echoed.
+- **Go strings and copies.** Passwords and passphrases arrive as Go strings, which cannot be zeroed. The JSON decoder, `net/http`, the garbage collector and the protocol encoders may keep further copies until that memory is reused.
+- **A stuck OS call.** An OS Bluetooth call that never returns keeps its buffer, and therefore the frame, until the process exits.
+- **Long-running remote operations.** A remote operation that outlives its HTTP deadline still holds its request until it completes.
+- **Explicitly requested secrets.** Any holder of the local API token can read secrets explicitly with `secrets=1`.
+- **Outside the process.** OS swap, hibernation files, crash dumps, the Windows Bluetooth stack, and webview or browser memory are outside MeshBridge's control.
+
+The audit greps and findings are recorded in `docs/evidence/0.6.21-security/secret-audit.txt`.

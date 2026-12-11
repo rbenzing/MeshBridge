@@ -195,6 +195,7 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 	registerMeshtasticAdmin(api, h, radio)
 	registerObserve(api, h, radio)
 	registerMaps(api, opts.Maps)
+	registerDiagnostics(api, h, version)
 	api.HandleFunc("POST /api/meshcore/chat", func(w http.ResponseWriter, r *http.Request) {
 		var s struct {
 			Peer    string `json:"peer"`

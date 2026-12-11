@@ -50,6 +50,8 @@ var routes = map[string]string{
 	"observe/telemetry/metrics": "GET", "observe/telemetry": "GET", "observe/stats": "GET", "observe/retention": "GET",
 	"observe/retention/set": "POST", "observe/traceroute": "POST", "observe/export": "POST", "observe/delete": "POST",
 	"maps/packages": "GET", "maps/problems": "GET", "maps/delete": "POST",
+	// Hardware diagnostics (docs/DIAGNOSTICS.md); none writes to a radio.
+	"diagnostics/codes": "GET", "diagnostics/decode": "POST", "diagnostics/capture": "POST", "diagnostics/environment": "POST", "diagnostics/report": "POST",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.

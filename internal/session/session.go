@@ -436,37 +436,52 @@ func (m *Manager) observeLocked(msg mt.Message) {
 }
 
 // closeGeneration deliberately ends session generation g; a Meshtastic link
-// first tells the firmware (meshtasticGoodbye).
+// first tells the firmware (goodbyeWhileReading).
 func (m *Manager) closeGeneration(g uint64) { m.closeGen(g, true) }
 
 // closeLost ends generation g after its link failed (no goodbye).
 func (m *Manager) closeLost(g uint64) { m.closeGen(g, false) }
 
 func (m *Manager) closeGen(g uint64, goodbye bool) {
+	if goodbye {
+		m.goodbyeWhileReading(func() bool { return m.generation == g })
+	}
 	m.mu.Lock()
 	if m.generation != g {
 		m.mu.Unlock()
 		return
 	}
 	l := m.link
-	meshtastic := m.spec.Protocol == "meshtastic"
 	m.link = nil
 	m.ready = false
 	m.generation++
 	m.mu.Unlock()
 	if l != nil {
-		if goodbye && meshtastic {
-			m.meshtasticGoodbye(l)
-		}
 		l.Close()
 	}
 }
+
+// goodbyeWhileReading sends ToRadio.disconnect on the current Meshtastic link
+// (when current reports that the session is still the one being closed)
+// BEFORE the generation changes. The read loop exits on a generation change;
+// keeping it running until the goodbye is written means the radio's own
+// output is still drained, so the goodbye cannot queue behind a radio write
+// that nobody reads.
+func (m *Manager) goodbyeWhileReading(current func() bool) {
+	m.mu.Lock()
+	l := m.link
+	ok := l != nil && m.core == nil && m.spec.Protocol == "meshtastic" && current()
+	m.mu.Unlock()
+	if ok {
+		m.meshtasticGoodbye(l)
+	}
+}
 func (m *Manager) Disconnect() error {
+	m.goodbyeWhileReading(func() bool { return true })
 	m.mu.Lock()
 	core := m.core
 	m.core = nil
 	l := m.link
-	meshtastic := m.spec.Protocol == "meshtastic"
 	m.link = nil
 	m.ready = false
 	m.generation++
@@ -476,9 +491,6 @@ func (m *Manager) Disconnect() error {
 		return core.Close()
 	}
 	if l != nil {
-		if meshtastic {
-			m.meshtasticGoodbye(l)
-		}
 		return l.Close()
 	}
 	return nil

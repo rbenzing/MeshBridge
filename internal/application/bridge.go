@@ -55,6 +55,8 @@ var routes = map[string]string{
 	"capabilities": "GET", "audit/receipts": "GET", "audit/verify": "GET", "audit/export": "POST", "audit/devices": "GET",
 	"audit/firmware": "GET", "audit/retention": "GET", "audit/retention/set": "POST", "audit/delete": "POST",
 	"admin/plan": "POST", "admin/execute": "POST",
+	// Hardware diagnostics (docs/DIAGNOSTICS.md); none writes to a radio.
+	"diagnostics/codes": "GET", "diagnostics/decode": "POST", "diagnostics/capture": "POST", "diagnostics/environment": "POST", "diagnostics/report": "POST",
 }
 
 // bridgeTimeout is 30 s, except for routes that wait on a remote mesh node.

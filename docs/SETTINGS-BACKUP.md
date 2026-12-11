@@ -7,7 +7,7 @@ This feature restores the local settings for which verified write operations alr
 | Meshtastic | Display timeout, flip, carousel interval, bold headings, motion wake |
 | MeshCore Companion | Name, advertised coordinates, supported discovery/location/telemetry/ACK policy, supported modem and TX power settings, one explicitly selected channel slot or all reported slots and keys. From 0.6.21, when the companion version supports readback: tuning parameters, auto-add configuration, client repeat, path hash mode and reported custom variables |
 
-The Meshtastic preview includes other display fields for context, but they are not written. Unsupported or out-of-range values are rejected by the existing firmware driver. Meshtastic RF settings, module settings, Meshtastic channels, unselected MeshCore channels, private keys, contacts, network credentials, firmware and hardware settings are excluded. MeshCore location data is included only in the explicitly requested encrypted backup and restore preview. No location lookup or automatic advertisement is initiated.
+The Meshtastic preview includes other display fields for context, but they are not written. Unsupported or out-of-range values are rejected by the existing firmware driver. Meshtastic RF settings, module settings, Meshtastic channels, unselected MeshCore channels, private keys (see "MeshCore identity key" below), contacts, network credentials, firmware and hardware settings are excluded. MeshCore location data is included only in the explicitly requested encrypted backup and restore preview. No location lookup or automatic advertisement is initiated.
 
 ## Procedure
 1. Connect to and synchronize the intended radio. Verify its physical identity yourself.
@@ -85,3 +85,14 @@ The 0.6.21 completion ticket added no new local setting, so the backup scope is 
 Each preview section carries the server's `plan` (direct or transaction, with citation). Apply one section at a time with `{bundle, passphrase, section, revision, confirm: true, allowSecrets}`, adding `confirmReboot: true` when the plan restarts the radio. The preview revision is valid for about two minutes and for one write; secret changes are applied only with `allowSecrets`. Each section is written with the same planned strategy as an edit (direct with immediate readback, or transaction with reboot, reconnect and readback); the response carries `applied` and the verified `result`. Preview again before the next section.
 
 Compatibility: bundles of the earlier `meshbridge-local-settings-v1` format (display and extended device/position/power) still restore through `POST /api/settings/restore`, which also requires `confirmReboot: true` when a Meshtastic section's restore would restart the radio. The new restore route refuses them with a pointer to that route.
+
+### MeshCore identity key (0.8, protocol and session layers)
+
+The settings backup still never contains a private key. A MeshCore companion's identity key is backed up separately and only on explicit request, so the identity can survive a factory reset or firmware installation:
+
+1. `CoreExportIdentityKey` (risk class `secret`, `identity` + `confirm`) reads the key with CMD_EXPORT_PRIVATE_KEY and checks it against the radio's public key. It returns an opaque `meshcore.IdentityKey`: JSON, text, binary and gob encoding fail, and every `fmt` verb prints only the public key.
+2. `IdentityKey.Seal(passphrase)` (16-1024 bytes) is the only way to persist it: the payload `MBMCID01 || public key || private key` is encrypted with `vault.SealSettings`, the same `MBCFG001` envelope (PBKDF2-HMAC-SHA256, 600,000 rounds, AES-256-GCM) as this backup, and the plaintext is cleared. The sealed bytes may be stored on their own or embedded (base64) in a settings backup payload.
+3. `meshcore.OpenIdentityKey(bundle, passphrase)` authenticates the bundle and checks that the private key derives the recorded public key.
+4. `CoreImportIdentityKey` (risk class `destructive`, `identity` + `confirm` + `acceptIdentityReplace`) writes it with CMD_IMPORT_PRIVATE_KEY, verifies that the radio then reports the key's public identity, and ends the session; reconnect and call `CoreCheckReconnect`.
+
+Firmware built without `ENABLE_PRIVATE_KEY_EXPORT`/`IMPORT` refuses both (RESP_CODE_DISABLED). Import is enabled from protocol v8. Routes, the approval step and the UI are integrated separately (`docs/MESHCORE-ADMIN.md`); none of this has been run against a physical radio.

@@ -18,7 +18,11 @@ import (
 const (
 	MaxAdapters        = 32
 	BluetoothProbeTime = 2 * time.Second
-	environmentTimeout = 10 * time.Second
+	// DeviceQueryTime bounds the OS device query. A cold PowerShell/CIM start
+	// took more than 6 s on a CI runner (about 1.7 s on a warm desktop); 20 s
+	// still finishes well inside the 35 s HTTP write deadline.
+	DeviceQueryTime    = 20 * time.Second
+	environmentTimeout = DeviceQueryTime + BluetoothProbeTime + 3*time.Second
 )
 
 // SerialAdapter is one USB serial device the OS reports. Fields that are not

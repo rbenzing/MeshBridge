@@ -18,7 +18,11 @@ func validTelemetry(t byte) bool {
 }
 
 func policyCommand(version byte, before, desired DevicePolicy) ([]byte, error) {
-	if version < 3 || before.ManualContacts > 1 || desired.ManualContacts > 1 {
+	// CMD_SET_OTHER_PARAMS first ships in companion-v1.5.0 (FIRMWARE_VER_CODE 4).
+	if version < 4 {
+		return nil, errors.New("device policy requires companion protocol v4+")
+	}
+	if before.ManualContacts > 1 || desired.ManualContacts > 1 {
 		return nil, errors.New("unsupported manual contacts policy")
 	}
 	if version < 5 && (desired.Location != before.Location || desired.Telemetry != before.Telemetry) {

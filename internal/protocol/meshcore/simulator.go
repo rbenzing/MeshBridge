@@ -2,11 +2,15 @@ package meshcore
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha512"
 	"fmt"
 	"io"
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -94,11 +98,22 @@ type simNode struct {
 	loggedIn bool
 	cli      map[string]string
 	pw       map[string]string // admin, guest, ro (never readable through the simulated CLI)
+	reboots  int
 }
 
 type sim struct {
-	version     byte
-	b           net.Conn
+	version byte
+	conn    atomic.Pointer[simLink]
+	// mu guards the device state below. The serve goroutine holds it while it
+	// handles a frame; SimulatedDevice accessors take it from other goroutines.
+	mu          sync.Mutex
+	pub         [32]byte
+	prv         []byte // nil: no private key the simulator can export
+	keyBuild    bool   // built with ENABLE_PRIVATE_KEY_EXPORT/IMPORT (platformio.ini:32-33)
+	blePIN      uint32 // stored BLE PIN, reported in DEVICE_INFO bytes 4-7
+	log         []byte // command code of every frame received, bounded
+	reboots     int
+	down        bool // restarted with the link left open: silent until reconnect
 	name        string
 	clockOffset int64
 	position    AdvertPosition
@@ -122,6 +137,22 @@ type sim struct {
 	// Test knobs, safe for concurrent use.
 	ackMode    atomic.Int32
 	ignoreSets atomic.Bool
+	// silentReboot keeps the link open but silent after a restart (a USB-UART
+	// bridge such as the CP2102) instead of dropping it (native USB, BLE).
+	silentReboot atomic.Bool
+	// rebootAnswers makes remote nodes reply to "reboot" instead of restarting.
+	rebootAnswers atomic.Bool
+	// failFormat makes a v7-v8 factory reset fail with ERR_CODE_FILE_IO_ERROR
+	// and no reboot, as companion-v1.7.3 to v1.11.0 do when formatting fails.
+	failFormat atomic.Bool
+	// failSave makes a key import fail with ERR_CODE_FILE_IO_ERROR (MyMesh.cpp:1542).
+	failSave atomic.Bool
+}
+
+// simLink is one host connection to the simulated companion.
+type simLink struct {
+	c    net.Conn
+	done chan struct{}
 }
 
 func simKey(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
@@ -142,9 +173,9 @@ func newSim(version byte, remote bool) (*sim, io.ReadWriteCloser) {
 	return newSimWith(version, remote, false)
 }
 func newSimWith(version byte, remote, behaviours bool) (*sim, io.ReadWriteCloser) {
-	a, b := net.Pipe()
-	s := &sim{version: version, b: b, name: "Demo local", rf: RFSettings{910525, 62500, 7, 5, 20}, rxDelay: 0, airtime: 1,
+	s := &sim{version: version, name: "Demo local", rf: RFSettings{910525, 62500, 7, 5, 20}, rxDelay: 0, airtime: 1, blePIN: 123456,
 		vars: []CustomVar{{"gps", "0"}, {"gps_interval", "0"}}, saved: map[string][]byte{}, nodes: map[string]*simNode{}, behaviour: map[string]int32{}}
+	copy(s.pub[:], simKey(simSelfByte))
 	if behaviours {
 		for _, x := range simBehaviours {
 			c := simContact(x.b, 1, x.name, 255)
@@ -191,28 +222,72 @@ func newSimWith(version byte, remote, behaviours bool) (*sim, io.ReadWriteCloser
 				pw: map[string]string{"admin": "sim-admin", "guest": "sim-guest", "ro": ""}}
 		}
 	}
-	go s.serve()
-	return s, a
+	return s, s.connect()
+}
+
+// connect starts a new host connection. A previous connection is closed and
+// its serve goroutine has finished before the new one starts, so the device
+// state is only ever handled by one goroutine at a time.
+func (s *sim) connect() io.ReadWriteCloser {
+	if old := s.conn.Load(); old != nil {
+		old.c.Close()
+		<-old.done
+	}
+	a, b := net.Pipe()
+	l := &simLink{c: b, done: make(chan struct{})}
+	s.mu.Lock()
+	s.down = false
+	s.queue = nil
+	s.mu.Unlock()
+	s.conn.Store(l)
+	go s.serve(l)
+	return a
 }
 
 func (s *sim) send(p []byte) {
+	l := s.conn.Load()
+	if l == nil {
+		return
+	}
 	f, _ := frame('>', p)
-	_, _ = s.b.Write(f)
+	_, _ = l.c.Write(f)
 }
 func (s *sim) ok()              { s.send([]byte{respOK}) }
 func (s *sim) fail(code byte)   { s.send([]byte{respErr, code}) }
 func (s *sim) need(v byte) bool { return s.version >= v }
 
-func (s *sim) serve() {
-	defer s.b.Close()
+func (s *sim) serve(l *simLink) {
+	defer close(l.done)
+	defer l.c.Close()
 	d := Decoder{Marker: '<'}
 	buf := make([]byte, 512)
 	for {
-		n, e := s.b.Read(buf)
+		n, e := l.c.Read(buf)
 		if e != nil {
 			return
 		}
-		d.Feed(buf[:n], s.handle)
+		d.Feed(buf[:n], func(p []byte) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.down {
+				return // restarted; the host must reconnect
+			}
+			if len(s.log) < 4096 {
+				s.log = append(s.log, p[0])
+			}
+			s.handle(p)
+		})
+	}
+}
+
+// restart models board.reboot(): volatile state is lost, stored state kept.
+// The link drops unless silentReboot is set.
+func (s *sim) restart() {
+	s.reboots++
+	s.queue = nil
+	s.down = true
+	if l := s.conn.Load(); l != nil && !s.silentReboot.Load() {
+		l.c.Close()
 	}
 }
 
@@ -235,7 +310,7 @@ func (s *sim) handle(p []byte) {
 		}
 		v := make([]byte, n)
 		v[0], v[1], v[2], v[3] = respDeviceInfo, s.version, 10, 4
-		le.PutUint32(v[4:], 123456) // simulated BLE PIN: must never surface
+		le.PutUint32(v[4:], s.blePIN) // stored BLE PIN: must never surface
 		copy(v[20:], "Simulated MeshCore")
 		copy(v[60:], "demo")
 		if n > 80 && s.repeat {
@@ -248,7 +323,7 @@ func (s *sim) handle(p []byte) {
 	case 1:
 		v := make([]byte, 58)
 		v[0], v[1], v[2], v[3] = 5, 1, byte(s.rf.Power), 22
-		copy(v[4:], simKey(simSelfByte))
+		copy(v[4:], s.pub[:])
 		le.PutUint32(v[36:40], uint32(s.position.LatE6))
 		le.PutUint32(v[40:44], uint32(s.position.LonE6))
 		v[44], v[45], v[46], v[47] = s.policy.MultiACK, s.policy.Location, s.policy.Telemetry, s.policy.ManualContacts
@@ -277,6 +352,10 @@ func (s *sim) handle(p []byte) {
 		s.name = string(p[1:])
 		s.ok()
 	case 38:
+		if !s.need(4) { // first ships in companion-v1.5.0
+			s.fail(1)
+			return
+		}
 		s.otherParams(p)
 	case cmdSetRadioParams:
 		s.radioParams(p)
@@ -472,7 +551,7 @@ func (s *sim) admin(p []byte) {
 		}
 	case p[0] == cmdExportContact:
 		if len(p) < 33 {
-			s.send(append([]byte{respExportContact, 0x11}, simKey(simSelfByte)...))
+			s.send(append([]byte{respExportContact, 0x11}, s.pub[:]...))
 		} else if c := s.contactFor(p[1:]); c != nil {
 			s.send(append([]byte{respExportContact, 0x11}, c[1:33]...))
 		} else {
@@ -484,7 +563,7 @@ func (s *sim) admin(p []byte) {
 		s.request(p[1:33], pushStatusResponse)
 	case p[0] == cmdSendTelemetryReq && len(p) == 4 && s.need(5):
 		// Self telemetry (MyMesh.cpp:1691-1710): voltage 4.12 V and MCU temperature 21.5 C.
-		r := append([]byte{pushTelemetryResponse, 0}, simKey(simSelfByte)[:6]...)
+		r := append([]byte{pushTelemetryResponse, 0}, s.pub[:6]...)
 		s.send(append(r, 1, 116, 0x01, 0x9c, 1, 103, 0x00, 0xd7))
 	case p[0] == cmdSendTelemetryReq && len(p) >= 36 && s.need(5):
 		s.request(p[4:36], pushTelemetryResponse)
@@ -498,7 +577,7 @@ func (s *sim) admin(p []byte) {
 	case p[0] == cmdHasConnection && len(p) >= 33:
 		s.fail(2) // remotes reply keep-alive 0, so no connection is started (MyMesh.cpp:692-695)
 	default:
-		s.fail(1)
+		s.maintenance(p)
 	}
 }
 
@@ -716,6 +795,14 @@ func (s *sim) cli(c []byte, text string) {
 		reply = "batt:4012 mV usb:n/a solar_chg:n/a ext:no charger:no"
 	case text == "neighbors":
 		reply = "-none-"
+	case text == "reboot" && !s.rebootAnswers.Load():
+		// CommonCLI.cpp:196-197: board->reboot() before any reply is formed.
+		// The node's logins are volatile; MeshBridge requires a new login.
+		n.loggedIn, n.admin = false, false
+		n.reboots++
+		return
+	case text == "clear stats": // CommonCLI.cpp:281-283
+		reply = "(OK - stats reset)"
 	case strings.HasPrefix(text, "password "):
 		// CommonCLI.cpp:269-280: must differ from guest/ro; echoes the new password.
 		v := text[9:]
@@ -825,3 +912,157 @@ func (s *sim) cliSet(n *simNode, k, v string) string {
 	}
 	return "OK"
 }
+
+// maintenance handles CMD_REBOOT, CMD_FACTORY_RESET, the private key commands
+// and CMD_SET_DEVICE_PIN as the pinned firmware does
+// (examples/companion_radio/MyMesh.cpp:1503-1547, 1830-1843, 1956-1968).
+func (s *sim) maintenance(p []byte) {
+	switch {
+	case p[0] == cmdReboot && len(p) >= 7 && string(p[1:7]) == "reboot":
+		s.restart() // no reply
+	case p[0] == cmdFactoryReset && s.need(7) && len(p) >= 6 && string(p[1:6]) == "reset":
+		// From companion-v1.12.0 the interfaces are disabled before formatting,
+		// so nothing is sent; earlier releases (codes 7-8 here) reply OK first.
+		if s.failFormat.Load() && !s.need(9) {
+			s.fail(5)
+			return
+		}
+		s.factoryReset()
+		if !s.need(9) {
+			s.ok()
+		}
+		s.restart()
+	case p[0] == cmdExportPrivateKey:
+		if !s.keyBuild || s.prv == nil {
+			s.send([]byte{respDisabled})
+			return
+		}
+		s.send(append([]byte{respPrivateKey}, s.prv...))
+	case p[0] == cmdImportPrivateKey && len(p) >= 65:
+		if !s.keyBuild {
+			s.send([]byte{respDisabled})
+			return
+		}
+		pub := derivePublicKey(p[1:65])
+		if s.need(9) && (pub[0] == 0 || pub[0] == 0xff) { // validatePrivateKey, companion-v1.12.0+
+			s.fail(6)
+			return
+		}
+		if s.failSave.Load() {
+			s.fail(5)
+			return
+		}
+		s.pub, s.prv = pub, append([]byte(nil), p[1:65]...)
+		s.ok()
+	case p[0] == cmdSetDevicePIN && len(p) >= 5:
+		pin := le.Uint32(p[1:5])
+		if s.need(5) && pin != 0 && (pin < 100000 || pin > 999999) { // range check from companion-v1.6.0
+			s.fail(6)
+			return
+		}
+		if !s.ignoreSets.Load() {
+			s.blePIN = pin
+		}
+		s.ok()
+	default:
+		s.fail(1) // ERR_CODE_UNSUPPORTED_CMD (2050-2052), including a missing reboot/reset magic
+	}
+}
+
+// factoryReset models DataStore::formatFileSystem and the next boot: a new
+// random identity (MyMesh.cpp:935-943) named by its first four key bytes in
+// upper-case hex (945-953), default settings, no saved contacts, and only the
+// public channel (991).
+func (s *sim) factoryReset() {
+	s.pub, s.prv = simIdentity(nil)
+	s.name = strings.ToUpper(fmt.Sprintf("%x", s.pub[:4]))
+	s.position, s.policy, s.repeat, s.pathHash = AdvertPosition{}, DevicePolicy{}, false, 0
+	s.rf = RFSettings{910525, 62500, 7, 5, 20}
+	s.rxDelay, s.airtime, s.autoFlags, s.autoHops = 0, 1, 0, 0
+	s.vars = []CustomVar{{"gps", "0"}, {"gps_interval", "0"}}
+	s.saved = map[string][]byte{}
+	s.channels = [4][48]byte{}
+	copy(s.channels[0][:32], "Public")
+	copy(s.channels[0][32:], bytes.Repeat([]byte{0x11}, 16))
+	s.blePIN = 0
+}
+
+// simIdentity returns an Ed25519 identity in the firmware's form (public key,
+// expanded private key) from seed, or from a random seed when seed is nil,
+// avoiding the reserved 0x00/0xFF public key prefixes.
+func simIdentity(seed []byte) ([32]byte, []byte) {
+	for {
+		s := seed
+		if s == nil {
+			s = make([]byte, ed25519.SeedSize)
+			if _, e := rand.Read(s); e != nil {
+				panic(e)
+			}
+		}
+		h := sha512.Sum512(s)
+		h[0] &= 248
+		h[31] &= 63
+		h[31] |= 64
+		var pub [32]byte
+		copy(pub[:], ed25519.NewKeyFromSeed(s).Public().(ed25519.PublicKey))
+		if (pub[0] != 0 && pub[0] != 0xff) || seed != nil {
+			return pub, h[:]
+		}
+	}
+}
+
+// SimulatedDevice is a synthetic companion whose stored state survives
+// reconnects, for testing reboot, factory reset and identity key operations.
+// Unlike Simulate it has a real Ed25519 identity and is built with private key
+// export and import enabled. Synthetic only: not a firmware substitute.
+type SimulatedDevice struct{ s *sim }
+
+// simDeviceSeed gives the default SimulatedDevice a fixed, valid identity.
+var simDeviceSeed = bytes.Repeat([]byte{0x5a}, 32)
+
+// NewSimulatedDevice creates a device reporting the pinned FIRMWARE_VER_CODE;
+// remoteNodes adds the remote nodes of SimulateWithRemoteNodes.
+func NewSimulatedDevice(remoteNodes bool) *SimulatedDevice {
+	s, l := newSimWith(pinnedVersion, remoteNodes, false)
+	l.Close()
+	s.mu.Lock()
+	s.pub, s.prv = simIdentity(simDeviceSeed)
+	s.keyBuild = true
+	s.mu.Unlock()
+	return &SimulatedDevice{s}
+}
+
+// Connect opens a new host connection; a previous one is closed first.
+func (d *SimulatedDevice) Connect() io.ReadWriteCloser { return d.s.connect() }
+
+// Identity is the public key the device currently reports.
+func (d *SimulatedDevice) Identity() string {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return fmt.Sprintf("%x", d.s.pub)
+}
+
+// Commands returns the command code of every frame received so far.
+func (d *SimulatedDevice) Commands() []byte {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return append([]byte(nil), d.s.log...)
+}
+
+// ClearCommands empties the command log.
+func (d *SimulatedDevice) ClearCommands() {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	d.s.log = nil
+}
+
+// Reboots counts restarts (reboot and factory reset).
+func (d *SimulatedDevice) Reboots() int {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return d.s.reboots
+}
+
+// SetSilentReboot keeps the link open but silent after a restart, like a
+// USB-UART bridge, instead of dropping it.
+func (d *SimulatedDevice) SetSilentReboot(v bool) { d.s.silentReboot.Store(v) }

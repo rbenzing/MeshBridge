@@ -33,11 +33,9 @@ func (s *Store) Handler(prefix string) http.Handler {
 		case ok && len(parts) == 5 && parts[0] == "tile":
 			s.serveTile(w, parts[1], parts[2], parts[3], parts[4])
 		case ok && len(parts) == 2 && parts[0] == "style":
-			scheme := "http"
-			if r.TLS != nil {
-				scheme = "https"
-			}
-			tileURL := scheme + "://" + r.Host + prefix + "tile/" + parts[1] + "/{z}/{x}/{y}"
+			// Scheme-relative: the page's own scheme applies (http in the browser
+			// host and WebView2, a custom scheme on other Wails platforms).
+			tileURL := "//" + r.Host + prefix + "tile/" + parts[1] + "/{z}/{x}/{y}"
 			s.serveStyle(w, parts[1], tileURL)
 		default:
 			http.NotFound(w, r)

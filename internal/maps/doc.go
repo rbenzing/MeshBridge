@@ -19,7 +19,9 @@
 // /api/maps/ behind its token check; the desktop (Wails AssetServer) mounts
 // Store.Handler("/maps/") at /maps/. The prefix must be the full path prefix
 // as it appears in r.URL.Path (do not wrap the handler in http.StripPrefix),
-// because the style's tile URL is built from it.
+// because the style's tile URL is built from it. The tile URL is
+// scheme-relative ("//host/prefix/tile/..."), so it follows whatever scheme
+// the page was loaded with.
 //
 // Supported archives: internal compression none or gzip; tile compression none
 // or gzip; tile types MVT, PNG, JPEG, WebP and AVIF; zoom 0..24. Brotli and

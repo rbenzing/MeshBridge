@@ -43,6 +43,30 @@ meshbridge -key-restore profiles.mbkey -key-file profiles.json.sqlite3.key -key-
 
 Restore wraps the recovered key for the current OS account (DPAPI on Windows, owner-only key file on Unix). Neither operation overwrites existing files. Verify the recovered database by opening it with MeshBridge; the existing key verifier rejects a mismatched key. Do not remove a working key to test recovery against your only database copy. Lost passphrases and keys cannot be recovered. No automatic key rotation is provided. Linux tests cover both database restores, wrong passwords, wrong purpose, tampering and no-overwrite. Windows cross-compilation is not DPAPI runtime verification.
 
+## 0.7 key recovery for every encrypted store
+
+There are three encrypted stores, each with its own key. **Back up all three.**
+
+| Purpose | Database | Key file |
+|---|---|---|
+| `chat` | `messages.json.sqlite3` | `messages.json.sqlite3.key` |
+| `profiles` | `profiles.json.sqlite3` | `profiles.json.sqlite3.key` |
+| `observations` | `observations.sqlite3` (maps, topology and telemetry history) | `observations.sqlite3.key` |
+
+Offline map packages (`maps/`) are not encrypted and have no key.
+
+`meshbridge -key-list` prints every purpose and its key file for the current (or `-history`/`-profiles`) locations. `-key-file` is now optional: without it, the purpose's key file from that list is used. Examples:
+
+```sh
+meshbridge -key-list
+meshbridge -key-export observations.mbkey -key-purpose observations < /secure/passphrase-input
+meshbridge -key-restore observations.mbkey -key-purpose observations < /secure/passphrase-input
+```
+
+The purposes come from one registry: `vault.Purposes()` defines the bundle purpose byte (chat 1, profiles 2, observations 3; entries are only appended), and `application.KeyFiles` maps each purpose to its key file. `TestKeyRegistryCoversEveryStore` opens the application and fails if any `.key` file it creates is missing from the registry, or if the registry and the vault purposes differ, so a future encrypted store cannot be left out of key backup. `TestObservationKeyRecoveryRoundTrip` exports the observations key, deletes it, confirms startup refuses without it and creates no replacement, confirms a wrong passphrase and a wrong purpose are refused without writing a key file, restores it, and reads the history back. An older MeshBridge cannot restore an `observations` bundle (unknown purpose byte).
+
+All three stores share one row-encryption implementation (`internal/vault/rows.go`: AES-256-GCM, base64(nonce‖ciphertext‖tag), HMAC-SHA256 indexes, HMAC-derived subkeys). Their on-disk formats are unchanged by the consolidation. Cross-version runs, in which the binary built from main before the change writes and the changed binary reads (and the reverse for profiles), are recorded in `docs/evidence/0.7-maps-backend/`.
+
 ## 0.6.21 secrets in transit and in memory
 
 Scope: MeshCore remote-login passwords, Meshtastic channel PSKs and other secret settings fields, MeshCore channel secrets, the Meshtastic admin session passkey, and settings/key backup passphrases.

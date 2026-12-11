@@ -108,6 +108,7 @@ const (
 	mtChatty  = "!13572468"
 	mtDistant = "!0d15ea5e"
 	mcPeer    = "2222222222222222222222222222222222222222222222222222222222222222"
+	mcSelf    = "1111111111111111111111111111111111111111111111111111111111111111"
 )
 
 func TestObservationsEndToEnd(t *testing.T) {
@@ -192,7 +193,23 @@ func TestObservationsEndToEnd(t *testing.T) {
 		t.Fatalf("route: %+v", route)
 	}
 	h.fails("observe/traceroute", "mt", `{"identity":"`+mtLocal+`","node":"`+mtPeer+`","confirm":true}`, "rate limit")
-	h.fails("observe/traceroute", "mc", `{"identity":"`+mtLocal+`","node":"`+mtPeer+`","confirm":true}`, "Meshtastic radios only")
+	h.fails("observe/traceroute", "mc", `{"identity":"`+mtLocal+`","node":"`+mcPeer+`","confirm":true}`, "identity")
+	// The default MeshCore simulator saves no repeater: a chat contact cannot be traced.
+	h.fails("observe/traceroute", "mc", `{"identity":"`+mcSelf+`","node":"`+mcPeer+`","confirm":true}`, "repeater")
+	// Companion self telemetry (meshcore/telemetry) is recorded for the companion's own node.
+	h.must("meshcore/telemetry", "mc", "", nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var self []struct{ Metric, Unit string }
+		h.must("observe/telemetry/metrics?node="+mcSelf, "mc", "", &self)
+		if len(self) == 2 && self[0].Metric == "lpp.1.temperature" && self[1].Unit == "V" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("self telemetry:", self)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 
 	var links []struct {
 		A, B, Kind, Source string
@@ -271,6 +288,11 @@ func TestObservationsEndToEnd(t *testing.T) {
 
 func TestMapPackagesEndToEnd(t *testing.T) {
 	d := t.TempDir()
+	// A package file the index does not list is reported, not served or deleted.
+	if err := os.MkdirAll(filepath.Join(d, "maps"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(d, "maps", "stray.pmtiles"), []byte("x"), 0600)
 	a, err := Open(filepath.Join(d, "messages.json"), filepath.Join(d, "profiles.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -285,6 +307,11 @@ func TestMapPackagesEndToEnd(t *testing.T) {
 	h.must("maps/packages", "", "", &list)
 	if len(list) != 0 {
 		t.Fatal(list)
+	}
+	var problems []string
+	h.must("maps/problems", "", "", &problems)
+	if len(problems) != 1 || !strings.Contains(problems[0], "stray.pmtiles is not in the index") || strings.Contains(problems[0], d) {
+		t.Fatal("problems:", problems)
 	}
 	fixture := filepath.Join("..", "maps", "testdata", "test_fixture_1.pmtiles")
 	p, err := a.ImportMapPackage(fixture, "Fixture")
@@ -313,7 +340,7 @@ func TestMapPackagesEndToEnd(t *testing.T) {
 	}
 	w = httptest.NewRecorder()
 	a.MapHandler().ServeHTTP(w, httptest.NewRequest("GET", "http://wails.localhost/maps/style/"+p.ID, nil))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"http://wails.localhost/maps/tile/`+p.ID+`/{z}/{x}/{y}"`) || strings.Contains(w.Body.String(), "glyphs") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"//wails.localhost/maps/tile/`+p.ID+`/{z}/{x}/{y}"`) || strings.Contains(w.Body.String(), "glyphs") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 
@@ -341,7 +368,7 @@ func TestMapPackagesEndToEnd(t *testing.T) {
 	if w = req("GET", "/api/maps/tile/"+p.ID+"/1/5/0", "", nil, true); w.Code != 400 {
 		t.Fatal("out-of-range tile:", w.Code)
 	}
-	if w = req("GET", "/api/maps/style/"+p.ID, "", nil, true); w.Code != 200 || !strings.Contains(w.Body.String(), "http://"+host+"/api/maps/tile/") {
+	if w = req("GET", "/api/maps/style/"+p.ID, "", nil, true); w.Code != 200 || !strings.Contains(w.Body.String(), `"//`+host+"/api/maps/tile/") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	raw, _ := os.ReadFile(fixture)

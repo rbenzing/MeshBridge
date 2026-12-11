@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,6 +209,21 @@ func TestMeshCoreContactsAndPaths(t *testing.T) {
 	}
 	if _, ok := pathHops(65, path, 9); ok {
 		t.Fatal("path longer than 64 bytes accepted")
+	}
+}
+
+func TestMeshCoreLongHashesAndTrace(t *testing.T) {
+	// path_len 0x81: one 3-byte hash; the int8 field is negative but the path is known.
+	c := mc.Contact{Key: key(0x66), Role: 2, PathLen: int8(-0x80 + 1), OutPath: "444444" + strings.Repeat("00", 61)}
+	b := FromMeshCore(mc.TopologyEvent{Self: mc.Self{Key: key(0x11)}, Version: 14, Contacts: []mc.Contact{c, {Key: key(0x44), Role: 2, PathLen: -1}}}, now)
+	if len(b.Links) != 2 || b.Links[0].B != key(0x44) || b.Links[1].A != key(0x44) || b.Links[1].B != key(0x66) {
+		t.Fatal(b.Links, b.Rejected)
+	}
+	r := mc.TraceResult{Target: key(0x66), Path: []string{"44", "66", "99"}, TargetIndex: 1, SNR: []float64{6, 4.5, 3}, Final: 7.25}
+	route, back := MeshCoreTraceHops(key(0x11), r, []mc.Contact{{Key: key(0x44)}})
+	if len(route) != 3 || route[1].Node != key(0x44) || *route[1].SNR != 6 || route[2].Node != key(0x66) ||
+		len(back) != 3 || back[1].Node != "hash:99" || *back[1].SNR != 3 || back[2].Node != key(0x11) || *back[2].SNR != 7.25 {
+		t.Fatal(route, back)
 	}
 }
 

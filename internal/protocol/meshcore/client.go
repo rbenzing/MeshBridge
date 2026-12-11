@@ -193,7 +193,7 @@ func (c *Client) push(p []byte) {
 			c.applyAcksLocked(c.acks.confirm(le.Uint32(p[1:5]), le.Uint32(p[5:9]), time.Now()))
 			c.mu.Unlock()
 		}
-	case pushLoginSuccess, pushLoginFail, pushStatusResponse, pushTelemetryResponse:
+	case pushLoginSuccess, pushLoginFail, pushStatusResponse, pushTelemetryResponse, pushTraceData:
 		c.offerRemote(p)
 	}
 }

@@ -3,10 +3,12 @@ package session
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rbenzing/meshbridge/internal/observe"
+	mc "github.com/rbenzing/meshbridge/internal/protocol/meshcore"
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
 	"github.com/rbenzing/meshbridge/internal/transport"
 )
@@ -75,6 +77,81 @@ func TestObservationTrackThroughSession(t *testing.T) {
 	// Another radio sees nothing.
 	if n, _ := store.Nodes("other", "", 0); len(n) != 0 {
 		t.Fatal(n)
+	}
+}
+
+// MeshCore: trace a saved repeater along its stored path and record it; ingest
+// the companion's own (self) telemetry under its own node.
+func TestMeshCoreTraceAndSelfTelemetry(t *testing.T) {
+	store, err := observe.Open(filepath.Join(t.TempDir(), "observations.sqlite3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	m := new(Manager)
+	m.SetObservations("mc", store.Ingest)
+	if err = m.ConnectUsing(context.Background(), transport.Spec{Kind: "simulator", Protocol: "meshcore"}, func(context.Context, transport.Spec) (transport.Link, error) {
+		return mc.SimulateWithRemoteNodes().(transport.Link), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Disconnect()
+	for deadline := time.Now().Add(5 * time.Second); !m.Snapshot(0).Ready; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("not ready")
+		}
+	}
+	self := m.Snapshot(0).MeshCore.Self.Key
+	repeater, peer := strings.Repeat("44", 32), strings.Repeat("22", 32)
+	ctx := context.Background()
+	// Refusals that transmit nothing do not consume the rate limit.
+	for node, want := range map[string]string{peer: "repeater", strings.Repeat("ee", 32): "saved MeshCore contact"} {
+		if _, e := m.Traceroute(ctx, self, node); e == nil || !strings.Contains(e.Error(), want) {
+			t.Fatalf("%s: %v", node[:4], e)
+		}
+	}
+	if _, e := m.Traceroute(ctx, strings.Repeat("00", 32), repeater); e == nil || !strings.Contains(e.Error(), "identity") {
+		t.Fatal("wrong identity accepted:", e)
+	}
+	r, e := m.Traceroute(ctx, self, repeater)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(r.Route) != 3 || r.Route[0].Node != self || r.Route[1].Node != "hash:ab" || *r.Route[1].SNR != 6 || r.Route[2].Node != repeater ||
+		len(r.Back) != 3 || r.Back[2].Node != self || *r.Back[2].SNR != 7.25 {
+		t.Fatalf("%+v", r)
+	}
+	if _, e = m.Traceroute(ctx, self, repeater); e == nil || !strings.Contains(e.Error(), "rate limit") {
+		t.Fatal("rate limit:", e)
+	}
+	if _, e = m.CoreSelfTelemetry(); e != nil {
+		t.Fatal(e)
+	}
+	store.Flush()
+	if routes, _ := store.Routes("mc", repeater, time.Time{}, time.Time{}, 0); len(routes) != 1 {
+		t.Fatal("trace not recorded:", routes)
+	}
+	links, _ := store.Links("mc", time.Time{}, time.Time{}, 0)
+	traced := 0
+	for _, l := range links {
+		if l.Kind == observe.KindTraceroute && l.Confirmed && l.Source == observe.SourceObserver {
+			traced++
+		}
+	}
+	if traced != 4 {
+		t.Fatal("trace links:", links)
+	}
+	metrics, _ := store.Metrics("mc", self)
+	units := map[string]string{}
+	for _, x := range metrics {
+		units[x.Metric] = x.Unit
+	}
+	if units["lpp.1.voltage"] != "V" || units["lpp.1.temperature"] != "°C" {
+		t.Fatal("self telemetry not recorded:", metrics)
+	}
+	nodes, _ := store.Nodes("mc", self[:12], 0)
+	if len(nodes) != 1 || nodes[0].Voltage == nil || *nodes[0].Voltage != 4.12 || nodes[0].Name == "" {
+		t.Fatalf("self node: %+v", nodes)
 	}
 }
 

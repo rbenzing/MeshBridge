@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Fixed v1 format: magic (8), purpose (1), salt (16), nonce (12),
@@ -20,14 +21,21 @@ const recoveryRounds = 600000
 const recoveryHeader = 37
 const recoverySize = recoveryHeader + 32 + 16
 
+// purposes are the encrypted stores whose keys can be backed up. A bundle
+// records its purpose as the 1-based position in this list, so entries are
+// only ever appended. internal/application.KeyFiles maps each to its key file.
+var purposes = []string{"chat", "profiles", "observations"}
+
+// Purposes returns every key purpose, in bundle-byte order.
+func Purposes() []string { return append([]string(nil), purposes...) }
+
 func purposeByte(p string) (byte, error) {
-	switch p {
-	case "chat":
-		return 1, nil
-	case "profiles":
-		return 2, nil
+	for i, v := range purposes {
+		if v == p {
+			return byte(i + 1), nil
+		}
 	}
-	return 0, errors.New("key purpose must be chat or profiles")
+	return 0, errors.New("key purpose must be one of " + strings.Join(purposes, ", "))
 }
 
 // PBKDF2-HMAC-SHA256, one 32-byte output block (RFC 8018).

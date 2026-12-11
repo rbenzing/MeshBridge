@@ -31,6 +31,16 @@ Results (this tree)
     Ran 12 tests, OK, exit 0 (e2e/). One run; the new simulator observation traffic is not chat and
     did not change any asserted message count.
 
+Follow-up ticket (commit 51904fe; merged main 8fa21c0 first)
+  followup-cross-version-and-keys.txt  binaries built from main 8fa21c0 (git archive) and from 51904fe:
+    coordinator-cross-version-compat.py OLD NEW   PASS, exit 0 (chat history and profile written by OLD read by NEW)
+    profiles-cross-version-compat.py OLD NEW      PASS, exit 0 (4 profiles OLD->NEW identical; NEW write read
+                                                  identically by OLD: profiles-aead-v1 format unchanged)
+    key-recovery-cli.py NEW                       PASS, exit 0 (chat, profiles, observations: export, loss refused,
+                                                  wrong passphrase refused, restore, restart)
+  go-test.txt / checks.txt                      re-recorded on 51904fe, all exit 0
+  e2e-followup/                                 test/e2e_browser_chat.py --exe <51904fe binary>
+
 What this does not show
   - No real Meshtastic/MeshCore firmware, NodeDB, NeighborInfo, traceroute, LOG_RX_DATA or telemetry capture.
   - No MapLibre rendering in a browser or WebView2; no desktop UI (built separately against docs/MAPS-TOPOLOGY.md).

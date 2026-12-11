@@ -1,0 +1,108 @@
+MeshBridge QA evidence: runtime-chat-validation (0.6 milestone), browser portion
+================================================================================
+Role: independent QA (agents/08-qa-release.md). Gate status NOT changed by this evidence.
+
+Source
+  Product source: 29ccc7aa8bd61865b3c795c225635a70188c6e00 (main), application version 0.6.20, unmodified.
+  Suite: test/e2e_browser_chat.py + test/e2e/harness.py, added in the commit that contains this file
+  (parent 29ccc7a). Runs were made from this exact working tree (product files unchanged, suite uncommitted).
+
+Environment (all local, no radios attached; simulators only)
+  OS: Windows 11 Pro x64, Microsoft Windows [Version 10.0.26300.9974]
+  Go 1.27.5 windows/amd64 (portable, GOTOOLCHAIN=local); host built by the suite with `go build ./cmd/meshbridge`
+  Python 3.14.10 (scratch venv outside the repo); Playwright for Python 1.66.0 (pinned)
+  Chromium 160.0.8195.19 (Playwright bundled chromium-1259, headless)
+  axe-core 4.14.1 (npm pack axe-core@4.14.1; axe.min.js sha256
+    29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c; not committed; the suite asserts axe.version)
+  Node 24.22.1 (npm, only to fetch axe-core)
+
+Command (run three times, sequentially)
+  PLAYWRIGHT_BROWSERS_PATH=<scratch>/ms-playwright \
+  python test/e2e_browser_chat.py --axe <scratch>/axe.min.js --evidence <scratch>/runN
+  Each test launches the compiled host with -no-browser -profiles/-history on a fresh temporary directory,
+  opens the "Local session:" URL (token in the fragment) and acts through the DOM. The API is read only
+  (GET) for final-state assertions. Hosts are stopped with CTRL_BREAK and must exit 0.
+
+Results (exit codes in exit-codes.txt; per-test detail in runN-results.json; console in runN-console.log)
+  run1 exit 1, run2 exit 1, run3 exit 1: identical outcome in all three runs (8 PASS, 1 FAIL, 0 skipped).
+  No flakiness observed: no test changed outcome between runs; durations varied by <2 s.
+
+  Scenario                                                         run1 run2 run3
+  01 multi-radio isolation (2x Meshtastic + MeshCore at once)      PASS PASS PASS
+  02 Meshtastic channel+direct, out+in, labels, one frame/send      PASS PASS PASS
+  03 MeshCore channel+direct, ACK labels, unknown/ambiguous refused PASS PASS PASS
+  04 history search, unread (per radio + all), mark read,           PASS PASS PASS
+     delete with confirm (dismiss/accept), export page JSON,
+     "(redacted)" settings-report exports
+  05 offline outbox -> host restart -> reconnect (no auto send)     PASS PASS PASS
+     -> explicit release (dismiss then accept); history, deletions
+     and profiles persist across restart; re-added radio ID history
+  06 wrong-radio (protocol switch), same-identity twin radio,      PASS PASS PASS
+     stale identity from a second tab refused
+  07 network identity change (MeshCore slot write via UI) blocks    PASS PASS PASS
+     old draft; reconnect restores proof; release sends once
+  08 accessibility: axe-core on 3 views                             FAIL FAIL FAIL (product defect D1)
+  09 keyboard-only: tab order, visible focus, keyboard send+queue   PASS PASS PASS
+
+What "exactly one frame" means here
+  Structured protocol writes are not logged to the raw console (internal/session/session.go:505-507 logs
+  "tx" only for raw mode), so the browser cannot count frames directly. Exactly-once is asserted from:
+  one outgoing record (live state and history) per send; exactly one simulator response per received frame
+  after a 2.5-3 s settle (Meshtastic echo; MeshCore channel reply; MeshCore direct ACK); MeshCore ACK
+  counters early/duplicate/unknown/late/timedOut/ambiguous/overflowed all 0. Limitation: the Meshtastic
+  receive path drops packets with a repeated (ID, From) (session.go:336-339), so a byte-identical
+  retransmission of the same packet ID would not produce a visible second echo.
+
+Defects found
+  D1 (accessibility, serious, WCAG 4.1.2, axe rule aria-prohibited-attr): aria-label on elements with a
+     generic role: <pre id="log" aria-label="Radio console">, <div id="historyRecords" aria-label="Saved messages">,
+     <div id="messages" aria-label="Messages">, <div id="coreMessages" aria-label="MeshCore messages">
+     (and the same pattern on #bleScanResults). Violation (2 nodes: #log, #historyRecords) when empty in the
+     initial view; reported as "needs review" (3 nodes) when populated. Source: internal/webapp/ui/index.html
+     (single line). Fix direction: give these containers a role (e.g. role="log"/"region"/"list") or use a
+     visible heading / aria-labelledby.
+  D2 (minor UX, not encoded as a failing test): the history composer's client-side error "Invalid hexadecimal
+     node ID" is cleared within about 1 s by the next successful history poll, with no alert. Steps: connect the
+     Meshtastic simulator, Destination type "Direct message", Node ID "xyz", any text, Save to outbox. Observed
+     #historyError text sampled every 0.5 s: present at 0.0 and 0.5 s, empty from 1.0 s, no dialog. Expected: the
+     error stays until the user edits the form, or is also raised via alert() like server errors.
+     Suspected: internal/webapp/ui/history.js:20 (historyFail without alert) + history.js:18
+     (pollHistory clears historyError on every success).
+  Observations (not defects): releasing a MeshCore draft addressed to an unknown full key is refused by the
+  driver before transmission (internal/protocol/meshcore/client.go:360-371) but labelled "send failed or
+  uncertain; review before resending" (conservative, never "delivered"). Server-side history errors are also
+  shown in #historyError only until the next poll; the alert() is the durable channel (history.js:19 comment).
+
+Accessibility details
+  axe-core 4.14.1 default rule set (WCAG 2.x A/AA + best practice), views: initial-disconnected (32 passes),
+  meshtastic-chat-history-outbox (33 passes), meshcore-chat-history (33 passes).
+  Violations by rule: aria-prohibited-attr (serious) x2 in initial-disconnected; none in the other two views.
+  Needs review: aria-prohibited-attr (serious) x3 in each populated view. No other rule IDs reported.
+  Keyboard-only: 36 tab stops from the top of the page to Export page JSON; every focused control matched
+  :focus-visible with a visible outline (2px solid accent, or the UA "auto 1px" ring on #log). Protocol chosen
+  by typing, Connect via Enter, a Meshtastic message sent by Enter (echo received, "submitted to transport"),
+  an outbox draft saved by Enter. No keyboard trap observed. Tab order is in runN-results.json.
+
+Gate items NOT covered by this evidence (cannot be covered with the simulators / browser host)
+  1. Native desktop / WebView2 end-to-end runs (desktop UI, native export/save dialogs, native notifications).
+  2. Physical radios and real firmware interoperability (Meshtastic and MeshCore), real RF delivery, real ACK
+     timing, lawful region settings.
+  3. Meshtastic routing ACK and routing-error labels ("radio routing acknowledgment", "routing error N"): the
+     simulator never sends a routing reply for text packets.
+  4. MeshCore ACK timeout / late / duplicate / unknown-ACK labels: the simulator's ackMode knob is reachable
+     only from Go tests, not from the UI.
+  5. Incoming Meshtastic channel (group) messages: the simulator echoes every text as a direct packet to the
+     local node; incoming MeshCore direct messages: the simulator never originates them.
+  6. Meshtastic network-identity change through the UI: channel and LoRa settings are read-only in the browser
+     UI (only display/device/position/power are editable), so only the MeshCore path (slot write) was exercised.
+  7. Restart while a send is "dispatching"/"submitting" (becomes "send outcome uncertain after restart"):
+     not reachable deterministically through the UI.
+  8. In-flight delete rejection: not reachable through the UI (no delete button is shown for in-flight records).
+  9. Assistive-technology runs (screen readers), colour-contrast review beyond axe, and non-Chromium browsers.
+ 10. Byte-identical retransmission detection for Meshtastic (see "What exactly one frame means").
+
+Redaction
+  Logs and results pass through test/e2e/harness.py redact(): 64-hex strings (session token; this also masks
+  simulator public keys) -> <token>, home directory -> <home>, user name -> <user>. All message text is
+  synthetic test content. The only key material in the suite is a synthetic simulator channel key; the test
+  asserts that it does not appear in the page after writing.

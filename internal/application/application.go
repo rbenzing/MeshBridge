@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.20"
+const Version = "0.6.21"
 
 type Application struct {
 	hub           *radios.Hub

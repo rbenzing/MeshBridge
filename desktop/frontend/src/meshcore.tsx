@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useCallback} from 'react';
-import {api,save,ask,message,contactRoles,remoteRoles,maxRemotePasswordBytes,utf8Bytes,remoteTimeoutSeconds,remoteError,advertWarning,repeatOrderWarning,Core,CoreCapabilities,CoreTuning,AutoAdd,CustomVar,RadioOptions,Diagnostics,ContactDetail,RemoteCapabilities,RemoteSession,RemoteSetting,RemoteValue,RemoteTelemetry} from './api';
+import {api,save,ask,message,strandRiskWarning,contactRoles,remoteRoles,maxRemotePasswordBytes,utf8Bytes,remoteTimeoutSeconds,remoteError,advertWarning,repeatOrderWarning,Core,CoreCapabilities,CoreTuning,AutoAdd,CustomVar,RadioOptions,Diagnostics,ContactDetail,RemoteCapabilities,RemoteSession,RemoteSetting,RemoteValue,RemoteTelemetry,PasswordKind} from './api';
 import {Run,Field,Check,Records,Item,Status,useMounted,useLongOp} from './ui';
 
 type Props={radio:string;core:Core;run:Run;busy:boolean};
@@ -22,7 +22,7 @@ export function CoreAdmin({radio,core,run,busy}:Props){
   <section aria-labelledby="mc-admin-title"><h2 id="mc-admin-title">MeshCore local administration</h2>
    <p>Companion protocol v{caps.version}{caps.known?'':' (not validated: administration disabled)'}. Each change rereads the radio, checks the value you read, asks for confirmation and verifies by readback.</p>
   </section>
-  <TuningPanel {...p}/><AutoAddPanel {...p}/><CustomVarsPanel {...p}/><RadioOptionsPanel {...p}/><DiagnosticsPanel {...p}/><AdvertPanel {...p}/><ContactPanel {...p}/>
+  <TuningPanel {...p}/><AutoAddPanel {...p}/><CustomVarsPanel {...p}/><RadioOptionsPanel {...p}/><DiagnosticsPanel {...p}/><SelfTelemetryPanel {...p}/><AdvertPanel {...p}/><ContactPanel {...p}/>
  </>;
 }
 type AdminProps=Props&{caps:CoreCapabilities};
@@ -176,18 +176,49 @@ export function RemoteAdmin({radio,core}:{radio:string;core:Core}){
    {telemetry.undecoded>0&&<Item>{telemetry.undecoded} record(s) used an unsupported encoding and are not shown.</Item>}</Records>}
   <h3>Remote settings (allowlisted)</h3>
   {!caps?.cli&&<p className="muted">Remote settings need an admin login to a supported repeater or room server{caps?.reason?` (${caps.reason})`:''}.</p>}
-  <form onSubmit={e=>{e.preventDefault();if(!got||!spec)return;const expected=got.value,name=got.name,next=value;void op.start('Setting '+name,async()=>{if(!await ask(`Change ${name} on remote node ${target?.name||selected.slice(0,12)} from "${expected}" to "${next}"?`))return;const v=await api<RemoteValue>('meshcore/remote/set',radio,{identity,key:selected,name,expected,value:next,confirm:true});if(mounted.current){setGot(v);setValue(v.value);setResult(`Verified ${v.name} = ${v.value}`)}})}}>
+  <form onSubmit={e=>{e.preventDefault();if(!got||!spec)return;const expected=got.value,name=got.name,next=value;void op.start('Setting '+name,async()=>{if(!await ask(`Change ${name} on remote node ${target?.name||selected.slice(0,12)} from "${expected}" to "${next}"?`))return;const strand=!!spec.strandRisk;if(strand&&!await ask(strandRiskWarning(name,target?.name||selected.slice(0,12))))return;const v=await api<RemoteValue>('meshcore/remote/set',radio,{identity,key:selected,name,expected,value:next,confirm:true,...(strand?{acceptStrandRisk:true}:{})});if(mounted.current){setGot(v);setValue(v.value);setResult(`Verified ${v.name} = ${v.value}${v.pending?` · Pending: ${v.pending}`:''}`)}})}}>
    <Field label="Setting"><select value={spec?.name??''} disabled={busy||!caps?.cli} onChange={e=>{setSetting(e.target.value);setGot(undefined)}}>{roleSpecs.map(s=><option key={s.name} value={s.name}>{s.name}{s.writable?'':' (read only)'}</option>)}</select></Field>
    <button type="button" disabled={busy||!caps?.cli||!spec} onClick={()=>{const name=spec!.name;void op.start('Reading '+name,async()=>{const v=await api<RemoteValue>('meshcore/remote/get',radio,{identity,key:selected,name});if(mounted.current){setGot(v);setValue(v.value);setResult(`${v.name} = ${v.value}`)}})}}>Get value</button>
    {got&&spec&&got.name===spec.name&&spec.writable&&<><RemoteValueInput spec={spec} value={value} disabled={busy} onChange={setValue}/><button disabled={busy||value===got.value}>Set and verify</button></>}
   </form>
+  {spec?.strandRisk&&<p className="warning" role="note">{spec.name} carries a strand risk: the node is reachable only over RF. A native confirmation is required.</p>}
+  {spec?.pending&&<p className="muted">{spec.name}: {spec.pending}</p>}
+  <RemotePassword radio={radio} identity={identity} nodeKey={selected} role={caps?.role} admin={!!caps?.session?.admin} op={op} onDone={setResult} mounted={mounted}/>
   {sessions&&<><h3>Sessions on this connection</h3><Records label="Remote sessions">{sessions.length?sessions.map(s=><Item key={s.key}>{s.name||s.key.slice(0,12)} · {s.role} · {s.accessLevel}{s.admin?' · admin':''}{s.legacy?' · legacy':''} · since {new Date(s.loggedInAt*1000).toLocaleTimeString()}</Item>):<Item>No remote sessions.</Item>}</Records></>}
  </section>;
 }
 
 function RemoteValueInput({spec,value,disabled,onChange}:{spec:RemoteSetting;value:string;disabled:boolean;onChange:(v:string)=>void}){
  const label=`New value for ${spec.name}`;
+ if(spec.kind==='coordinate')return <Field label={label}><input type="number" min={-(spec.max??180)} max={spec.max??180} step="any" required disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}/></Field>;
+ if(spec.kind==='radio')return <Field label={`${label} (freq MHz,bw kHz,sf,cr)`}><input pattern="^[0-9.]+,[0-9.]+,[0-9]+,[0-9]+$" required disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}/></Field>;
  if(spec.kind==='enum'||spec.kind==='onoff')return <Field label={label}><select value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}>{(spec.kind==='onoff'?['on','off']:spec.options??[]).map(o=><option key={o} value={o}>{o}</option>)}</select></Field>;
  if(spec.kind==='int'||spec.kind==='decimal')return <Field label={label}><input type="number" min={spec.zeroAllowed?0:spec.min} max={spec.max} step={spec.step||(spec.kind==='int'?1:'any')} required disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}/></Field>;
  return <Field label={label}><input maxLength={spec.max||64} disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}/></Field>;
+}
+
+/** The companion's own sensors (GET meshcore/telemetry; v6+, may include GPS). */
+function SelfTelemetryPanel({radio,run,busy,caps}:AdminProps){
+ const g=gate(caps,!!caps.selfTelemetry,6);const [t,setT]=useState<RemoteTelemetry>();
+ return <section aria-labelledby="self-telemetry-title"><h3 id="self-telemetry-title">Self telemetry</h3><Disabled g={g}/>
+  <button disabled={busy||!g.ok} onClick={()=>run(async()=>{setT(await api<RemoteTelemetry>('meshcore/telemetry',radio))})}>Read self telemetry</button>
+  {t&&<Records label="Self telemetry">{(t.records??[]).map((r,i)=><Item key={i}>Channel {r.channel} · {r.name}: {r.values.join(', ')}</Item>)}
+   {!(t.records??[]).length&&<Item>No decodable telemetry records.</Item>}
+   {t.undecoded>0&&<Item>{t.undecoded} record(s) used an unsupported encoding and are not shown.</Item>}</Records>}
+ </section>;
+}
+
+/** Sets a remote node password (admin session required). The password is cleared on submit and never shown. */
+function RemotePassword({radio,identity,nodeKey,role,admin,op,onDone,mounted}:{radio:string;identity:string;nodeKey:string;role?:string;admin:boolean;op:ReturnType<typeof useLongOp>;onDone:(s:string)=>void;mounted:{current:boolean}}){
+ const [kind,setKind]=useState<PasswordKind>('guest'),[password,setPassword]=useState('');
+ const kinds:PasswordKind[]=role==='room'?['admin','guest']:['admin','guest','read-only'];
+ const busy=!!op.pending;
+ const submit=()=>{const body={identity,key:nodeKey,kind,password,confirm:true};setPassword('');
+  void op.start('Setting the '+kind+' password',async()=>{if(!await ask(`Set the ${kind} password on this remote node? The new password is sent once over RF and is not stored or shown by MeshBridge.`))return;await api('meshcore/remote/password',radio,body);if(mounted.current)onDone(`The ${kind} password was set (not shown).`)})};
+ return <form onSubmit={e=>{e.preventDefault();submit()}}><h3>Remote passwords</h3>
+  {!admin&&<p className="muted">Requires an admin login to this node.</p>}
+  <Field label="Password to set"><select value={kinds.includes(kind)?kind:'guest'} disabled={busy||!admin} onChange={e=>setKind(e.target.value as PasswordKind)}>{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></Field>
+  <Field label="New remote password"><input type="password" autoComplete="new-password" value={password} disabled={busy||!admin} onChange={e=>setPassword(e.target.value)}/></Field>
+  <button disabled={busy||!admin}>Set remote password</button>
+ </form>;
 }

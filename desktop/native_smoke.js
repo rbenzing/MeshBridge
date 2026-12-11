@@ -245,6 +245,7 @@
   await setCheck('Client repeat (v9+)',true);await click('Apply client repeat and verify');
   await wait('client repeat refused on a disallowed frequency',()=>alertText().includes('current frequency is not an allowed client repeat frequency'));
   await click('Read diagnostics');await wait('diagnostics',()=>section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'));
+  await click('Read self telemetry');await wait('self telemetry',()=>section('Self telemetry')?.querySelector('[aria-label="Self telemetry"]')?.textContent.includes('21.5'));
   await click('Send advert (zero-hop)');await waitIn('Send advertisement','Advert sent (zero-hop)');
   await click('Export this radio’s advert card');await waitIn('Send advertisement','This radio’s advert card exported');
   await fill('Saved contact','22'.repeat(32));await click('Read contact');await waitIn('Contact detail','Demo peer');
@@ -286,6 +287,17 @@
   if(document.body.textContent.includes('sim-admin'))throw Error('Password echoed in the UI');
   await click('Request status',section(remote));await wait('status',()=>contains(remote,'Status received')&&section(remote).querySelector('[aria-label="Remote status"]')?.textContent.includes('batteryMV'),60000);
   await click('Request telemetry',section(remote));await wait('telemetry',()=>contains(remote,'Telemetry received')&&section(remote).querySelector('[aria-label="Remote telemetry"]')?.textContent.includes('Channel 1'),60000);
+  // Strand-risk setting: native strand-risk confirmation, then the deferred effect is shown.
+  await fill('Setting','radio');await waitIn(remote,'carries a strand risk');await click('Get value',section(remote));
+  await wait('radio read',()=>[...section(remote).querySelectorAll('[role=status]')].some(e=>e.textContent.startsWith('radio = ')),60000);
+  await fill('New value for radio (freq MHz,bw kHz,sf,cr)','915.0,250,11,5',section(remote));await click('Set and verify',section(remote));
+  await wait('radio set with pending note',()=>contains(remote,'Verified radio =')&&contains(remote,'Pending:'),60000);
+  if(!(await window.go.main.SmokeControl.LastPrompt()).includes('STRAND RISK'))throw Error('Strand-risk set without its confirmation');
+  // Remote password: sent once, cleared on submit, never echoed.
+  await fill('Password to set','read-only');await fill('New remote password','smoke-ro-pass');await click('Set remote password',section(remote));
+  if(field('New remote password')?.value)throw Error('Remote password input not cleared');
+  await wait('password set',()=>contains(remote,'The read-only password was set (not shown).'),60000);
+  if(document.body.textContent.includes('smoke-ro-pass'))throw Error('Remote password echoed');
   await fill('Setting','advert.interval');await click('Get value',section(remote));await wait('remote get',()=>contains(remote,'advert.interval = 120'),60000);
   await fill('New value for advert.interval',240);await click('Set and verify',section(remote));
   await wait('remote set',()=>contains(remote,'Verified advert.interval = 240'),60000);

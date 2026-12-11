@@ -100,9 +100,9 @@ func TestRoutingCorrelation(t *testing.T) {
 		from, to, channel byte
 		want              string
 	}{
-		{"matching", 2, 1, 0, "radio routing acknowledgment"},
+		{"matching", 2, 1, 0, StatusDestinationAck},
 		{"wrong recipient", 2, 3, 0, "submitted to transport"},
-		{"wrong sender", 3, 1, 0, "submitted to transport"},
+		{"other sender is a relay: implicit ACK", 3, 1, 0, StatusImplicitAck},
 		{"wrong channel", 2, 1, 1, "submitted to transport"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -63,7 +63,8 @@ type State struct {
 }
 type Store struct {
 	mu         sync.Mutex
-	path, lock string
+	path       string
+	lock       *storage.Lock
 	state      State
 	index      map[string]int
 	closed     bool
@@ -97,10 +98,11 @@ func (s *Store) acquire() error {
 	if e := os.MkdirAll(filepath.Dir(s.path), 0700); e != nil {
 		return e
 	}
-	s.lock = s.path + ".lock"
-	if e := os.Mkdir(s.lock, 0700); e != nil {
-		return fmt.Errorf("history lock (another instance or stale lock): %w", e)
+	l, e := storage.AcquireLock(s.path + ".lock")
+	if e != nil {
+		return fmt.Errorf("history lock: %w", e)
 	}
+	s.lock = l
 	return nil
 }
 func Open(path string) (*Store, error) {
@@ -217,8 +219,8 @@ func (s *Store) Close() error {
 	if s.db != nil {
 		e = s.db.Close()
 	}
-	if s.lock != "" {
-		e = errors.Join(e, os.Remove(s.lock))
+	if s.lock != nil {
+		e = errors.Join(e, s.lock.Release())
 	}
 	return e
 }

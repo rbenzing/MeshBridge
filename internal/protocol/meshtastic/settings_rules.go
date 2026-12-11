@@ -419,7 +419,7 @@ func channelRules() map[string]rule {
 		"settings.downlink_enabled":                   edit("injects MQTT traffic into the mesh"),
 		"settings.module_settings.position_precision": rangeRule(0, 32, "bits of location precision (0 = no position, 32 = full)"),
 		"settings.module_settings.is_muted":           edit(""),
-		"role":                                        edit("slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY"),
+		"role":                                        edit("slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default, Channels.cpp:228-241) needs an explicit settings.psk; an empty key uses the primary key (Channels.cpp:221-224)"),
 	}
 }
 
@@ -478,6 +478,18 @@ func checkChannel(m protoreflect.Message, changed map[string]bool) error {
 	}
 	if c.GetIndex() != 0 && c.GetRole() == pb.Channel_PRIMARY {
 		return errors.New("only channel 0 may be PRIMARY")
+	}
+	// Firmware key selection (Channels::getKey, Channels.cpp:208-256): an
+	// empty PSK on a SECONDARY channel uses the primary channel's key
+	// (L221-224); a one-byte PSK 0 disables encryption (L233-234) and 1–10
+	// select the publicly known default key (L235-241). Enabling a slot whose
+	// stored key is one byte would therefore create an unencrypted or
+	// public-key channel the operator never chose; require an explicit key.
+	if psk := c.GetSettings().GetPsk(); c.GetRole() == pb.Channel_SECONDARY && !changed["settings.psk"] && len(psk) == 1 {
+		if psk[0] == 0 {
+			return errors.New("enabling this channel with its stored key would make it unencrypted (one-byte key 0); set an explicit settings.psk (allowSecrets)")
+		}
+		return fmt.Errorf("enabling this channel with its stored key would use the publicly known default key #%d; set an explicit settings.psk (allowSecrets)", psk[0])
 	}
 	return nil
 }

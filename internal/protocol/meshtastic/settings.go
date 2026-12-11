@@ -89,6 +89,8 @@ type SectionInfo struct {
 	// Firmware is the v2.7.26 reboot/Bluetooth behaviour on set (nil for
 	// sections MeshBridge cannot write).
 	Firmware *FirmwareEffect `json:"firmware,omitempty"`
+	// Fields describes every field (types, access, enum options, bounds).
+	Fields []FieldMeta `json:"fields"`
 }
 
 // Sections lists every settings section in schema order: config.*, module.*,
@@ -96,7 +98,7 @@ type SectionInfo struct {
 func Sections() []SectionInfo {
 	out := make([]SectionInfo, 0, len(sectionsOrder))
 	for _, s := range sectionsOrder {
-		info := SectionInfo{ID: s.id, Access: s.access, Note: s.note}
+		info := SectionInfo{ID: s.id, Access: s.access, Note: s.note, Fields: s.fieldMetas()}
 		if e, err := FirmwareEffectOf(s.id); err == nil {
 			info.Firmware = &e
 		}
@@ -174,11 +176,8 @@ func (s *sectionDef) parse(payload []byte) (proto.Message, protoreflect.Message,
 
 // FieldValue is one decoded leaf field of a section.
 type FieldValue struct {
-	Path     string `json:"path"`
-	Type     string `json:"type"`
-	Access   Access `json:"access"`
-	Secret   bool   `json:"secret,omitempty"`
-	Redacted bool   `json:"redacted,omitempty"`
+	FieldMeta
+	Redacted bool `json:"redacted,omitempty"`
 	// Set reports whether a secret field holds a non-empty value; it is the
 	// only information exported about a redacted secret.
 	Set   bool `json:"set,omitempty"`
@@ -218,7 +217,7 @@ func (s *sectionDef) view(m protoreflect.Message, opt ViewOptions) SectionView {
 	v := SectionView{Section: s.id, Fields: []FieldValue{}}
 	walkLeaves(s.message(), "", func(path string, chain []protoreflect.FieldDescriptor) {
 		r := s.rule(path)
-		fv := FieldValue{Path: path, Type: typeName(chain[len(chain)-1]), Access: r.access, Secret: r.secret}
+		fv := FieldValue{FieldMeta: meta(path, chain[len(chain)-1], r)}
 		value, present := leafValue(m, chain)
 		if r.secret {
 			fv.Set = present
@@ -473,7 +472,7 @@ func convertValue(fd protoreflect.FieldDescriptor, r rule, v any) (protoreflect.
 		} else if n, e := integer(v); e == nil && n >= math.MinInt32 && n <= math.MaxInt32 {
 			ev = fd.Enum().Values().ByNumber(protoreflect.EnumNumber(n))
 		}
-		if ev == nil || deprecated(ev.Options()) || !r.allowsEnum(ev.Number()) {
+		if ev == nil || !r.enumAllowed(ev) {
 			return protoreflect.Value{}, fmt.Errorf("value %v is not an allowed %s", v, fd.Enum().Name())
 		}
 		return protoreflect.ValueOfEnum(ev.Number()), nil
@@ -527,13 +526,8 @@ func convertValue(fd protoreflect.FieldDescriptor, r rule, v any) (protoreflect.
 	if e != nil {
 		return protoreflect.Value{}, e
 	}
-	var lo, hi int64
-	switch fd.Kind() {
-	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		lo, hi = 0, math.MaxUint32
-	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		lo, hi = math.MinInt32, math.MaxInt32
-	default:
+	lo, hi, ok := intRange(fd.Kind())
+	if !ok {
 		return protoreflect.Value{}, fmt.Errorf("%s fields cannot be edited", fd.Kind())
 	}
 	if n < lo || n > hi || !r.allowsInt(n) {

@@ -548,7 +548,7 @@ No fields.
 | `settings.downlink_enabled` | 6 | bool | yes | editable |  |  | injects MQTT traffic into the mesh |
 | `settings.module_settings.position_precision` | 1 | uint32 | yes | editable |  | 0–32 | bits of location precision (0 = no position, 32 = full) |
 | `settings.module_settings.is_muted` | 2 | bool | yes | editable |  |  |  |
-| `role` | 3 | enum Role | yes | editable |  | DISABLED, PRIMARY, SECONDARY | slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY |
+| `role` | 3 | enum Role | yes | editable |  | DISABLED, PRIMARY, SECONDARY | slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default, Channels.cpp:228-241) needs an explicit settings.psk; an empty key uses the primary key (Channels.cpp:221-224) |
 
 ## owner
 

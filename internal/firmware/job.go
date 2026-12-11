@@ -50,10 +50,13 @@ type job struct {
 	key  string
 	done chan struct{}
 
-	mu      sync.Mutex
-	st      Status
-	cancel  bool
-	regions []*region
+	mu     sync.Mutex
+	st     Status
+	cancel bool
+
+	// Owned by the job goroutine.
+	regions      []*region
+	linesTouched bool // a reset sequence was driven on DTR/RTS
 }
 
 type result struct {

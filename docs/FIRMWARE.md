@@ -153,7 +153,7 @@ Job phases: `starting` → `entering-bootloader` → `syncing` → `detecting-ch
 
 Cancellation: before the first erase the job stops at the next command boundary, resets the device back to its firmware and nothing has been written. Once a region's erase has begun the job completes that region (stopping inside it would leave it half-erased), verifies what it wrote and stops; for a one-region update this means the update finishes. Verification and reset are never cancelled. A UF2 copy stops between 32 KiB chunks and the status says the application is probably partly overwritten.
 
-After a failure during writing MeshBridge does not reset the device (it would boot an incomplete image); it stays in ROM download mode if powered.
+If the ROM loader never answers, automatic-reset jobs pulse the reset line so the device restarts into its previous firmware. After a refusal or cancellation before writing, the device is reset the same way (manual mode leaves the reset to the operator). After a failure during writing MeshBridge does not reset the device (it would boot an incomplete image); it stays in ROM download mode if powered.
 
 ## 5. Recovery
 

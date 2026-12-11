@@ -115,7 +115,11 @@ type io0Event struct {
 	low bool
 }
 
-const enDelay = 5 * time.Millisecond
+// enDelay is the simulated RC delay on EN. It is shorter than the 50 ms
+// esptool waits before releasing GPIO0 but long enough that scheduling jitter
+// between two consecutive line writes (for example under the race detector)
+// does not change the sampled boot mode.
+const enDelay = 25 * time.Millisecond
 
 var _ firmware.Port = (*ROM)(nil)
 

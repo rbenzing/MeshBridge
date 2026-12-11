@@ -175,6 +175,7 @@ func (j *job) connect(c *romClient, ln *lines, style resetStyle) (bool, error) {
 			return false, &portError{err}
 		}
 		var err error
+		j.linesTouched = true
 		if style == resetUSBJTAG {
 			err = usbJTAGReset(ln)
 		} else {
@@ -393,8 +394,16 @@ func (j *job) espStopped(err error, inROM bool, ln *lines, style resetStyle) res
 	res := result{state: state, code: code, detail: detail, recovery: j.espRecovery(), verified: j.verifiedList()}
 	if !anyBegun {
 		switch {
+		case !inROM && !j.linesTouched:
+			res.device = "Nothing was written and the device was not reset; it is still in the state it was in before the job (its previous firmware, or download mode if it was put there by hand)."
+		case !inROM && style != resetNone:
+			if rerr := hardReset(ln); rerr != nil {
+				res.device = "Nothing was written. The device did not answer the ROM loader, and pulsing its reset line failed (" + rerr.Error() + "); press its RESET button or reconnect USB."
+			} else {
+				res.device = "Nothing was written. The device did not answer the ROM loader; MeshBridge pulsed its reset line so it should restart into its previous firmware. If it does not, press its RESET button or reconnect USB."
+			}
 		case !inROM:
-			res.device = "Nothing was written. The device did not reach the ROM loader; it is probably still running its previous firmware, or it is held in reset or download mode. Press its RESET button or reconnect USB."
+			res.device = "Nothing was written. The device did not answer the ROM loader: check that it is held in download mode (hold BOOT, press and release RESET, release BOOT) and retry, or press RESET to return to its previous firmware."
 		case style == resetNone:
 			res.device = "Nothing was erased or written. The device is still in ROM download mode; press its RESET button to return to the previous firmware."
 		default:

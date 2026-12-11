@@ -216,7 +216,7 @@ func operatorEntersDownloadMode(dev *firmwaresim.ROM) {
 	time.Sleep(10 * time.Millisecond)
 	dev.SetDTR(true)
 	dev.SetRTS(false)
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(80 * time.Millisecond) // keep BOOT held past the strapping sample
 	dev.SetDTR(false)
 }
 
@@ -225,13 +225,13 @@ func TestESPRefusalsWriteNothing(t *testing.T) {
 	otherTable := firmwaresim.Heltec8MB()
 	otherTable[2].Size = 0x300000
 	cases := []struct {
-		name  string
-		dev   func() *firmwaresim.ROM
-		state fw.State
-		code  fw.Code
-		inROM bool
+		name      string
+		dev       func() *firmwaresim.ROM
+		state     fw.State
+		code      fw.Code
+		resetBack bool // the device must end up running its previous firmware
 	}{
-		{"no sync", func() *firmwaresim.ROM { return heltecDevice(firmwaresim.ESP32S3, firmwaresim.Faults{NoSync: true}) }, fw.StateFailed, fw.CodeNoSync, false},
+		{"no sync", func() *firmwaresim.ROM { return heltecDevice(firmwaresim.ESP32S3, firmwaresim.Faults{NoSync: true}) }, fw.StateFailed, fw.CodeNoSync, true},
 		{"reset lines ignored", func() *firmwaresim.ROM {
 			return heltecDevice(firmwaresim.ESP32S3, firmwaresim.Faults{IgnoreReset: true})
 		}, fw.StateFailed, fw.CodeNoSync, false},
@@ -287,7 +287,7 @@ func TestESPRefusalsWriteNothing(t *testing.T) {
 			if !strings.HasPrefix(st.DeviceState, "Nothing") {
 				t.Fatalf("device state %q", st.DeviceState)
 			}
-			if tc.inROM {
+			if tc.resetBack {
 				if b := dev.Boots(); len(b) == 0 || b[len(b)-1] != "app" {
 					t.Fatalf("device not reset back to its firmware: boots %v", b)
 				}

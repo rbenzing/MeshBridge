@@ -57,6 +57,8 @@ try {
       # Positive control: the marker search must detect the harness when it is present.
       $found = Get-SmokeMarkers $smoke
       if ($found.Count -ne $SmokeMarkers.Count) { throw "Smoke executable is missing harness markers; the production check is not meaningful" }
+      # License-clean PMTiles package (BSD-3 fixture, see its PROVENANCE) for the real map import.
+      $env:MESHBRIDGE_SMOKE_PMTILES = (Resolve-Path '../internal/maps/testdata/test_fixture_1.pmtiles').Path
       $process = Start-Process $smoke -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
       $null = $process.Handle # keep the handle open so ExitCode is available after exit
       $exited = $process.WaitForExit(600000)

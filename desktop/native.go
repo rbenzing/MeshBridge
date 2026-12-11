@@ -80,6 +80,8 @@ func exportFormat(kind, contents string) (filename, pattern string, err error) {
 
 var observeExports = map[string]string{"observe-geojson": "geojson", "observe-kml": "kml", "observe-csv": "csv"}
 
+const mapImportTitle = "Import an offline map package"
+
 // ImportMapPackage asks the user for an offline map package (PMTiles) with a
 // native open dialog and stores a validated copy; the chosen file is never
 // modified. The renderer never sees or chooses a path. It returns the stored
@@ -99,7 +101,7 @@ func (d *Desktop) ImportMapPackage() (string, error) {
 	if a == nil {
 		return "", errors.New("desktop application not ready")
 	}
-	path, err := d.dialogs.open(ctx, wruntime.OpenDialogOptions{Title: "Import an offline map package", Filters: []wruntime.FileFilter{{DisplayName: "PMTiles map package (*.pmtiles)", Pattern: "*.pmtiles"}}})
+	path, err := d.dialogs.open(ctx, wruntime.OpenDialogOptions{Title: mapImportTitle, Filters: []wruntime.FileFilter{{DisplayName: "PMTiles map package (*.pmtiles)", Pattern: "*.pmtiles"}}})
 	if err != nil || path == "" {
 		return "", err
 	}

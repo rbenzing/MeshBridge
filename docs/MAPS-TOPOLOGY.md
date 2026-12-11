@@ -218,5 +218,4 @@ None of this traffic is chat, so the browser chat suite's message counts are unc
 
 - Simulator and synthetic-fixture evidence only. No Meshtastic or MeshCore hardware has been used: no real NodeDB, NeighborInfo, traceroute, LOG_RX_DATA or telemetry capture has been tested. Real firmware may omit `hop_start`, `rx_time` or neighbour timestamps; those cases fall back as documented above.
 - MeshCore traceroute covers saved repeaters with a stored path only (see Traceroute), and has been run only against the simulator. Self and remote telemetry are recorded only when the user requests them; MeshBridge does not poll.
-- This change has no user interface; the desktop and browser UIs are built separately against this contract.
-- MapLibre rendering of these styles and tiles has not been exercised in a browser or WebView2 by this change.
+- User interface: the shared views in `desktop/frontend/src/observe/` (both front ends) use this contract; see `desktop/PARITY.md`. MapLibre renders the vector style of the BSD-3 test fixture offline in Chromium (`test/observe_ui_smoke.py`) and WebView2 (native smoke); no real basemap extract and no raster package have been rendered.

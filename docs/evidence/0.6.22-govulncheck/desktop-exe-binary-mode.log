@@ -1,0 +1,155 @@
+=== Symbol Results ===
+
+Vulnerability #1: GO-2026-7052
+    Excessive CPU usage in ReverseProxy when forwarding many trailers in
+    net/http/httputil
+  More info: https://pkg.go.dev/vuln/GO-2026-7052
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.64.0
+    Vulnerable symbols found:
+      #1: http2.responseWriterState.declareTrailer
+      #2: http2.responseWriterState.promoteUndeclaredTrailers
+      #3: http2.responseWriterState.writeChunk
+
+Vulnerability #2: GO-2026-7051
+    Excessive CPU consumption in IDNA processing in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-7051
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.64.0
+    Vulnerable symbols found:
+      #1: idna.Profile.ToASCII
+      #2: idna.Profile.ToASCII
+      #3: idna.Profile.ToUnicode
+      #4: idna.Profile.ToUnicode
+      #5: idna.ToASCII
+      Use '-show traces' to see the other 3 found symbols
+
+Vulnerability #3: GO-2026-6866
+    Check all ancestor namespace transitions when rendering raw text in html in
+    golang.org/x/net
+  More info: https://pkg.go.dev/vuln/GO-2026-6866
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.62.0
+    Vulnerable symbols found:
+      #1: html.Render
+
+Vulnerability #4: GO-2026-6860
+    Avoid quadratic complexity when coalescing text nodes in html in
+    golang.org/x/net
+  More info: https://pkg.go.dev/vuln/GO-2026-6860
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.62.0
+    Vulnerable symbols found:
+      #1: html.Parse
+      #2: html.ParseFragment
+      #3: html.ParseFragmentWithOptions
+      #4: html.ParseWithOptions
+
+Vulnerability #5: GO-2026-6629
+    Panic parsing crafted input in x/text/secure/precis in golang.org/x/text
+  More info: https://pkg.go.dev/vuln/GO-2026-6629
+  Module: golang.org/x/text
+    Found in: golang.org/x/text@v0.39.0
+    Fixed in: golang.org/x/text@v0.41.0
+    Vulnerable symbols found:
+      #1: precis.Profile.Append
+      #2: precis.Profile.AppendCompareKey
+      #3: precis.Profile.Bytes
+      #4: precis.Profile.Compare
+      #5: precis.Profile.CompareKey
+      Use '-show traces' to see the other 6 found symbols
+
+Vulnerability #6: GO-2026-6617
+    HTTP/2 server crash due to HPACK encoder race in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6617
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Vulnerable symbols found:
+      #1: http2.ClientConn.Close
+      #2: http2.ClientConn.Close
+      #3: http2.ClientConn.Close
+      #4: http2.ClientConn.Close
+      #5: http2.ClientConn.Ping
+      Use '-show traces' to see the other 323 found symbols
+
+Vulnerability #7: GO-2026-6612
+    Double flow control refund on HTTP/2 server streams in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6612
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Vulnerable symbols found:
+      #1: http2.ClientConn.Close
+      #2: http2.ClientConn.Close
+      #3: http2.ClientConn.Close
+      #4: http2.ClientConn.Close
+      #5: http2.ClientConn.Ping
+      Use '-show traces' to see the other 323 found symbols
+
+Vulnerability #8: GO-2026-6611
+    Excessive CPU consumption from repeated initial window changes in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6611
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Vulnerable symbols found:
+      #1: http2.ClientConn.Close
+      #2: http2.ClientConn.Close
+      #3: http2.ClientConn.Close
+      #4: http2.ClientConn.Close
+      #5: http2.ClientConn.Ping
+      Use '-show traces' to see the other 328 found symbols
+
+Vulnerability #9: GO-2026-6610
+    HTTP/2 transport accepts malformed framing-related headers in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6610
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Vulnerable symbols found:
+      #1: http2.Transport.NewClientConn
+      #2: http2.Transport.NewClientConn
+      #3: http2.Transport.NewClientConn
+      #4: http2.Transport.NewClientConn
+      #5: http2.Transport.NewClientConn
+      Use '-show traces' to see the other 35 found symbols
+
+Vulnerability #10: GO-2026-6603
+    HTTP/2 server memory exhaustion due to Trailer headers in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6603
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.60.0
+    Vulnerable symbols found:
+      #1: http2.ClientConn.Close
+      #2: http2.ClientConn.Close
+      #3: http2.ClientConn.Close
+      #4: http2.ClientConn.Close
+      #5: http2.ClientConn.Ping
+      Use '-show traces' to see the other 323 found symbols
+
+Vulnerability #11: GO-2026-5026
+    Invoking failure to reject ASCII-only Punycode-encoded labels in
+    golang.org/x/net/idna
+  More info: https://pkg.go.dev/vuln/GO-2026-5026
+  Module: golang.org/x/net
+    Found in: golang.org/x/net@v0.56.0
+    Fixed in: golang.org/x/net@v0.57.0
+    Vulnerable symbols found:
+      #1: idna.Profile.ToASCII
+      #2: idna.Profile.ToASCII
+      #3: idna.Profile.ToUnicode
+      #4: idna.Profile.ToUnicode
+      #5: idna.ToASCII
+      Use '-show traces' to see the other 3 found symbols
+
+Your code is affected by 11 vulnerabilities from 2 modules.
+This scan found no other vulnerabilities in packages you import or modules you
+require.
+Use '-show verbose' for more details.
+exit status 3

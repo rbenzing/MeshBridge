@@ -1,0 +1,84 @@
+=== Symbol Results ===
+
+Vulnerability #1: GO-2026-7052
+    Excessive CPU usage in ReverseProxy when forwarding many trailers in
+    net/http/httputil
+  More info: https://pkg.go.dev/vuln/GO-2026-7052
+  Standard library
+    Found in: net/http/internal/http2@go1.27.3
+    Fixed in: net/http/internal/http2@go1.27.5
+    Example traces found:
+      #1: cmd/meshbridge/main.go:131:13: meshbridge.main calls http.Server.Shutdown, which calls http2.Server.GracefulShutdown
+      #2: cmd/meshbridge/main.go:131:13: meshbridge.main calls http.Server.Shutdown, which calls http2.Server.GracefulShutdown
+      #3: cmd/meshbridge/main.go:133:16: meshbridge.main calls http.Server.Serve, which eventually calls http2.Server.ServeConn
+      #4: cmd/meshbridge/main.go:133:16: meshbridge.main calls http.Server.Serve, which eventually calls http2.Server.ServeConn
+      #5: internal/audit/query.go:331:17: audit.Store.Export calls csv.Writer.Error, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #6: internal/audit/query.go:331:17: audit.Store.Export calls csv.Writer.Error, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #7: internal/audit/query.go:331:17: audit.Store.Export calls csv.Writer.Error, which eventually calls http2.chunkWriter.Write
+      #8: internal/audit/query.go:331:17: audit.Store.Export calls csv.Writer.Error, which eventually calls http2.chunkWriter.Write
+      #9: internal/protocol/meshcore/matrix.go:227:13: meshcore.RenderCodeMatrix calls fmt.Fprintf, which calls http2.responseWriter.Write
+      #10: internal/protocol/meshcore/matrix.go:227:13: meshcore.RenderCodeMatrix calls fmt.Fprintf, which calls http2.responseWriter.Write
+      #11: internal/maps/handler.go:79:16: maps.Store.serveTile calls http2.responseWriter.WriteHeader
+      #12: internal/maps/handler.go:79:16: maps.Store.serveTile calls http2.responseWriter.WriteHeader
+      #13: cmd/meshbridge/main.go:133:16: meshbridge.main calls http.Server.Serve, which eventually calls http2.responseWriter.WriteString
+      #14: cmd/meshbridge/main.go:133:16: meshbridge.main calls http.Server.Serve, which eventually calls http2.responseWriter.WriteString
+      #15: internal/application/bridge.go:149:17: application.Bridge.Request calls httptest.ResponseRecorder.Result, which eventually calls http2.responseWriterState.declareTrailer
+      #16: internal/application/bridge.go:149:17: application.Bridge.Request calls httptest.ResponseRecorder.Result, which eventually calls http2.responseWriterState.declareTrailer
+
+Vulnerability #2: GO-2026-7038
+    Excessive memory consumption from unused JSON errors in decoding in
+    encoding/json
+  More info: https://pkg.go.dev/vuln/GO-2026-7038
+  Standard library
+    Found in: encoding/json@go1.27.3
+    Fixed in: encoding/json@go1.27.5
+    Example traces found:
+      #1: internal/observe/export.go:551:18: observe.ValidateGeoJSON calls json.Decoder.Decode
+      #2: internal/observe/export.go:551:18: observe.ValidateGeoJSON calls json.Decoder.Decode
+      #3: internal/protocol/meshcore/remote.go:1039:21: meshcore.RemotePasswordRequest.MarshalJSON calls json.Marshal, which calls json.Marshal
+      #4: internal/protocol/meshcore/remote.go:1039:21: meshcore.RemotePasswordRequest.MarshalJSON calls json.Marshal, which calls json.Marshal
+      #5: internal/firmware/manifest.go:516:22: firmware.Manifest.Canonical calls json.Encoder.Encode, which calls json.MarshalEncode
+      #6: internal/firmware/manifest.go:516:22: firmware.Manifest.Canonical calls json.Encoder.Encode, which calls json.MarshalEncode
+      #7: internal/observe/export.go:585:25: observe.ValidateGeoJSON calls json.Unmarshal
+      #8: internal/observe/export.go:585:25: observe.ValidateGeoJSON calls json.Unmarshal, which calls json.Unmarshal
+      #9: internal/observe/export.go:585:25: observe.ValidateGeoJSON calls json.Unmarshal, which calls json.Unmarshal
+      #10: internal/observe/export.go:585:25: observe.ValidateGeoJSON calls json.Unmarshal
+
+Vulnerability #3: GO-2026-6859
+    HTTP/1 server crash due to MaxBytesReader header race in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6859
+  Standard library
+    Found in: net/http@go1.27.3
+    Fixed in: net/http@go1.27.4
+    Example traces found:
+      #1: internal/application/bridge.go:149:17: application.Bridge.Request calls httptest.ResponseRecorder.Result, which eventually calls http.CanonicalHeaderKey
+      #2: internal/application/bridge.go:148:21: application.Bridge.Request calls http.HandlerFunc.ServeHTTP
+      #3: internal/application/bridge.go:149:17: application.Bridge.Request calls httptest.ResponseRecorder.Result, which calls http.Header.Add
+      #4: internal/application/bridge.go:149:17: application.Bridge.Request calls httptest.ResponseRecorder.Result, which calls http.Header.Get
+      #5: internal/application/bridge.go:145:14: application.Bridge.Request calls http.Header.Set
+      #6: internal/application/bridge.go:141:38: application.Bridge.Request calls http.NewRequestWithContext
+      #7: internal/webapp/server.go:51:12: webapp.HandlerWith calls http.ServeMux.Handle
+      #8: internal/webapp/server.go:54:17: webapp.HandlerWith calls http.ServeMux.HandleFunc
+      #9: cmd/meshbridge/main.go:133:16: meshbridge.main calls http.Server.Serve
+      #10: cmd/meshbridge/main.go:131:13: meshbridge.main calls http.Server.Shutdown
+      #11: internal/application/bridge.go:150:2: application.Bridge.Request calls http.body.Close
+      #12: internal/firmware/uf2job.go:246:22: firmware.DirVolume.ReadInfo calls io.ReadAll, which calls http.body.Read
+      #13: internal/firmware/uf2job.go:246:22: firmware.DirVolume.ReadInfo calls io.ReadAll, which eventually calls http.bodyEOFSignal.Read
+      #14: internal/firmware/uf2job.go:246:22: firmware.DirVolume.ReadInfo calls io.ReadAll, which eventually calls http.bodyLocked.Read
+      #15: internal/audit/query.go:331:17: audit.Store.Export calls csv.Writer.Error, which eventually calls http.checkConnErrorWriter.Write
+      #16: internal/audit/query.go:331:17: audit.Store.Export calls csv.Writer.Error, which eventually calls http.chunkWriter.Write
+      #17: internal/firmware/uf2job.go:246:22: firmware.DirVolume.ReadInfo calls io.ReadAll, which eventually calls http.connReader.Read
+      #18: internal/approval/approval.go:203:18: approval.Authority.Issue calls rand.Read, which eventually calls http.loggingConn.Read
+      #19: internal/protocol/meshcore/matrix.go:227:13: meshcore.RenderCodeMatrix calls fmt.Fprintf, which calls http.loggingConn.Write
+      #20: internal/firmware/uf2job.go:246:22: firmware.DirVolume.ReadInfo calls io.ReadAll, which calls http.maxBytesReader.Read
+      #21: internal/transport/ble_windows.go:205:12: transport.winDevice.Close calls sync.Once.Do, which eventually calls http.onceCloseListener.Close
+      #22: internal/maps/store.go:293:19: maps.Store.importFrom calls io.Copy, which eventually calls http.response.ReadFrom
+      #23: internal/protocol/meshcore/matrix.go:227:13: meshcore.RenderCodeMatrix calls fmt.Fprintf, which calls http.response.Write
+      #24: internal/protocol/meshcore/matrix.go:235:24: meshcore.RenderCodeMatrix calls fmt.Sprint, which eventually calls http.response.WriteString
+
+Your code is affected by 3 vulnerabilities from the Go standard library.
+This scan also found 4 vulnerabilities in packages you import and 0
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+Use '-show verbose' for more details.
+exit status 3

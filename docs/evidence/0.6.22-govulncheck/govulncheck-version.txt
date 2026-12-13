@@ -1,0 +1,5 @@
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-11 21:51:05 +0000 UTC
+

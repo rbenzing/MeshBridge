@@ -54,7 +54,8 @@ type RegionInfo struct {
 	WideLoRa           bool  `json:"wideLora"`
 	// Settable: MeshBridge accepts the region as a new value.
 	Settable bool   `json:"settable"`
-	Note     string `json:"note,omitempty"`
+	Note     string `json:"note,omitempty"` // shown to the user
+	Ref      string `json:"-"`              // firmware source reference, generated docs only
 }
 
 func rdef(code pb.Config_LoRaConfig_RegionCode, start, end, duty, spacing float32, power uint8, audio, switching, wide bool) RegionInfo {
@@ -97,10 +98,12 @@ var regionTable = func() []RegionInfo {
 		switch t[i].Code {
 		case "LORA_24":
 			t[i].Settable = false
-			t[i].Note = "2.4 GHz needs an SX128x radio; firmware reverts the region to UNSET on other chips (RadioInterface.cpp:477-489) and MeshBridge cannot verify the chip"
+			t[i].Note = "2.4 GHz needs an SX128x radio; firmware reverts the region to UNSET on other chips and MeshBridge cannot verify the chip"
+			t[i].Ref = "RadioInterface.cpp:477-489"
 		case "UNSET":
 			t[i].Settable = false
-			t[i].Note = "factory state: the radio neither transmits nor receives until a region is set (RadioLibInterface.cpp:154-166, 548-552)"
+			t[i].Note = "factory state: the radio neither transmits nor receives until a region is set"
+			t[i].Ref = "RadioLibInterface.cpp:154-166, 548-552"
 		}
 	}
 	return t

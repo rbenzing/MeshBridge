@@ -2,6 +2,8 @@ module github.com/rbenzing/meshbridge
 
 go 1.25.0
 
+toolchain go1.27.5
+
 require (
 	golang.org/x/sys v0.44.0
 	google.golang.org/protobuf v1.36.12

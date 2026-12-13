@@ -50,7 +50,7 @@ func (t RemoteTarget) Validate(local uint32) error {
 		return errors.New("remote target must be another node (not 0, broadcast or the local node)")
 	}
 	if len(t.PublicKey) != 32 || bytes.Equal(t.PublicKey, make([]byte, 32)) {
-		return errors.New("remote target needs its 32-byte public key (PKI admin, Router.cpp:661-671)")
+		return errors.New("remote target needs its 32-byte public key") // PKI admin: Router.cpp:661-671
 	}
 	return nil
 }

@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+// ErrSerialDisconnected reports that an open serial device went away: its USB
+// cable was unplugged or it lost power. Platform links wrap the OS error in it.
+var ErrSerialDisconnected = errors.New("serial device disconnected: the USB cable was unplugged or the radio lost power")
+
 func OpenSerial(ctx context.Context, s Spec) (Link, error) {
 	if s.Baud == 0 {
 		s.Baud = 115200

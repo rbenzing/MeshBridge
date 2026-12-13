@@ -41,8 +41,10 @@ type FirmwareEffect struct {
 	// inside an edit transaction.
 	BluetoothDropOnSet bool `json:"bluetoothDropOnSet,omitempty"`
 	// RebootOnCommit is always true in v2.7.26 (commit_edit_settings).
-	RebootOnCommit bool   `json:"rebootOnCommit"`
-	Citation       string `json:"citation"`
+	RebootOnCommit bool `json:"rebootOnCommit"`
+	// Citation is the firmware source reference (docs and code review); it is
+	// never sent to the UI.
+	Citation string `json:"-"`
 }
 
 // FirmwareRebootDelaySeconds is DEFAULT_REBOOT_SECONDS (src/configuration.h:372).
@@ -109,7 +111,7 @@ type WritePlan struct {
 	RebootFields       []string `json:"rebootFields,omitempty"`
 	BluetoothDropOnSet bool     `json:"bluetoothDropOnSet,omitempty"`
 	Reason             string   `json:"reason"`
-	Citation           string   `json:"citation"`
+	Citation           string   `json:"-"` // firmware source reference; never sent to the UI
 }
 
 func planFor(e FirmwareEffect, changedRebootFields []string) WritePlan {

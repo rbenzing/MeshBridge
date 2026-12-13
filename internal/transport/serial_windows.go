@@ -4,17 +4,15 @@ package transport
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -89,7 +87,7 @@ func (l *winLink) Read(b []byte) (int, error) {
 	}
 	var n uint32
 	e := syscall.ReadFile(l.h, b, &n, nil)
-	return int(n), e
+	return int(n), linkError(e)
 }
 func (l *winLink) Write(b []byte) (int, error) {
 	l.mu.Lock()
@@ -99,7 +97,27 @@ func (l *winLink) Write(b []byte) (int, error) {
 	}
 	var n uint32
 	e := syscall.WriteFile(l.h, b, &n, nil)
-	return int(n), e
+	return int(n), linkError(e)
+}
+
+// goneErrnos are the Win32 errors ReadFile/WriteFile return once a USB serial
+// device is removed while open (a CP2102 gives 22 ERROR_BAD_COMMAND or 995
+// ERROR_OPERATION_ABORTED; 21, 31 and 1167 mean the same).
+var goneErrnos = []syscall.Errno{21, 22, 31, 995, 1167}
+
+// serialGone shows users ErrSerialDisconnected instead of the Win32 text,
+// and keeps the Win32 error for errors.Is.
+type serialGone struct{ cause error }
+
+func (e serialGone) Error() string   { return ErrSerialDisconnected.Error() }
+func (e serialGone) Unwrap() []error { return []error{ErrSerialDisconnected, e.cause} }
+
+func linkError(e error) error {
+	var no syscall.Errno
+	if errors.As(e, &no) && slices.Contains(goneErrnos, no) {
+		return serialGone{e}
+	}
+	return e
 }
 func (l *winLink) Close() error {
 	l.mu.Lock()
@@ -110,35 +128,41 @@ func (l *winLink) Close() error {
 	l.closed = true
 	return syscall.CloseHandle(l.h)
 }
+
+// The Ports device class (GUID_DEVCLASS_PORTS) and the SetupAPI calls that list its present devices.
+var (
+	setupapi        = syscall.NewLazyDLL("setupapi.dll")
+	getClassDevs    = setupapi.NewProc("SetupDiGetClassDevsW")
+	enumDeviceInfo  = setupapi.NewProc("SetupDiEnumDeviceInfo")
+	getRegProperty  = setupapi.NewProc("SetupDiGetDeviceRegistryPropertyW")
+	getInstanceID   = setupapi.NewProc("SetupDiGetDeviceInstanceIdW")
+	destroyInfoList = setupapi.NewProc("SetupDiDestroyDeviceInfoList")
+	portsClass      = struct {
+		a    uint32
+		b, c uint16
+		d    [8]byte
+	}{0x4D36E978, 0xE325, 0x11CE, [8]byte{0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}}
+)
+
+type devInfoData struct {
+	Size     uint32
+	Class    [16]byte
+	DevInst  uint32
+	Reserved uintptr
+}
+
+const (
+	digcfPresent      = 0x2
+	spdrpFriendlyName = 0x0C
+)
+
+// discoverSerial lists COM ports with their USB vendor and product IDs from SetupAPI, then adds any
+// other COM device name the system knows (QueryDosDevice) without IDs.
 func discoverSerial(ctx context.Context) ([]Device, error) {
-	out := []Device{}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	script := `Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Ports'" | Select-Object Name,PNPDeviceID | ConvertTo-Json -Compress`
-	raw, e := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script).Output()
-	if e == nil {
-		var entries []struct{ Name, PNPDeviceID string }
-		if len(raw) > 0 {
-			if json.Unmarshal(raw, &entries) != nil {
-				var one struct{ Name, PNPDeviceID string }
-				if json.Unmarshal(raw, &one) == nil {
-					entries = append(entries, one)
-				}
-			}
-		}
-		for _, entry := range entries {
-			p := portPattern.FindStringSubmatch(entry.Name)
-			if len(p) < 2 {
-				continue
-			}
-			d := Device{Address: strings.ToUpper(p[1]), Name: entry.Name}
-			if u := usbPattern.FindStringSubmatch(entry.PNPDeviceID); len(u) == 3 {
-				d.VID = strings.ToUpper(u[1])
-				d.PID = strings.ToUpper(u[2])
-			}
-			out = append(out, d)
-		}
+	if e := ctx.Err(); e != nil {
+		return nil, e
 	}
+	out := setupPorts()
 	known := map[string]bool{}
 	for _, d := range out {
 		known[d.Address] = true
@@ -156,4 +180,42 @@ func discoverSerial(ctx context.Context) ([]Device, error) {
 		}
 	}
 	return out, nil
+}
+
+// setupPorts reads the present devices of the Ports class. A failure leaves discovery to QueryDosDevice.
+func setupPorts() []Device {
+	h, _, _ := getClassDevs.Call(uintptr(unsafe.Pointer(&portsClass)), 0, 0, digcfPresent)
+	if h == 0 || h == ^uintptr(0) {
+		return nil
+	}
+	defer destroyInfoList.Call(h)
+	out := []Device{}
+	for i := 0; ; i++ {
+		info := devInfoData{Size: uint32(unsafe.Sizeof(devInfoData{}))}
+		if r, _, _ := enumDeviceInfo.Call(h, uintptr(i), uintptr(unsafe.Pointer(&info))); r == 0 {
+			return out
+		}
+		name := make([]uint16, 256)
+		getRegProperty.Call(h, uintptr(unsafe.Pointer(&info)), spdrpFriendlyName, 0, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)*2), 0)
+		id := make([]uint16, 512)
+		getInstanceID.Call(h, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&id[0])), uintptr(len(id)), 0)
+		if d, ok := portDevice(syscall.UTF16ToString(name), syscall.UTF16ToString(id)); ok {
+			out = append(out, d)
+		}
+	}
+}
+
+// portDevice reads the COM name from a friendly name such as "... (COM14)" and the USB IDs from a
+// device instance ID such as USB\VID_10C4&PID_EA60\0001.
+func portDevice(name, instance string) (Device, bool) {
+	p := portPattern.FindStringSubmatch(name)
+	if len(p) < 2 {
+		return Device{}, false
+	}
+	d := Device{Address: strings.ToUpper(p[1]), Name: name}
+	if u := usbPattern.FindStringSubmatch(instance); len(u) == 3 {
+		d.VID = strings.ToUpper(u[1])
+		d.PID = strings.ToUpper(u[2])
+	}
+	return d, true
 }

@@ -345,7 +345,8 @@ type DevicePINResult struct {
 	Pending  string    `json:"pending"`
 }
 
-const pinPending = "stored now; the BLE interface uses it from the next boot (examples/companion_radio/main.cpp:192-219)"
+// pinPending: the BLE interface reads the PIN at boot (examples/companion_radio/main.cpp:192-219).
+const pinPending = "stored now; Bluetooth uses it from the next restart"
 
 // pinValue validates the requested PIN like the firmware (1836-1837); older
 // firmware (before companion-v1.6.0) stores any value, so the check is local.

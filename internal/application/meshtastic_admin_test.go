@@ -86,7 +86,11 @@ func TestBridgeMeshtasticSettings(t *testing.T) {
 	preset.Expected, preset.Changes = map[string]any{"modem_preset": "LONG_FAST"}, map[string]any{"modem_preset": "MEDIUM_FAST"}
 	h.call("meshtastic/section/plan", preset, &plan)
 	// MEDIUM_FAST also changes the preset-derived spread_factor (RadioInterface.cpp:508-534).
-	if plan.Strategy != "transaction" || !plan.RequiresConfirmReboot || !slices.Contains(plan.RebootFields, "modem_preset") || !strings.Contains(plan.Citation, "AdminModule.cpp:778-787") {
+	if plan.Strategy != "transaction" || !plan.RequiresConfirmReboot || !slices.Contains(plan.RebootFields, "modem_preset") || !strings.Contains(plan.Reason, "modem_preset") {
+		t.Fatalf("%+v", plan)
+	}
+	// Firmware source references stay server-side (TestUserFacingTextHasNoDeveloperReferences).
+	if plan.Citation != "" {
 		t.Fatalf("%+v", plan)
 	}
 	h.rejected("meshtastic/section/set", preset, "confirmReboot")

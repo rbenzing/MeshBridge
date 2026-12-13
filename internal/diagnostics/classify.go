@@ -115,6 +115,7 @@ var sentinels = []struct {
 	code string
 }{
 	{ErrPortOwned, connPortReserved},
+	{transport.ErrSerialDisconnected, connGone},
 	{ErrBluetoothAdapter, bleAdapter},
 	{transport.ErrBLEUnsupported, bleUnsupported},
 	{transport.ErrBLEPairingRequired, blePairing},

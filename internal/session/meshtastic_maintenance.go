@@ -133,7 +133,7 @@ type MeshtasticOperationResult struct {
 	NetworkInvalidated bool      `json:"networkInvalidated,omitempty"`
 	Firmware           string    `json:"firmware,omitempty"`
 	Detail             string    `json:"detail"`
-	Citation           string    `json:"citation"`
+	Citation           string    `json:"-"` // firmware source reference; never sent to the UI
 	Started            time.Time `json:"started"`
 	Finished           time.Time `json:"finished"`
 }

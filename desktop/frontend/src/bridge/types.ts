@@ -38,7 +38,7 @@ export type Diagnostics={batteryMV:number;storageUsedKB?:number;storageTotalKB?:
 export type ContactDetail={contact:Contact;advertPath?:{receivedAt:number;pathLen:number;path:string}};
 export type RemoteSession={key:string;name:string;role:string;admin:boolean;accessLevel:string;permissions?:number;firmwareLevel?:number;serverTime?:number;legacy:boolean;loggedInAt:number};
 export type RemoteCapabilities={key:string;role:string;login:boolean;status:boolean;telemetry:boolean;cli:boolean;logout:boolean;reason?:string;session?:RemoteSession};
-export type RemoteSetting={name:string;roles:string[];writable:boolean;kind:string;options?:string[];min?:number;max?:number;step?:number;zeroAllowed?:boolean;source:string;strandRisk?:boolean;pending?:string};
+export type RemoteSetting={name:string;roles:string[];writable:boolean;kind:string;options?:string[];min?:number;max?:number;step?:number;zeroAllowed?:boolean;strandRisk?:boolean;pending?:string};
 export type RemoteValue={key:string;name:string;value:string;pending?:string};
 export type PasswordKind='admin'|'guest'|'read-only';
 export type RemoteTelemetry={records:{channel:number;type:number;name:string;values:number[]}[]|null;undecoded:number};
@@ -48,13 +48,13 @@ export const remoteRoles=[2,3,4];
 
 // Meshtastic settings administration (docs/DEVICE-SETTINGS.md 0.6.21, docs/CHANNELS.md).
 export type MtAccess='editable'|'read-only'|'unsupported';
-export type MtFirmware={section:string;rebootWithoutTransaction:string;rebootFields?:string[];bluetoothDropOnSet?:boolean;rebootOnCommit:boolean;citation:string};
+export type MtFirmware={section:string;rebootWithoutTransaction:string;rebootFields?:string[];bluetoothDropOnSet?:boolean;rebootOnCommit:boolean};
 export type MtSectionInfo={id:string;access:MtAccess;note?:string;firmware?:MtFirmware};
 export type MtOption={name:string;number:number;deprecated?:boolean;allowed:boolean};
 /** FieldMeta (internal/protocol/meshtastic/metadata.go) plus the read value. */
 export type MtField={path:string;type:string;access:MtAccess;secret?:boolean;note?:string;options?:MtOption[];min?:number;max?:number;zeroDefault?:boolean;extra?:number[];minBytes?:number;maxBytes?:number;lengths?:number[];printableAscii?:boolean;notBlank?:boolean;redacted?:boolean;set?:boolean;value:unknown};
 export type MtSection={local:number;revision:string;section:string;fields:MtField[];unknownFields:boolean;firmware?:MtFirmware};
-export type MtPlan={section:string;strategy:'direct'|'transaction';reboot:boolean;rebootFields?:string[];bluetoothDropOnSet?:boolean;reason:string;citation:string;requiresConfirmReboot:boolean;autoReconnect:boolean};
+export type MtPlan={section:string;strategy:'direct'|'transaction';reboot:boolean;rebootFields?:string[];bluetoothDropOnSet?:boolean;reason:string;requiresConfirmReboot:boolean;autoReconnect:boolean};
 export type MtResult={section:string;status:string;rebooted:boolean;plan:MtPlan;before:MtSection;after:MtSection};
 export type MtRestoreSection={section:string;changes:{path:string;current:unknown;desired:unknown}[]|null;secretChanges?:string[];skipped?:{path:string;reason:string}[];plan?:MtPlan};
 export type MtRestorePreview={local:number;model:string;firmware:string;secrets:boolean;revision:string;sections:MtRestoreSection[]|null;unsupported:MtSectionInfo[]|null;applied?:string;result?:MtResult};

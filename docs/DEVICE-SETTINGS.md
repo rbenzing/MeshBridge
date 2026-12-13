@@ -46,7 +46,7 @@ Every Meshtastic settings write — the generic section API and the older displa
 
 Firmware facts behind this: a set saves immediately and reboots only per the table; `commit_edit_settings` always turns Bluetooth off and reboots after 7 s (`AdminModule.cpp:335-339`, `1364-1374`, `AdminModule.h:44`). A changed owner name reboots too: `handleSetOwner` marks a non-empty long or short name that differs, a licence change or an unmessagable change as changed and then calls `saveChanges` with its default reboot (`AdminModule.cpp:597-630`).
 
-`POST /api/meshtastic/section/plan` takes the same body as a write (`local`, `section`, `changes`; no confirmation) and returns `{section, strategy, reboot, rebootFields, bluetoothDropOnSet, reason, citation, requiresConfirmReboot, autoReconnect}`, so the UI asks for reboot confirmation only when it applies. It is a POST because a change set may contain a PSK. The write always recomputes the plan; a client cannot supply one.
+`POST /api/meshtastic/section/plan` takes the same body as a write (`local`, `section`, `changes`; no confirmation) and returns `{section, strategy, reboot, rebootFields, bluetoothDropOnSet, reason, requiresConfirmReboot, autoReconnect}`, so the UI asks for reboot confirmation only when it applies. It is a POST because a change set may contain a PSK. The write always recomputes the plan; a client cannot supply one.
 
 Results: `{section, status:"verified", rebooted, plan, before, after}`. A direct write is verified in the same session. A transactional write returns only after the radio disconnected, the hub reconnected it, it reported a higher `reboot_count` and a fresh read matched. If it does not come back within 90 s, the error starts with `written, unverified: radio rebooting/unreachable`; nothing is retried. A rebooting write without `confirmReboot`, or on a connection without automatic reconnect, is refused before anything is sent. mqtt and serial module writes are refused over Bluetooth (firmware turns Bluetooth off on those sets even inside a transaction, `AdminModule.cpp:934`, `947`).
 
@@ -56,7 +56,7 @@ Interrupted transactions: only `commit_edit_settings` or a restart closes a firm
 
 | Route | Body / query | Response |
 |---|---|---|
-| `GET /api/meshtastic/sections` | — | `[{id, access, note, firmware:{section, rebootWithoutTransaction, rebootFields, bluetoothDropOnSet, rebootOnCommit, citation}}]` |
+| `GET /api/meshtastic/sections` | — | `[{id, access, note, firmware:{section, rebootWithoutTransaction, rebootFields, bluetoothDropOnSet, rebootOnCommit}}]`. Firmware source references are not part of any response (they are kept in the Go tables for the generated docs; `TestUserFacingTextHasNoDeveloperReferences` enforces this) |
 | `GET /api/meshtastic/section?section=<id>[&secrets=1]` | ids: `config.*`, `module.*`, `channel.0`–`channel.7`, `owner` | `{local, revision, section, fields:[{path, type, access, secret, redacted, set, value}], unknownFields, firmware}`; secrets redacted unless `secrets=1` |
 | `GET /api/meshtastic/channels[?secrets=1]` | — | array of 8 section reads |
 | `POST /api/meshtastic/section/plan` | `{local, section, changes}` | plan (above) |

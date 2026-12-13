@@ -153,6 +153,9 @@
   await click('Read channel.0');await waitIn(mts,'secrets revealed');await waitIn(mts,'AQ==');
   await click('Hide secrets');await wait('secret hidden',()=>!contains(mts,'AQ==')&&contains(mts,'redacted (set)'));
   await click('Read all channels');await wait('channel list',()=>section('Channels')?.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch'));
+  // Edit channel opens that slot in the editor: section selected, read, focused (no manual Read click).
+  await click('Edit channel 1',section('Channels'));
+  await wait('edit channel opened',()=>field('Settings section')?.value==='channel.1'&&contains(mts,'Section read')&&field('role',section(mts))&&document.activeElement?.id==='mt-sections-title');
 
   step('meshtastic settings: stale value refused');
   await fill('Settings section','config.lora');await click('Read config.lora');await waitIn(mts,'Section read');
@@ -232,7 +235,7 @@
   const contacts='Contact administration';
   await click('Refresh saved and pending contacts');await waitIn(contacts,'Demo pending');
   await click('Approve',section(contacts));
-  await wait('approved',()=>section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo pending')&&!section(contacts).querySelector('[aria-label="Pending contacts"]')?.textContent.includes('Demo pending'));
+  await wait('approved',()=>section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo pending')&&!section(contacts).querySelector('[aria-label="Pending contacts"]')?.textContent.includes('Demo pending')&&section(contacts).textContent.includes('No pending contacts'));
   await scripted('DeclineNext');await click('Remove',section(contacts));await sleep(600);
   if(!section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo peer'))throw Error('Declined removal changed contacts');
 

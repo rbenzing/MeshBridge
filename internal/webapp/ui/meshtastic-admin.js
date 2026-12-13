@@ -7,7 +7,7 @@ const mtIntRanges={uint32:[0,4294967295],fixed32:[0,4294967295],int32:[-21474836
 const mtShow=v=>v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v);
 const mtSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const mtUnverified=m=>m.includes('written, unverified');
-function mtRebootPrompt(p,what){return `${what} REBOOTS the radio: ${p.reason}.${p.rebootFields?.length?' Reboot fields: '+p.rebootFields.join(', ')+'.':''} MeshBridge sends begin/set/commit; the radio restarts, Bluetooth drops${p.bluetoothDropOnSet?' (this section also turns Bluetooth off when set)':''}, and the change is verified only after the automatic reconnect. (${p.citation})`}
+function mtRebootPrompt(p,what){return `${what} REBOOTS the radio: ${p.reason}.${p.rebootFields?.length?' Reboot fields: '+p.rebootFields.join(', ')+'.':''} MeshBridge sends begin/set/commit; the radio restarts, Bluetooth drops${p.bluetoothDropOnSet?' (this section also turns Bluetooth off when set)':''}, and the change is verified only after the automatic reconnect.`}
 function mtWarn(id,message){const el=$(id);if(!message){el.replaceChildren();el.className='';return}
  if(mtUnverified(message)){el.className='warning';const t=mcEl('strong','Written, unverified');el.replaceChildren(t,mcEl('p',message),mcEl('p','The radio may or may not have applied the change. Nothing was retried. Read the section again before any further change.'))}
  else{el.className='error';el.replaceChildren(mcEl('p',message))}}
@@ -19,7 +19,7 @@ function renderMeshtasticAdmin(s){
  mtRender();
 }
 function mtSectionInfo(){const i=(mtSections||[]).find(x=>x.id===$('mtSection').value);if(!i){$('mtSectionInfo').textContent='';return}const f=i.firmware,slot=/^channel\.[1-7]$/.test(i.id);
- $('mtSectionInfo').textContent=(i.access==='editable'?'Editable':i.access==='read-only'?'Read only in MeshBridge':'Unsupported in MeshBridge (shown, never written)')+(i.note?' · '+i.note:'')+(f?` · firmware: ${f.rebootWithoutTransaction==='never'?'saves without rebooting':f.rebootWithoutTransaction==='always'?'reboots after every set':'reboots when '+(f.rebootFields||[]).join(', ')+' change'}${f.bluetoothDropOnSet?'; turns Bluetooth off when set':''} (${f.citation})`:'')+(slot?' · '+mtPskHint:'')}
+ $('mtSectionInfo').textContent=(i.access==='editable'?'Editable':i.access==='read-only'?'Read only in MeshBridge':'Unsupported in MeshBridge (shown, never written)')+(i.note?' · '+i.note:'')+(f?` · firmware: ${f.rebootWithoutTransaction==='never'?'saves without rebooting':f.rebootWithoutTransaction==='always'?'reboots after every set':'reboots when '+(f.rebootFields||[]).join(', ')+' change'}${f.bluetoothDropOnSet?'; turns Bluetooth off when set':''}`:'')+(slot?' · '+mtPskHint:'')}
 function mtRender(){
  const busy=!!mtWritePending,ready=!!mtState?.ready&&mtState.spec.protocol==='meshtastic';
  $('mtRead').disabled=busy||!ready;$('mtSection').disabled=busy;$('mtReveal').disabled=busy;$('mtChannelsRead').disabled=!ready;$('mtOwnerEdit').disabled=busy||!ready;
@@ -100,7 +100,7 @@ $('mtEdit').onsubmit=e=>{e.preventDefault();const v=mtView;if(!v||mtWritePending
  finally{clearInterval(mtTimer);mtWritePending=null;mtRender()}})();
 };
 $('mtChannelsRead').onclick=()=>run(async()=>{const radio=activeRadio;const slots=await api('meshtastic/channels',undefined,radio);if(radio!==activeRadio)return;const val=(s,p)=>s.fields.find(f=>f.path===p);
- $('mtChannelList').replaceChildren(...slots.map((s,i)=>{const row=mcEl('div',`Slot ${i} · ${mtShow(val(s,'role')?.value)} · ${mtShow(val(s,'settings.name')?.value)||'(no name)'} · key ${val(s,'settings.psk')?.set?'set':'not set'} `,'record');const b=mcEl('button',`Edit channel ${i}`);b.type='button';b.onclick=()=>{$('mtSection').value='channel.'+i;mtSectionInfo();run(()=>mtRead('channel.'+i,false))};row.append(b);return row}))});
+ $('mtChannelList').replaceChildren(...slots.map((s,i)=>{const row=mcEl('div',undefined,'record record-row');row.append(mcEl('span',`Slot ${i} · ${mtShow(val(s,'role')?.value)} · ${mtShow(val(s,'settings.name')?.value)||'(no name)'} · key ${val(s,'settings.psk')?.set?'set':'not set'}`,'record-body'));const b=mcEl('button',`Edit channel ${i}`);b.type='button';b.onclick=()=>{$('mtSection').value='channel.'+i;mtSectionInfo();run(()=>mtRead('channel.'+i,false))};row.append(b);return row}))});
 
 // Full encrypted backup and per-section restore.
 function mtPassphrase(){const p=$('mtBackupPass').value,n=new TextEncoder().encode(p).length;if(n<16||n>1024)throw Error('Use a passphrase of 16–1024 bytes');return p}

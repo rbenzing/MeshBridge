@@ -298,7 +298,7 @@ func (h *Hub) restoreMeshtastic(e *Entry, r MeshtasticRestoreRequest) (Meshtasti
 		return out, errors.New("section is unchanged or unsupported")
 	}
 	if p := section.Plan; p != nil && p.Reboot && !r.ConfirmReboot {
-		return out, fmt.Errorf("restoring %s restarts the radio (%s; %s); confirmReboot required", r.Section, p.Reason, p.Citation)
+		return out, fmt.Errorf("restoring %s restarts the radio (%s); confirmReboot required", r.Section, p.Reason)
 	}
 	if len(section.SecretChanges) > 0 && !r.AllowSecrets && len(section.Changes) == 0 {
 		return out, errors.New("only secret fields differ; allowSecrets required")

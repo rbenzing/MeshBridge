@@ -11,3 +11,39 @@
 *.key
 __pycache__/
 /.claude/
+
+# Go: test binaries, coverage and profiles, local workspaces, native build artefacts
+*.test
+*.out
+*.cover
+*.coverprofile
+*.prof
+*.pprof
+go.work
+go.work.sum
+*.dll
+*.so
+*.dylib
+
+# Logs: local runs are not committed. Gate evidence logs are committed on purpose
+# (docs/GA-EXECUTION-PLAN.md, "Definition of done for every work package"); redact them before adding.
+*.log
+!/docs/evidence/**
+!/docs/handoff-evidence/**
+!/desktop/evidence/**
+
+# Test tooling output
+.pytest_cache/
+test-results/
+playwright-report/
+
+# Local environment, editors and OS files
+.env
+.env.*
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

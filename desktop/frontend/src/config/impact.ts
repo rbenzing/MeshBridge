@@ -17,6 +17,6 @@ export const notRestorable:[string,string][]=[
  ['Settings below their minimum protocol version','They cannot be verified by readback, so they are not backed up'],
  ['Custom variables the firmware no longer reports','Shown in the preview but cannot be restored'],
 ];
-export function rebootPrompt(p:MtPlan,what:string){return `${what} REBOOTS the radio: ${p.reason}.${p.rebootFields?.length?` Reboot fields: ${p.rebootFields.join(', ')}.`:''} MeshBridge sends begin/set/commit; the radio restarts, Bluetooth drops${p.bluetoothDropOnSet?' (this section also turns Bluetooth off when set)':''}, and the change is verified only after the automatic reconnect. (${p.citation})`}
+export function rebootPrompt(p:MtPlan,what:string){return `${what} REBOOTS the radio: ${p.reason}.${p.rebootFields?.length?` Reboot fields: ${p.rebootFields.join(', ')}.`:''} MeshBridge sends begin/set/commit; the radio restarts, Bluetooth drops${p.bluetoothDropOnSet?' (this section also turns Bluetooth off when set)':''}, and the change is verified only after the automatic reconnect.`}
 export const advertWarning='Adverts include this radio’s location unless location sharing is off in the privacy policy.';
 export const repeatOrderWarning='Client repeat can only be enabled on a frequency the firmware allows. When restoring a backup, restore rf-modem before enabling client-repeat; when disabling repeat, restore client-repeat first.';

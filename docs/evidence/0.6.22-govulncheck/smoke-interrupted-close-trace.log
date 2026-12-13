@@ -1,0 +1,57 @@
+# Instrumented native smoke, run 10 of a repeat loop (runs 1-9 passed). Wails v2.14.0 copy with a stack trace
+# printed at every quit path (winc WM_CLOSE, Frontend.Quit, beforeClose, winc.Exit). Local scratch path shown as <scratch>.
+14:03:10.402 START
+14:03:10.672 2026/12/13 14:03:10 [WebView2] Environment created successfully
+14:03:11.846 native smoke step: [version]
+14:03:11.989 native smoke step: [preferences, window theme and close guard]
+14:03:12.126 DIAG 14:03:11.998 Frontend.Quit
+14:03:12.218 goroutine 68 [running]:
+14:03:12.292 runtime/debug.Stack()
+14:03:12.360 	<gomodcache>/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/runtime/debug/stack.go:26 +0x5e
+14:03:12.431 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.diagTrace({0x7ff73c348cf1, 0xd})
+14:03:12.519 	<scratch>/flake/wails/internal/frontend/desktop/windows/diag_overlay.go:11 +0x57
+14:03:12.612 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.(*Frontend).Quit(0x2f1f54a92580)
+14:03:12.689 	<scratch>/flake/wails/internal/frontend/desktop/windows/frontend.go:460 +0x25
+14:03:12.823 github.com/wailsapp/wails/v2/internal/frontend/dispatcher.(*Dispatcher).ProcessMessage(0x7ff73c2a0e38?, {0x2f1f54d01248?, 0x7ff73cfed1f8?}, {0x7ff73cfef300?, 0x2f1f54a92580?})
+14:03:12.928 	<scratch>/flake/wails/internal/frontend/dispatcher/dispatcher.go:70 +0x2b0
+14:03:13.014 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.(*Frontend).dispatchMessage(0x2f1f54a92580, {0x2f1f54d01248?, 0x2f1f54a9a140?})
+14:03:13.113 	<scratch>/flake/wails/internal/frontend/desktop/windows/frontend.go:857 +0x37
+14:03:13.219 created by github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.(*Frontend).processMessage in goroutine 1
+14:03:13.305 	<scratch>/flake/wails/internal/frontend/desktop/windows/frontend.go:763 +0x53f
+14:03:13.374 
+14:03:13.457 DIAG-END
+14:03:16.975 native smoke step: [raw console]
+14:03:17.041 native smoke step: [console export via native save dialog]
+14:03:17.134 native smoke step: [second radio and profile]
+14:03:17.253 native smoke step: [meshtastic chat]
+14:03:17.330 native smoke step: [history, search and export]
+14:03:17.402 native smoke step: [offline outbox and explicit release]
+14:03:21.138 native smoke step: [meshtastic settings: direct channel write and secrets]
+14:03:24.930 native smoke step: [meshtastic settings: stale value refused]
+14:03:25.865 native smoke step: [meshtastic settings: rebooting writes]
+14:03:29.513 native smoke step: [meshtastic settings: written, unverified (radio held down after reboot)]
+14:03:43.899 DIAG 14:03:43.802 WM_CLOSE
+14:03:44.374 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc.generalWndProc(0x3905d8, 0x10, 0x0, 0x0)
+14:03:45.446 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc.(*Form).WndProc(0x2f1f54cb2000, 0x112, 0xf060, 0xa907a0)
+14:03:45.621 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.(*Window).WndProc(0x2f1f54cb2000, 0x112, 0xf060, 0xa907a0)
+14:03:45.780 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc.generalWndProc(0x3905d8, 0x112, 0xf060, 0xa907a0)
+14:03:46.891 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc.(*Form).WndProc(0x2f1f54cb2000, 0xa1, 0x14, 0xa907a0)
+14:03:47.066 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.(*Window).WndProc(0x2f1f54cb2000, 0xa1, 0x14, 0xa907a0)
+14:03:47.270 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc.generalWndProc(0x3905d8, 0xa1, 0x14, 0xa907a0)
+14:03:48.163 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc/w32.DispatchMessage(...)
+14:03:48.334 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows/winc.RunMainLoop()
+14:03:48.520 github.com/wailsapp/wails/v2/internal/frontend/desktop/windows.(*Frontend).RunMainLoop(0x2f1f54a92580?)
+14:03:49.154 main.run()
+14:03:49.339 main.main()
+14:03:49.621 DIAG-END
+14:03:49.716 DIAG 14:03:43.806 Frontend.Quit
+14:03:55.869 DIAG-END
+14:03:56.016 DIAG 14:03:43.807 beforeClose
+14:04:02.559 DIAG-END
+14:04:02.654 DIAG 14:03:43.827 beforeClose returns prevent=false
+14:04:09.427 DIAG-END
+14:04:09.526 DIAG 14:03:43.828 winc.Exit
+14:04:16.536 DIAG-END
+14:04:59.818 remote simulator next: GET ble/next?radio=remote&lease=d1c200eea50c5ac4f5f3aca2873fe466: 503 Application closed
+14:04:59.893 2026/12/13 14:04:59 native WebView smoke did not complete
+14:04:59.982 EXIT 1

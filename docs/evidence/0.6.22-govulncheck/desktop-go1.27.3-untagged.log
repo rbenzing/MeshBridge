@@ -1,0 +1,51 @@
+=== Symbol Results ===
+
+Vulnerability #1: GO-2026-7052
+    Excessive CPU usage in ReverseProxy when forwarding many trailers in
+    net/http/httputil
+  More info: https://pkg.go.dev/vuln/GO-2026-7052
+  Standard library
+    Found in: net/http/internal/http2@go1.27.3
+    Fixed in: net/http/internal/http2@go1.27.5
+    Example traces found:
+      #1: main.go:161:21: desktop.run calls wails.Run, which eventually calls http2.Server.GracefulShutdown
+      #2: main.go:161:21: desktop.run calls wails.Run, which eventually calls http2.Server.GracefulShutdown
+      #3: main.go:14:2: desktop.init calls application.init, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #4: main.go:14:2: desktop.init calls application.init, which eventually calls http2.bufferedWriterTimeoutWriter.Write
+      #5: main.go:14:2: desktop.init calls application.init, which eventually calls http2.chunkWriter.Write
+      #6: main.go:14:2: desktop.init calls application.init, which eventually calls http2.chunkWriter.Write
+      #7: main.go:161:21: desktop.run calls wails.Run, which eventually calls http2.responseWriterState.declareTrailer
+      #8: main.go:161:21: desktop.run calls wails.Run, which eventually calls http2.responseWriterState.declareTrailer
+
+Vulnerability #2: GO-2026-7038
+    Excessive memory consumption from unused JSON errors in decoding in
+    encoding/json
+  More info: https://pkg.go.dev/vuln/GO-2026-7038
+  Standard library
+    Found in: encoding/json@go1.27.3
+    Fixed in: encoding/json@go1.27.5
+    Example traces found:
+      #1: preferences.go:144:22: desktop.decodeStrict calls json.Decoder.Decode
+      #2: preferences.go:144:22: desktop.decodeStrict calls json.Decoder.Decode
+      #3: preferences.go:144:22: desktop.decodeStrict calls json.Decoder.Decode, which calls json.Unmarshal
+      #4: preferences.go:144:22: desktop.decodeStrict calls json.Decoder.Decode, which calls json.Unmarshal
+
+Vulnerability #3: GO-2026-6859
+    HTTP/1 server crash due to MaxBytesReader header race in net/http
+  More info: https://pkg.go.dev/vuln/GO-2026-6859
+  Standard library
+    Found in: net/http@go1.27.3
+    Fixed in: net/http@go1.27.4
+    Example traces found:
+      #1: main.go:161:21: desktop.run calls wails.Run, which eventually calls http.CanonicalHeaderKey
+      #2: preferences.go:195:25: desktop.preferenceStore.load calls io.ReadAll, which eventually calls http.bodyEOFSignal.Read
+      #3: preferences.go:195:25: desktop.preferenceStore.load calls io.ReadAll, which eventually calls http.bodyLocked.Read
+      #4: preferences.go:195:25: desktop.preferenceStore.load calls io.ReadAll, which calls http.maxBytesReader.Read
+      #5: main.go:161:21: desktop.run calls wails.Run, which eventually calls http.response.Write
+
+Your code is affected by 3 vulnerabilities from the Go standard library.
+This scan also found 4 vulnerabilities in packages you import and 0
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+Use '-show verbose' for more details.
+exit status 3

@@ -60,7 +60,7 @@ func ParseFirmwareVersion(s string) (FirmwareVersion, error) {
 type FirmwareRange struct {
 	Min      string `json:"min"`
 	Max      string `json:"max"`
-	Citation string `json:"citation"`
+	Citation string `json:"-"` // source reference for docs and code; never sent to the UI
 }
 
 var validatedMin, validatedMax = FirmwareVersion{2, 7, 26}, FirmwareVersion{2, 7, 26}

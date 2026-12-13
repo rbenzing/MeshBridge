@@ -40,7 +40,7 @@ reports, with typed editors from the field metadata; read-only, unsupported and 
 distinctly. Secrets are redacted unless a read explicitly reveals them (hide again on demand) and are edited only
 with a per-write opt-in. Each write sends the read values of the changed fields as `expected` plus the revision; the
 server plans it first, and only a write that reboots the radio asks (natively) for reboot confirmation, naming the
-reboot fields, reason, firmware citation and Bluetooth drop. Rebooting writes show progress, keep the UI usable and
+reboot fields, reason and Bluetooth drop (firmware source references stay in the docs and code, never in the UI). Rebooting writes show progress, keep the UI usable and
 are verified after the automatic reconnect; "written, unverified" is shown as a distinct warning. Channels (8 slots)
 and owner names have their own panels. A full encrypted Meshtastic backup (secrets opt-in) previews changes, secret
 changes, skipped fields and a per-section plan, and restores one section at a time. Rebooting writes need automatic
@@ -69,8 +69,18 @@ notifications toggle, whose OS display is owned by the notifications work packag
 
 ## Dependencies (pinned and locked)
 
-- Go module: `github.com/wailsapp/wails/v2 v2.14.0`, locked in `go.sum`; `go` directive `1.25.0` (required by
-  Wails v2.14.0). The Wails CLI version is read from `go.mod` by the build script.
+- Go module: `github.com/wailsapp/wails/v2 v2.14.0`, locked in `go.sum`. The Wails CLI version is read from
+  `go.mod` by the build script.
+- Go version: `go 1.27.5` in `desktop/go.mod` (the root module keeps `go 1.25.0` with `toolchain go1.27.5`).
+  Go 1.27.4 and earlier have standard-library vulnerabilities reachable from MeshBridge (GO-2026-6859,
+  GO-2026-7038, GO-2026-7052); an older installed Go downloads and uses 1.27.5 automatically, or refuses to
+  build under `GOTOOLCHAIN=local`.
+- Indirect `golang.org/x` modules (via Wails) raised for GO-2026-6866 and GO-2026-6860 in `x/net/html` and the
+  other `x/net`/`x/text` advisories: `x/net v0.65.0`, `x/text v0.45.0`, `x/sys v0.51.0`, `x/crypto v0.61.0`,
+  `x/term v0.49.0`.
+- Audit: `govulncheck -tags desktop,production ./...` in `desktop/` (Wails' build tags; without them the
+  Wails asset server is not analysed), plus `govulncheck -mode=binary build/bin/MeshBridge-desktop.exe`.
+  Evidence: `docs/evidence/0.6.22-govulncheck/`.
 - Frontend: React 18.3.1, TypeScript 5.7.3, esbuild 0.25.12, locked in `frontend/package-lock.json`. esbuild's
   install script is explicitly denied (`allowScripts` in `package.json`); the platform binary package is used.
 - Why not Wails v2.11.0: with Go 1.27.5 the v2.11.0, v2.12.0 and v2.13.0 CLIs abort during `wails build` with
@@ -80,7 +90,7 @@ notifications toggle, whose OS display is owned by the notifications work packag
 
 ## Build on Windows 11 x64
 
-Prerequisites: Go 1.25 or newer (verified with 1.27.5), Node 22+ (verified with 24.22.1), Microsoft Edge
+Prerequisites: Go 1.27.5 or newer, or any Go from 1.21 that can download it (see above), Node 22+ (verified with 24.22.1), Microsoft Edge
 WebView2 runtime, and network access to the Go/npm registries. From PowerShell in the repository root:
 
 ```powershell

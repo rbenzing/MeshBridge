@@ -30,7 +30,7 @@ function App({startupError=''}:{startupError?:string}){
  const selected=radios.find(r=>r.id===active);
  return <>
   <header>
-   <strong>MeshBridge</strong><span>v{version||'…'}</span><span className="preview">Native desktop (Wails / WebView2)</span>
+   <strong>MeshBridge</strong><span>v{version||'…'}</span>
    <span role="status">{unread?.total??0} unread across all histories</span>
    <span id="status" role="status">{selected?.connected?'Connected':selected?.retrying?'Reconnecting':'Disconnected'}</span>
   </header>

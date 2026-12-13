@@ -1,0 +1,91 @@
+Go dependency audit (govulncheck) for desktop-stack, 2026-12-13
+Coordinator-run; NOT independently reviewed. No ledger status changed.
+
+Source: main at 0a03d8f plus the uncommitted change under review: scans 1-6 with `toolchain go1.27.5` added to
+go.mod and desktop/go.mod; scans 7-11 after the remediation below (desktop/go.mod, desktop/go.sum). Also
+changed: desktop/README.md, .gitignore.
+Host: Windows 11 Pro x64 10.0.26300. Installed Go 1.27.3; go1.27.5 obtained by the go command's toolchain
+switch (GOTOOLCHAIN=auto, checksum-verified). Scanner: govulncheck v1.11.0, DB https://vuln.go.dev updated
+2026-12-11 21:51:05 UTC (govulncheck-version.txt).
+
+| # | Scan | Command | Exit | Result |
+|---|---|---|---|---|
+| 1 | root, Go 1.27.3 | govulncheck ./... | 3 | 3 reachable, all standard library: GO-2026-7052, GO-2026-7038 (fixed go1.27.5), GO-2026-6859 (fixed go1.27.4) |
+| 2 | desktop, Go 1.27.3, untagged | govulncheck ./... | 3 | the same 3 |
+| 3 | root, Go 1.27.5 | govulncheck ./... | 0 | No vulnerabilities found |
+| 4 | desktop, Go 1.27.5, untagged | govulncheck ./... | 0 | No vulnerabilities found -- NOT representative, see 5 |
+| 5 | desktop, Go 1.27.5, Wails tags | govulncheck -tags desktop,production ./... | 3 | 2 reachable in golang.org/x/net v0.56.0 (x/net/html): GO-2026-6866, GO-2026-6860, fixed in v0.62.0; 9 more in required modules, not called |
+| 6 | production exe, binary mode | govulncheck -mode=binary build/bin/MeshBridge-desktop.exe | 3 | 11 by symbol presence: 10 in golang.org/x/net v0.56.0 (fixed by v0.64.0), 1 in golang.org/x/text v0.39.0 (GO-2026-6629, fixed v0.41.0) |
+
+The "exit" column is the shell exit of `go run` (1 when govulncheck exits 3; the log ends with "exit status 3").
+
+Why scan 4 differs from 5 and 6: Wails v2.14.0 builds with tags `desktop` and `production`
+(pkg/commands/build/base.go:217-227, plus the WebView2 strategy tag). Without them the Wails asset server, which
+imports golang.org/x/net/html, is not in the analysed build. A desktop audit must pass `-tags desktop,production`.
+The exe and the module agree: `go version -m` shows x/net v0.56.0 and x/text v0.39.0, both indirect via Wails.
+
+Interim conclusion (before remediation): the toolchain pin removes the standard-library findings; the desktop
+module still had 2 reachable x/net/html vulnerabilities (trace: desktop.init -> x/net html.Parse/html.Render via
+Wails).
+
+Remediation (owner decision 2026-12-13): desktop/go.mod `go 1.27.5` (which makes its `toolchain` line redundant,
+so Go removed it; the root module keeps `go 1.25.0` + `toolchain go1.27.5`); golang.org/x chain raised to the
+latest releases: x/net v0.56.0 -> v0.65.0, x/text v0.39.0 -> v0.45.0, x/sys v0.46.0 -> v0.51.0, x/crypto
+v0.53.0 -> v0.61.0, x/term v0.44.0 -> v0.49.0. Every patched x/net (>= v0.62.0) declares go 1.26.0, so 1.25 could
+not be kept. Wails stays at v2.14.0 (v2.17.2 exists; not evaluated). `go mod verify`: all modules verified.
+
+After remediation (all exit 0):
+| 7 | desktop, Wails tags | govulncheck -tags desktop,production ./... | 0 | No vulnerabilities found |
+| 8 | desktop, Wails tags, verbose | govulncheck -show verbose -tags desktop,production ./... | 0 | No vulnerabilities found (none in imported packages or required modules either) |
+| 9 | desktop, untagged | govulncheck ./... | 0 | No vulnerabilities found |
+| 10 | production exe, binary mode | govulncheck -mode=binary build/bin/MeshBridge-desktop.exe | 0 | No vulnerabilities found |
+| 11 | root | govulncheck ./... | 0 | No vulnerabilities found |
+Regression after remediation (all exit 0; files prefixed after-):
+- root packages vet + test compiled against the desktop module's dependency graph (x/sys v0.51.0), since the
+  shared code (DPAPI storage, serial, BLE) is linked into the desktop exe with those versions
+- desktop\build-windows.ps1 -Locked -NativeSmoke: 49 frontend tests, go vet both tag sets, go test, wails build,
+  marker scan PASS, native WebView2 smoke PASS, lockfile check
+- desktop\test-production-restart.ps1 -Cycles 3 incl. negative control: PASS
+Production exe after remediation: go1.27.5, x/net v0.65.0, x/sys v0.51.0, x/text v0.45.0; SHA256
+6337bdb0d4848856660f0624d30dd7d61341c6951b33ce77fd3b8739f2c544fe (not committed).
+
+Result for review: the Go dependency audit is clean for both modules and the shipped binary. desktop-stack's
+recorded remaining condition (govulncheck not run) is addressed, pending independent QA review and the
+coordinator's ledger update. Not verified here: whether CI's setup-go honours the go 1.27.5 / toolchain lines.
+
+Regression run before remediation (toolchain pin only, Go 1.27.5; all exit 0):
+- root: go vet ./... and go test -count=1 ./... (root-vet-test-go1.27.5.log)
+- desktop\build-windows.ps1 -Locked -NativeSmoke: npm ci, bundle, 49 frontend unit tests, go vet (both tag sets),
+  go test, wails build, production smoke-marker scan PASS, native WebView2 smoke PASS, lockfile check
+  (locked-native-smoke.log)
+- desktop\test-production-restart.ps1 -Cycles 3 incl. negative control: PASS (production-restart.log)
+Production exe: `go version` reports go1.27.5; SHA256
+b1210c50259ec2e89d4d9cf33636f38f4f76f9cea19a9517bed80fa1dbd31ab9 (not committed).
+
+Independent QA review (qa-release role, 2026-12-13): FAIL for desktop-stack.
+- Confirmed: scans 3, 7-11 clean; root and desktop vet + test pass; production restart x3 PASS; builds
+  reproducible (same tree -> same exe hash).
+- Blocker: the native WebView2 smoke ended with "native WebView smoke did not complete" in 3 of 15 QA runs,
+  plus 1 coordinator run (smoke-failed-1215-locked-native-smoke.log). Every failure was in the step
+  "meshtastic settings: written, unverified (radio held down after reboot)", the longest step (~90 s of a
+  ~3 min run: session DefaultRebootWait). wails.Run returned normally (no panic, no os.Exit path).
+- Also found: .gitignore hid nested evidence logs (fixed: exceptions now /**); this summary did not record the
+  failure or identify its tree (this section); version not bumped (now 0.6.22); CI has no govulncheck and does
+  not print `go version` (open).
+- Note on scan 10: the exe is built with Wails' WebView2 strategy tag `wv2runtime.download` as well as
+  `desktop,production`; binary mode analyses the exe as built, so it covers that tag set.
+
+Root cause of the smoke failure (coordinator investigation, NOT yet independently reviewed):
+An instrumented copy of the smoke (a scratch copy of Wails v2.14.0 printing a stack trace at every quit path)
+was run repeatedly; runs 1-9 passed, run 10 failed the same way (smoke-interrupted-close-trace.log). The trace
+shows the close was a mouse click on the window's title-bar close button, not MeshBridge code:
+WM_NCLBUTTONDOWN (0xa1) with hit test HTCLOSE (0x14) at screen point (1952,169) -> DefWindowProc ->
+WM_SYSCOMMAND SC_CLOSE (0x112/0xf060) -> WM_CLOSE -> Frontend.Quit -> beforeClose (no guard set, so it
+allows the close) -> winc.Exit. No automation of the coordinator was driving the GUI at 14:03:43; the machine is an
+interactive desktop in use, and the smoke window opens on top. The QA failures cannot be re-traced (no trace was
+captured then), but they share the step and message; the step is where a run spends half its time.
+Harness change: desktop/smoke_enabled.go now records a window close the smoke did not ask for (after the
+production close handling allowed it) and fails with "native WebView smoke interrupted: the window was closed
+from outside the smoke (its close button or another program) during step <step>" instead of the reason-less
+"did not complete". Unit tests: desktop/smoke_run_test.go. Product behaviour is unchanged.
+For a gate run: run the smoke on an unattended desktop, or do not use the mouse while its window is open.

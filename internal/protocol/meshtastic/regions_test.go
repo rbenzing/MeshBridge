@@ -37,7 +37,7 @@ func TestRegionTableMatchesFirmwareSource(t *testing.T) {
 		want := RegionInfo{Code: m[1], FreqStartMHz: f32(m[2]), FreqEndMHz: f32(m[3]), DutyCyclePercent: f32(m[4]), SpacingMHz: f32(m[5]),
 			PowerLimitDBm: uint8(power), AudioPermitted: m[7] == "true", FrequencySwitching: m[8] == "true", WideLoRa: m[9] == "true"}
 		got := g
-		got.Number, got.Settable, got.Note = 0, false, ""
+		got.Number, got.Settable, got.Note, got.Ref = 0, false, "", ""
 		if got != want {
 			t.Errorf("row %d: Go %+v, firmware %+v", i, got, want)
 		}

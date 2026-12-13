@@ -149,34 +149,39 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 	// before the action that triggers the next prompt. Exists only in this build.
 	opts.Bind = append(opts.Bind, &SmokeControl{s: scripted})
 	opts.Title = "MeshBridge NATIVE SMOKE (simulators only)"
+	run := &smokeRun{}
 	var mu sync.Mutex
-	var started, completed bool
-	var result error
 	var stopRemote func()
 	var once sync.Once
+	// The production close handling (close guard, geometry) still decides; the smoke only records a close that
+	// it did not ask for, so an interrupted run names the step it was in instead of failing without a reason.
+	beforeClose := opts.OnBeforeClose
+	opts.OnBeforeClose = func(ctx context.Context) bool {
+		prevent := beforeClose != nil && beforeClose(ctx)
+		if !prevent {
+			run.closing()
+		}
+		return prevent
+	}
 	restore := opts.OnDomReady // window position restore (production behaviour) runs first
 	opts.OnDomReady = func(ctx context.Context) {
 		if restore != nil {
 			restore(ctx)
 		}
 		once.Do(func() {
-			mu.Lock()
-			started = true
-			mu.Unlock()
+			run.begin()
 			done := make(chan struct{})
 			var end sync.Once
 			complete := func(e error) {
 				end.Do(func() {
-					mu.Lock()
-					result = e
-					completed = true
-					mu.Unlock()
+					run.finish(e)
 					close(done)
 					wruntime.Quit(ctx)
 				})
 			}
 			wruntime.EventsOn(ctx, "meshbridge:native-smoke-step", func(data ...interface{}) {
 				fmt.Fprintln(os.Stderr, "native smoke step:", data)
+				run.step(fmt.Sprint(data...))
 			})
 			wruntime.EventsOn(ctx, "meshbridge:native-smoke-result", func(data ...interface{}) {
 				if len(data) != 1 {
@@ -215,17 +220,50 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 			stopRemote()
 		}
 		mu.Unlock()
-		mu.Lock()
-		began, finished, e := started, completed, result
-		mu.Unlock()
-		if !began || !finished {
-			return errors.New("native WebView smoke did not complete")
-		}
-		if e != nil {
+		if e := run.err(); e != nil {
 			return e
 		}
 		return verifyRestart(d.profilePath)
 	}, nil
+}
+
+// smokeRun is the state of one native smoke run: whether it started and finished, its result, the step it is
+// in, and whether the window was closed before the smoke itself finished.
+type smokeRun struct {
+	mu                          sync.Mutex
+	started, completed, aborted bool
+	result                      error
+	current, abortedIn          string
+}
+
+func (r *smokeRun) begin()           { r.mu.Lock(); r.started = true; r.mu.Unlock() }
+func (r *smokeRun) step(name string) { r.mu.Lock(); r.current = name; r.mu.Unlock() }
+
+func (r *smokeRun) finish(e error) {
+	r.mu.Lock()
+	r.result, r.completed = e, true
+	r.mu.Unlock()
+}
+
+// closing records a window close that went ahead while the smoke was still running.
+func (r *smokeRun) closing() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.started && !r.completed && !r.aborted {
+		r.aborted, r.abortedIn = true, r.current
+	}
+}
+
+func (r *smokeRun) err() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.aborted:
+		return fmt.Errorf("native WebView smoke interrupted: the window was closed from outside the smoke (its close button or another program) during step %q", r.abortedIn)
+	case !r.started || !r.completed:
+		return errors.New("native WebView smoke did not complete")
+	}
+	return r.result
 }
 
 // smokeCloseGuard is the guard native_smoke.js sets before it asks the window to quit (answered No).

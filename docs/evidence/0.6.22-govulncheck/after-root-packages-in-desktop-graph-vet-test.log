@@ -1,0 +1,26 @@
+go version go1.27.5 windows/amd64
+golang.org/x/sys v0.51.0
+VET_EXIT=0
+?   	github.com/rbenzing/meshbridge/cmd/meshbridge	[no test files]
+ok  	github.com/rbenzing/meshbridge/desktop	3.851s
+ok  	github.com/rbenzing/meshbridge/internal/application	38.617s
+ok  	github.com/rbenzing/meshbridge/internal/approval	3.156s
+ok  	github.com/rbenzing/meshbridge/internal/audit	13.432s
+ok  	github.com/rbenzing/meshbridge/internal/chat	9.990s
+ok  	github.com/rbenzing/meshbridge/internal/diagnostics	15.012s
+ok  	github.com/rbenzing/meshbridge/internal/firmware	23.425s
+?   	github.com/rbenzing/meshbridge/internal/firmware/firmwaresim	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/maps	12.496s
+ok  	github.com/rbenzing/meshbridge/internal/networkproof	1.762s
+ok  	github.com/rbenzing/meshbridge/internal/notify	2.029s
+ok  	github.com/rbenzing/meshbridge/internal/observe	38.493s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshcore	26.120s
+ok  	github.com/rbenzing/meshbridge/internal/protocol/meshtastic	7.535s
+?   	github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb	[no test files]
+ok  	github.com/rbenzing/meshbridge/internal/radios	107.589s
+ok  	github.com/rbenzing/meshbridge/internal/session	43.008s
+ok  	github.com/rbenzing/meshbridge/internal/storage	3.909s
+ok  	github.com/rbenzing/meshbridge/internal/transport	5.186s
+ok  	github.com/rbenzing/meshbridge/internal/vault	3.818s
+ok  	github.com/rbenzing/meshbridge/internal/webapp	10.198s
+TEST_EXIT=0

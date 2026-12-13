@@ -133,7 +133,7 @@ func renderConfigMatrix() string {
 				}
 				bounds = strings.Join(names, ", ")
 			}
-			table = append(table, fmt.Sprintf("| `%s` | %d | %s | %s | %s | %s | %s | %s |", path, fd.Number(), typeName(fd), readable, r.access, secret, cell(bounds), cell(r.note)))
+			table = append(table, fmt.Sprintf("| `%s` | %d | %s | %s | %s | %s | %s | %s |", path, fd.Number(), typeName(fd), readable, r.access, secret, cell(bounds), cell(documented(r.note, r.ref))))
 		})
 		total.editable += c.editable
 		total.readOnly += c.readOnly
@@ -164,7 +164,7 @@ func renderConfigMatrix() string {
 			rows = append(rows, "`meshtastic.User`; read with `get_owner_request`, written with `set_owner`. Firmware applies non-empty names only.")
 		}
 		if s.access != AccessEditable {
-			rows = append(rows, fmt.Sprintf("\n**Section %s:** %s\n", s.access, s.note))
+			rows = append(rows, fmt.Sprintf("\n**Section %s:** %s\n", s.access, documented(s.note, s.ref)))
 		}
 		if len(table) == 0 {
 			rows = append(rows, "\nNo fields.")
@@ -218,6 +218,15 @@ func renderOperations() string {
 	return b.String()
 }
 
+// documented joins a user-facing note with its firmware source reference for
+// the generated docs; the UI only ever receives the note.
+func documented(note, ref string) string {
+	if ref == "" {
+		return note
+	}
+	return note + " (firmware: " + ref + ")"
+}
+
 func renderRegions() string {
 	var b strings.Builder
 	b.WriteString("\n## LoRa regions\n\nFirmware region table (" + RegionCitation + "), pinned by `TestRegionTableMatchesFirmwareSource`. " +
@@ -230,7 +239,7 @@ func renderRegions() string {
 			settable = "no"
 		}
 		fmt.Fprintf(&b, "| %s | %d | %g–%g | %g | %d | %d | %t | %s | %s |\n", r.Code, r.Number, r.FreqStartMHz, r.FreqEndMHz, r.DutyCyclePercent, r.PowerLimitDBm,
-			NumChannels(r, 250), r.AudioPermitted, settable, cell(r.Note))
+			NumChannels(r, 250), r.AudioPermitted, settable, cell(documented(r.Note, r.Ref)))
 	}
 	b.WriteString("\nSchema region codes without a row (")
 	var missing []string

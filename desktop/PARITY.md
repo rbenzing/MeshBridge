@@ -87,7 +87,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Meshtastic channel configuration (read only) with role names | yes | yes | NS ("Primary") |
 | Meshtastic received configuration sections, OLED diagnostics | yes | yes | Code (rendered with state) |
 | Meshtastic section browser: editors from field metadata (enum select of allowed options, integer bounds with firmware-default and extra values, byte limits and exact PSK lengths, bool); read-only, unsupported and secret fields shown distinctly; secrets revealed only per read and hidden on demand, edited only with a per-write opt-in | yes | yes | NS, PW-host (enum options, client-side bounds refusal, PSK length refusal) |
-| Meshtastic reboot confirmation naming reboot fields, reason, citation and Bluetooth drop; progress during the write; "written, unverified" as a distinct warning; mqtt/serial over Bluetooth refusal shown | yes | yes | NS (reboot, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
+| Meshtastic reboot confirmation naming reboot fields, reason and Bluetooth drop; progress during the write; "written, unverified" as a distinct warning; mqtt/serial over Bluetooth refusal shown | yes | yes | NS (reboot, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
 | Meshtastic channels (8 slots, role, name, key) and owner (long/short name, reboot noted) | yes | yes | NS, PW-host |
 | MeshCore companion chat (channel/direct), contacts list | yes | yes | NS (channel); Code (direct) |
 | MeshCore device: read, rename, clock sync | yes | yes | NS, NS-Go |

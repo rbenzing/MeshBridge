@@ -88,7 +88,7 @@ func (c *Client) TracePath(identity, key string) (TraceResult, error) {
 			return TraceResult{}, e, fatal
 		}
 		if contact.Role != 2 {
-			return TraceResult{}, errors.New("trace needs a repeater: only repeaters forward trace packets (src/Mesh.cpp:42-65)"), false
+			return TraceResult{}, errors.New("trace needs a repeater: only repeaters forward trace packets"), false // src/Mesh.cpp:42-65
 		}
 		hashes, flags, e := tracePath(contact, caps.Version)
 		if e != nil {

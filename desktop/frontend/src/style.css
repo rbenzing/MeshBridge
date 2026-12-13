@@ -34,7 +34,6 @@ form button:not([type=button]){background:var(--color-accent);border-color:var(-
 form button:not([type=button]):hover:not(:disabled){background:var(--color-accent-hover);border-color:var(--color-accent-hover)}
 input:disabled,select:disabled,textarea:disabled,button:disabled,form button:not([type=button]):disabled,fieldset:disabled button{background:var(--color-bg-panel);border-color:var(--color-border-subtle);color:var(--color-text-disabled);cursor:not-allowed}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;margin:12px 0;background:var(--color-bg-sidebar);border:1px solid var(--color-border-subtle);padding:12px;border-radius:var(--radius-sm);color:var(--color-text);font-size:var(--text-sm)}
-.preview{color:var(--color-text-secondary);font-size:var(--text-sm)}
 /* Radio views: a tab row on a divider; the current view has an accent underline. */
 .nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--color-border-subtle)}
 .nav button{background:none;border:0;border-radius:var(--radius-sm) var(--radius-sm) 0 0;color:var(--color-text-secondary);padding:0 12px;min-height:36px;box-shadow:inset 0 -2px 0 transparent}
@@ -49,6 +48,11 @@ p.error:empty{margin:0}
 .record p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font-size:var(--text-md)}
 .record small{color:var(--color-text-secondary);overflow-wrap:anywhere}
 .record button{margin:4px 8px 0 0}
+.record-row{display:flex;align-items:center;gap:16px;padding:10px 12px}
+.record-body{flex:1;min-width:0}
+.record-body>p{margin:0}
+.record-actions{display:flex;gap:8px;flex-shrink:0}
+.record-actions button{margin:0}
 /* Delivery states: never style an unconfirmed (e.g. implicit relay) ACK like a confirmed delivery. */
 .status-delivered{color:var(--color-success);font-weight:var(--weight-semibold)}
 .status-delivered::before{content:"✓ "}

@@ -52,7 +52,8 @@ type sectionDef struct {
 	index   int32                        // channel slot
 	request int32                        // AdminMessage ConfigType or ModuleConfigType
 	access  Access
-	note    string
+	note    string // shown to the user; never a firmware source reference
+	ref     string // firmware source reference, generated docs only
 	rules   map[string]rule
 	// check validates an edit (before: the section as read; m: after the
 	// changes) and may normalise m to the values firmware will store.

@@ -380,13 +380,13 @@ func (m *Manager) WriteMeshtastic(edit MeshtasticEdit, canReconnect bool) (Mesht
 		return MeshtasticWrite{Result: r}, e
 	}
 	if !edit.ConfirmReboot {
-		return MeshtasticWrite{}, fmt.Errorf("this change restarts the radio (%s; %s); confirmReboot required", p.plan.Reason, p.plan.Citation)
+		return MeshtasticWrite{}, fmt.Errorf("this change restarts the radio (%s); confirmReboot required", p.plan.Reason)
 	}
 	if !canReconnect {
 		return MeshtasticWrite{}, errors.New("this change restarts the radio; connect with automatic reconnect so it can be verified")
 	}
 	if p.plan.BluetoothDropOnSet && transport.IsBLE(p.s.kind) {
-		return MeshtasticWrite{}, fmt.Errorf("%s: firmware turns Bluetooth off when this section is set (%s), so the change could not be committed over Bluetooth; use USB or TCP", edit.Section, p.plan.Citation)
+		return MeshtasticWrite{}, fmt.Errorf("%s: firmware turns Bluetooth off when this section is set, so the change could not be committed over Bluetooth; use USB or TCP", edit.Section)
 	}
 	t, e := m.writeTransaction(edit, p)
 	return MeshtasticWrite{Commit: t}, e

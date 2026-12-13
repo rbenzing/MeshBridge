@@ -206,6 +206,11 @@ func TestClassifyMessageAndEvents(t *testing.T) {
 	if !ok || c.Code != "CONN_CLOSED" {
 		t.Fatal(c, ok)
 	}
+	// An unplugged USB serial radio: the session shows the plain transport error.
+	c, ok = ClassifyEvents([]string{"Connection closed: " + transport.ErrSerialDisconnected.Error()}, nil)
+	if !ok || c.Code != "CONN_PORT_DISAPPEARED" {
+		t.Fatal(c, ok)
+	}
 	if _, ok := ClassifyEvents([]string{"Connected: serial COM5"}, nil); ok {
 		t.Fatal("no failure event")
 	}

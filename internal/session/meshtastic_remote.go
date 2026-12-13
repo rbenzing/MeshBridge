@@ -115,7 +115,7 @@ func (m *Manager) remoteTarget(t mt.RemoteTarget) (adminSnapshot, error) {
 	case n == nil:
 		return s, fmt.Errorf("node %08x is not in the radio's node database; it cannot be administered", t.Node)
 	case len(key) != 32:
-		return s, fmt.Errorf("the radio has no public key for node %08x, so it cannot send it PKI admin (Router.cpp:661-665)", t.Node)
+		return s, fmt.Errorf("the radio has no public key for node %08x, so it cannot administer it remotely", t.Node) // PKI admin: Router.cpp:661-665
 	case subtle.ConstantTimeCompare(key, t.PublicKey) != 1:
 		return s, fmt.Errorf("the confirmed public key differs from the key the radio stores for node %08x; confirm the node identity again", t.Node)
 	}

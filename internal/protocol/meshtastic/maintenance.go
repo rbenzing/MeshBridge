@@ -71,7 +71,7 @@ type OperationInfo struct {
 	InvalidatesNetwork bool   `json:"invalidatesNetwork,omitempty"`
 	Effect             string `json:"effect"`
 	Verification       string `json:"verification"`
-	Citation           string `json:"citation"`
+	Citation           string `json:"-"` // firmware source reference; never sent to the UI
 }
 
 var operations = []OperationInfo{

@@ -144,9 +144,9 @@ function ContactAdminPanel({radio,core,run,busy}:Props&{core:Core}){
   <p className="muted">Pending advertisements are not verified identities. Review the full public key before approval. Dismiss removes only the local pending entry.</p>
   {valid&&data&&<>
    <h3>Pending</h3>
-   <Records label="Pending contacts">{(data.pending??[]).map(p=><Item key={p.contact.key}><p>{p.contact.name} · {p.contact.key}</p><button disabled={busy} onClick={()=>action('approve',p.contact.key,p.revision)}>Approve</button><button disabled={busy} onClick={()=>action('dismiss',p.contact.key,p.revision)}>Dismiss</button></Item>)}</Records>
+   <Records label="Pending contacts" empty="No pending contacts">{(data.pending??[]).map(p=><Item key={p.contact.key} actions={<><button disabled={busy} onClick={()=>action('approve',p.contact.key,p.revision)}>Approve</button><button disabled={busy} onClick={()=>action('dismiss',p.contact.key,p.revision)}>Dismiss</button></>}><p>{p.contact.name} · {p.contact.key}</p></Item>)}</Records>
    <h3>Saved</h3>
-   <Records label="Saved contacts">{(data.saved??[]).map(c=><Item key={c.key}><p>{c.name} · {c.key}</p><button disabled={busy} onClick={()=>action('remove',c.key)}>Remove</button></Item>)}</Records>
+   <Records label="Saved contacts" empty="No saved contacts">{(data.saved??[]).map(c=><Item key={c.key} actions={<button disabled={busy} onClick={()=>action('remove',c.key)}>Remove</button>}><p>{c.name} · {c.key}</p></Item>)}</Records>
   </>}
  </section>;
 }

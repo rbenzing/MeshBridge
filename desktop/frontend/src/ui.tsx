@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState,useCallback,ReactNode} from 'react';
+import React,{Children,useEffect,useRef,useState,useCallback,ReactNode} from 'react';
 
 /** Runs one user action at a time; errors are reported in the shared alert region. */
 export type Run=(task:()=>Promise<void>)=>void;
@@ -8,9 +8,13 @@ export function Field({label,children}:{label:string;children:ReactNode}){return
 export function Check({label,value,onChange,disabled=false}:{label:string;value:boolean;onChange:(v:boolean)=>void;disabled?:boolean}){
  return <label className="check"><input type="checkbox" checked={value} disabled={disabled} onChange={e=>onChange(e.target.checked)}/>{label}</label>;
 }
-/** Scrollable, keyboard-focusable list of device-supplied records (rendered as text only). */
-export function Records({label,children}:{label:string;children:ReactNode}){return <div className="records" role="list" aria-label={label} tabIndex={0}>{children}</div>}
-export function Item({children}:{children:ReactNode}){return <div className="record" role="listitem">{children}</div>}
+/** Scrollable, keyboard-focusable list of device-supplied records (rendered as text only). With `empty`, an empty list shows that note instead of an empty box. */
+export function Records({label,children,empty}:{label:string;children:ReactNode;empty?:string}){
+ if(empty&&Children.count(children)===0)return <p className="muted">{empty}</p>;
+ return <div className="records" role="list" aria-label={label} tabIndex={0}>{children}</div>}
+export function Item({children,actions}:{children:ReactNode;actions?:ReactNode}){
+ if(!actions)return <div className="record" role="listitem">{children}</div>;
+ return <div className="record record-row" role="listitem"><div className="record-body">{children}</div><div className="record-actions">{actions}</div></div>}
 export function Status({children}:{children:ReactNode}){return <p role="status" className="statusline">{children}</p>}
 
 export function usePoll(task:()=>Promise<void>,ms:number){

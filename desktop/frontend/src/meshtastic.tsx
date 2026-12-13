@@ -1,4 +1,4 @@
-import React,{useState,useEffect} from 'react';
+import React,{useState,useEffect,useRef} from 'react';
 import {api,save,ask,openBackup,message,isUnverified,needsKey,intRanges,rebootPrompt,boundsText,validateField,MtSectionInfo,MtSection,MtField,MtPlan,MtResult,MtRestorePreview,MtRestoreSection} from './api';
 import {Run,Field,Check,Records,Item,Status,useMounted,useLongOp} from './ui';
 
@@ -21,17 +21,21 @@ function WriteOutcome({op,status}:{op:ReturnType<typeof useLongOp>;status:string
 /** Meshtastic section browser, channels, owner and full backup. All writes are planned by the server first. */
 export function MeshtasticAdmin({radio,run,busy}:Props){
  const [sections,setSections]=useState<MtSectionInfo[]>(),[selected,setSelected]=useState('config.device'),[error,setError]=useState('');const mounted=useMounted();
+ // "Edit channel N" opens that slot in the section editor above the list: it scrolls there, moves focus to it and
+ // reads the slot so its fields are ready. Choosing a section from the dropdown still waits for an explicit read.
+ const [edit,setEdit]=useState(0);const editorTitle=useRef<HTMLHeadingElement>(null);
+ const editChannel=(n:number)=>{setSelected('channel.'+n);setEdit(e=>e+1);editorTitle.current?.scrollIntoView({block:'start'});editorTitle.current?.focus({preventScroll:true})};
  useEffect(()=>{api<MtSectionInfo[]>('meshtastic/sections',radio).then(v=>{if(mounted.current)setSections(v)},e=>{if(mounted.current)setError(message(e))})},[radio,mounted]);
  const info=sections?.find(s=>s.id===selected);
  return <>
-  <section aria-labelledby="mt-sections-title"><h2 id="mt-sections-title">Meshtastic settings</h2>
+  <section aria-labelledby="mt-sections-title"><h2 id="mt-sections-title" ref={editorTitle} tabIndex={-1}>Meshtastic settings</h2>
    <p className="muted">Each write rereads the section, sends the values you read as the expected values, is planned by MeshBridge from the firmware reboot table, and is verified by readback. Only writes that reboot the radio ask for reboot confirmation.</p>
    <p className="error" role="alert">{error}</p>
-   <Field label="Settings section"><select value={selected} onChange={e=>setSelected(e.target.value)}>{(sections??[]).map(s=><option key={s.id} value={s.id}>{s.id}{s.access==='editable'?'':` (${s.access})`}</option>)}</select></Field>
-   {info&&<p>{info.access==='editable'?'Editable':info.access==='read-only'?'Read only in MeshBridge':'Unsupported in MeshBridge (shown, never written)'}{info.note?` · ${info.note}`:''}{info.firmware?` · firmware: ${info.firmware.rebootWithoutTransaction==='never'?'saves without rebooting':info.firmware.rebootWithoutTransaction==='always'?'reboots after every set':`reboots when ${(info.firmware.rebootFields??[]).join(', ')} change`}${info.firmware.bluetoothDropOnSet?'; turns Bluetooth off when set':''} (${info.firmware.citation})`:''}</p>}
-   <SectionEditor key={selected} radio={radio} section={selected} editable={info?.access==='editable'}/>
+   <Field label="Settings section"><select value={selected} onChange={e=>{setSelected(e.target.value);setEdit(0)}}>{(sections??[]).map(s=><option key={s.id} value={s.id}>{s.id}{s.access==='editable'?'':` (${s.access})`}</option>)}</select></Field>
+   {info&&<p>{info.access==='editable'?'Editable':info.access==='read-only'?'Read only in MeshBridge':'Unsupported in MeshBridge (shown, never written)'}{info.note?` · ${info.note}`:''}{info.firmware?` · firmware: ${info.firmware.rebootWithoutTransaction==='never'?'saves without rebooting':info.firmware.rebootWithoutTransaction==='always'?'reboots after every set':`reboots when ${(info.firmware.rebootFields??[]).join(', ')} change`}${info.firmware.bluetoothDropOnSet?'; turns Bluetooth off when set':''}`:''}</p>}
+   <SectionEditor key={selected+':'+edit} radio={radio} section={selected} editable={info?.access==='editable'} readOnOpen={edit>0}/>
   </section>
-  <ChannelsPanel radio={radio} run={run} busy={busy} onEdit={n=>setSelected('channel.'+n)}/>
+  <ChannelsPanel radio={radio} run={run} busy={busy} onEdit={editChannel}/>
   <section aria-labelledby="mt-owner-title"><h2 id="mt-owner-title">Owner</h2>
    <p className="muted">Long name 1–39 bytes, short name 1–4 bytes, not blank. Changing a name reboots the radio (firmware saves owner changes with a restart).</p>
    <SectionEditor radio={radio} section="owner" editable/>
@@ -46,8 +50,7 @@ function ChannelsPanel({radio,run,busy,onEdit}:Props&{onEdit:(n:number)=>void}){
  return <section aria-labelledby="mt-channels-admin-title"><h2 id="mt-channels-admin-title">Channels</h2>
   <p className="muted">Eight slots. Channel edits are saved without a reboot. Keys are redacted; edit a key only with the per-write secret opt-in in the section editor. One-byte keys are public.</p>
   <button disabled={busy} onClick={()=>run(async()=>{setSlots(await api<MtSection[]>('meshtastic/channels',radio))})}>Read all channels</button>
-  {slots&&<Records label="Channel slots">{slots.map((s,i)=><Item key={i}>Slot {i} · {show(value(s,'role')?.value)} · {show(value(s,'settings.name')?.value)||'(no name)'} · key {value(s,'settings.psk')?.set?'set':'not set'}
-   <button type="button" onClick={()=>onEdit(i)}>{`Edit channel ${i}`}</button></Item>)}</Records>}
+  {slots&&<Records label="Channel slots">{slots.map((s,i)=><Item key={i} actions={<button type="button" onClick={()=>onEdit(i)}>{`Edit channel ${i}`}</button>}>Slot {i} · {show(value(s,'role')?.value)} · {show(value(s,'settings.name')?.value)||'(no name)'} · key {value(s,'settings.psk')?.set?'set':'not set'}</Item>)}</Records>}
  </section>;
 }
 
@@ -59,10 +62,11 @@ function typed(f:MtField,text:string):unknown{
 const pskHint='An empty key on a SECONDARY channel uses the primary channel’s key. One-byte keys (0 = no encryption, 1–10 = public default key) are refused when enabling a slot unless set explicitly.';
 
 /** Typed editor for one section, driven by the field metadata (FieldMeta) returned with the read. */
-function SectionEditor({radio,section,editable}:{radio:string;section:string;editable:boolean}){
+function SectionEditor({radio,section,editable,readOnOpen}:{radio:string;section:string;editable:boolean;readOnOpen?:boolean}){
  const [view,setView]=useState<MtSection>(),[edits,setEdits]=useState<Record<string,unknown>>({}),[reveal,setReveal]=useState(false),[secretEdit,setSecretEdit]=useState(false),[secrets,setSecrets]=useState<Record<string,string>>({}),[errors,setErrors]=useState<Record<string,string>>({}),[status,setStatus]=useState('');
  const op=useLongOp();const busy=!!op.pending;
  const read=(withSecrets:boolean)=>op.start('Reading '+section,async()=>{setStatus('');const v=await api<MtSection>(`meshtastic/section?section=${encodeURIComponent(section)}${withSecrets?'&secrets=1':''}`,radio);setView(v);setEdits({});setSecrets({});setErrors({});setReveal(false);setStatus(withSecrets?'Section read with secrets revealed (hide them when done)':'Section read')});
+ useEffect(()=>{if(readOnOpen)read(false)},[]); // once per editor: Edit channel remounts it with a new key
  const hideSecrets=()=>setView(v=>v&&{...v,fields:v.fields.map(f=>f.secret?{...f,value:null,redacted:true}:f)});
  const apply=()=>{
   if(!view)return;const changes:Record<string,unknown>={},expected:Record<string,unknown>={},invalid:Record<string,string>={};

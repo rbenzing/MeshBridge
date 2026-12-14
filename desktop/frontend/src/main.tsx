@@ -6,12 +6,14 @@ import {SettingsView} from './settings';
 import {ObserveTab} from './observe-tab';
 import {BleScan,BleProblemNote} from './ble';
 import {loadPreferences} from './app/preferences';
+import {clearIfUnchanged} from './app/composer';
 import {applyTheme} from './app/theme';
+import {Sidebar,PageTitle,type PageId} from './app/shell';
 
 type Notification={enabled:boolean;lastError?:string};
 
 function App({startupError=''}:{startupError?:string}){
- const [version,setVersion]=useState(''),[radios,setRadios]=useState<Radio[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[active,setActive]=useState('default'),[newRadio,setNewRadio]=useState(''),[error,setError]=useState(startupError),[busy,setBusy]=useState(false),[unread,setUnread]=useState<UnreadSummary>(),[notification,setNotification]=useState<Notification>();
+ const [version,setVersion]=useState(''),[radios,setRadios]=useState<Radio[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[active,setActive]=useState('default'),[newRadio,setNewRadio]=useState(''),[error,setError]=useState(startupError),[busy,setBusy]=useState(false),[unread,setUnread]=useState<UnreadSummary>(),[notification,setNotification]=useState<Notification>(),[page,setPage]=useState<PageId>('radios');
  const running=useRef(false),reloadID=useRef(0);
  const reload=useCallback(async()=>{
   const id=++reloadID.current;
@@ -28,36 +30,39 @@ function App({startupError=''}:{startupError?:string}){
  useEffect(()=>{if(total!==undefined)setUnreadTitle(total).catch(e=>setError(message(e)))},[total]);
  const run:Run=task=>{if(running.current)return;running.current=true;setBusy(true);setError('');void task().catch(e=>setError(message(e))).finally(()=>{running.current=false;setBusy(false)})};
  const selected=radios.find(r=>r.id===active);
- return <>
-  <header>
-   <strong>MeshBridge</strong><span>v{version||'…'}</span>
-   <span role="status">{unread?.total??0} unread across all histories</span>
-   <span id="status" role="status">{selected?.connected?'Connected':selected?.retrying?'Reconnecting':'Disconnected'}</span>
-  </header>
-  <main>
-   <section aria-labelledby="sessions-title">
-    <h1 id="sessions-title">Radio sessions</h1>
-    <div className="toolbar">
-     <Field label="Active radio"><select value={active} disabled={busy} onChange={e=>setActive(e.target.value)}>{(radios.length?radios:[{id:'default'} as Radio]).map(r=><option key={r.id} value={r.id}>{r.id}{unread?.byRadio[r.id]?` (${unread.byRadio[r.id]} unread)`:''}{r.connected?' · connected':r.retrying?' · retrying':''}</option>)}</select></Field>
-     <Field label="New radio ID"><input maxLength={40} placeholder="radio-2" value={newRadio} onChange={e=>setNewRadio(e.target.value)}/></Field>
-     <button disabled={busy||!newRadio.trim()} onClick={()=>run(async()=>{const id=newRadio.trim();await api('radios/add','default',{id});await reload();setActive(id);setNewRadio('')})}>Add radio</button>
-     <button disabled={busy||active==='default'} onClick={()=>run(async()=>{if(!await ask('Remove this radio session? Local message history is retained.'))return;await api('radios/remove',active,{});setActive('default');await reload()})}>Remove radio</button>
-     <button disabled={busy||!notification} onClick={()=>run(async()=>{await api('notifications/set','default',{enabled:!notification?.enabled});await refreshNotification()})}>{notification?.enabled?'Disable native notifications':'Enable native notifications'}</button>
-    </div>
-    <Status>{selected?.retrying?'Automatic reconnect active. ':''}{selected?.lastError||''}{notification?.lastError?` Notifications: ${notification.lastError}`:''}</Status>
+ const radioSelect=<Field label="Active radio"><select value={active} disabled={busy} onChange={e=>setActive(e.target.value)}>{(radios.length?radios:[{id:'default'} as Radio]).map(r=><option key={r.id} value={r.id}>{r.id}{unread?.byRadio[r.id]?` (${unread.byRadio[r.id]} unread)`:''}{r.connected?' · connected':r.retrying?' · retrying':''}</option>)}</select></Field>;
+ return <div className="shell">
+  <Sidebar radioSelect={radioSelect} page={page} onPage={setPage}/>
+  <div className="shell-main">
+   <main className="shell-content">
+    <PageTitle page={page}/>
+    {/* Errors from any page's action stay visible whichever page is open. */}
     <p className="error" role="alert">{error}</p>
     <BleProblemNote error={error}/>
-   </section>
-   <RadioWorkspace key={active} radio={active} initial={selected} profiles={profiles} refresh={reload} run={run} busy={busy}/>
-  </main>
- </>;
+    <section aria-labelledby="sessions-title" hidden={page!=='radios'}>
+     <h2 id="sessions-title">Radio sessions</h2>
+     <div className="toolbar">
+      <Field label="New radio ID"><input maxLength={40} placeholder="radio-2" value={newRadio} onChange={e=>setNewRadio(e.target.value)}/></Field>
+      <button disabled={busy||!newRadio.trim()} onClick={()=>run(async()=>{const typed=newRadio,id=typed.trim();await api('radios/add','default',{id});await reload();setActive(id);setNewRadio(clearIfUnchanged(typed))})}>Add radio</button>
+      <button disabled={busy||active==='default'} onClick={()=>run(async()=>{if(!await ask('Remove this radio session? Local message history is retained.'))return;await api('radios/remove',active,{});setActive('default');await reload()})}>Remove radio</button>
+      <button disabled={busy||!notification} onClick={()=>run(async()=>{await api('notifications/set','default',{enabled:!notification?.enabled});await refreshNotification()})}>{notification?.enabled?'Disable native notifications':'Enable native notifications'}</button>
+     </div>
+     <Status>{selected?.retrying?'Automatic reconnect active. ':''}{selected?.lastError||''}{notification?.lastError?` Notifications: ${notification.lastError}`:''}</Status>
+    </section>
+    <RadioWorkspace key={active} radio={active} page={page} initial={selected} profiles={profiles} refresh={reload} run={run} busy={busy}/>
+   </main>
+   <footer className="shell-status">
+    <span id="status" role="status">{selected?.connected?'Connected':selected?.retrying?'Reconnecting':'Disconnected'}</span>
+    <span>Radio “{active}”</span>
+    <span className="shell-status-end" role="status">{unread?.total??0} unread across all histories</span>
+    <span>v{version||'…'}</span>
+   </footer>
+  </div>
+ </div>;
 }
 
-const tabs=[['console','Console'],['chat','Live chat & nodes'],['history','History & outbox'],['settings','Settings'],['observe','Map & topology']] as const;
-type Tab=typeof tabs[number][0];
-
-function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;initial?:Radio;profiles:Profile[];refresh:()=>Promise<void>;run:Run;busy:boolean}){
- const [spec,setSpec]=useState<Spec>(()=>normalizeSpec(initial?.spec)),[auto,setAuto]=useState(!!initial?.auto),[profile,setProfile]=useState(''),[profileName,setProfileName]=useState(''),[ports,setPorts]=useState<Port[]>([]),[state,setState]=useState<State>(),[logs,setLogs]=useState<Log[]>([]),[pollError,setPollError]=useState(''),[tab,setTab]=useState<Tab>('console');
+function RadioWorkspace({radio,page,initial,profiles,refresh,run,busy}:{radio:string;page:PageId;initial?:Radio;profiles:Profile[];refresh:()=>Promise<void>;run:Run;busy:boolean}){
+ const [spec,setSpec]=useState<Spec>(()=>normalizeSpec(initial?.spec)),[auto,setAuto]=useState(!!initial?.auto),[profile,setProfile]=useState(''),[profileName,setProfileName]=useState(''),[ports,setPorts]=useState<Port[]>([]),[state,setState]=useState<State>(),[logs,setLogs]=useState<Log[]>([]),[pollError,setPollError]=useState('');
  const cursor=useRef(0),generation=useRef(0),requestId=useRef(0),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const poll=useCallback(async()=>{
@@ -80,7 +85,7 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
  const loadProfile=(name:string)=>{setProfile(name);const p=profiles.find(x=>x.name===name);if(p){setSpec(normalizeSpec(p.spec));setAuto(p.auto&&autoKinds.includes(p.spec.kind));setProfileName(name)}};
  const connect=()=>run(async()=>{await api('connect',radio,{...spec,auto});generation.current++;cursor.current=0;setLogs([]);await poll();await refresh()});
  return <>
-  <section aria-labelledby="connection-title">
+  <section aria-labelledby="connection-title" hidden={page!=='radios'}>
    <h2 id="connection-title">Connection &amp; profiles</h2>
    <div className="toolbar">
     <Field label="Saved profile"><select value={profile} disabled={busy||connectionLocked} onChange={e=>loadProfile(e.target.value)}><option value="">Select profile</option>{profiles.map(p=><option key={p.name}>{p.name}</option>)}</select></Field>
@@ -104,12 +109,13 @@ function RadioWorkspace({radio,initial,profiles,refresh,run,busy}:{radio:string;
    <BleProblemNote error={initial?.lastError}/>
    <p className="error" role="alert">{pollError||state?.historyError||state?.meshcore?.historyError||''}</p>
   </section>
-  <nav className="nav" aria-label="Radio views">{tabs.map(([id,title])=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{title}</button>)}</nav>
-  <div hidden={tab!=='console'}><Console radio={radio} logs={logs} clear={()=>setLogs([])} enabled={connected&&current==='raw'} run={run} busy={busy}/></div>
-  <div hidden={tab!=='chat'}>{current==='meshtastic'&&state?<MeshChat radio={radio} state={state} run={run} busy={busy}/>:current==='meshcore'&&state?.meshcore?<CoreChat radio={radio} core={state.meshcore} run={run} busy={busy}/>:<section><h2>Live chat</h2><p>Connect a supported mesh protocol to view messages and nodes.</p></section>}</div>
-  <div hidden={tab!=='settings'}><SettingsView radio={radio} state={state} protocol={current} run={run} busy={busy}/></div>
-  <div hidden={tab!=='history'}><HistoryView radio={radio} run={run} busy={busy}/></div>
-  {tab==='observe'&&<ObserveTab radio={radio} local={state?.local} coreKey={state?.meshcore?.self?.key} protocol={state?.spec?.protocol}/>}
+  <div hidden={page!=='diagnostics'}><Console radio={radio} logs={logs} clear={()=>setLogs([])} enabled={connected&&current==='raw'} run={run} busy={busy}/></div>
+  <div className="page-columns" hidden={page!=='messages'}>
+   <div>{current==='meshtastic'&&state?<MeshChat radio={radio} state={state} run={run} busy={busy}/>:current==='meshcore'&&state?.meshcore?<CoreChat radio={radio} core={state.meshcore} run={run} busy={busy}/>:<section><h2>Live chat</h2><p>Connect a supported mesh protocol to view messages and nodes.</p></section>}</div>
+   <div><HistoryView radio={radio} run={run} busy={busy}/></div>
+  </div>
+  <div hidden={page!=='configuration'}><SettingsView radio={radio} state={state} protocol={current} run={run} busy={busy}/></div>
+  {page==='nodes'&&<ObserveTab radio={radio} local={state?.local} coreKey={state?.meshcore?.self?.key} protocol={state?.spec?.protocol}/>}
  </>;
 }
 
@@ -122,7 +128,7 @@ function Console({radio,logs,clear,enabled,run,busy}:{radio:string;logs:Log[];cl
   <div className="toolbar"><Check label="Hex view" value={hex} onChange={setHex}/><button onClick={clear}>Clear view</button><button disabled={busy} onClick={()=>run(async()=>{setStatus('');setStatus(await save('console',output)?'Console log exported':'Export cancelled')})}>Export log</button></div>
   <Status>{status}</Status>
   <pre ref={ref} tabIndex={0} role="log" aria-label="Radio console">{output}</pre>
-  <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('send',radio,{text:text+(newline?(hexSend?' 0a':'\n'):''),hex:hexSend});setText('')})}}>
+  <form onSubmit={e=>{e.preventDefault();const sent=text;run(async()=>{await api('send',radio,{text:sent+(newline?(hexSend?' 0a':'\n'):''),hex:hexSend});setText(clearIfUnchanged(sent))})}}>
    <Field label="Input"><textarea rows={3} maxLength={4096} value={text} onChange={e=>setText(e.target.value)}/></Field>
    <Check label="Hex input" value={hexSend} onChange={setHexSend}/><Check label="Append LF" value={newline} onChange={setNewline}/>
    <button disabled={busy||!enabled}>Send</button>
@@ -136,7 +142,7 @@ function MeshChat({radio,state,run,busy}:{radio:string;state:State;run:Run;busy:
   <h2 id="mesh-title">Meshtastic chat</h2>
   <Status>{state.ready?'Synchronized':'Not synchronized'} · Local {nodeID(state.local)} · {state.configRecords} configuration records received</Status>
   <Records label="Messages">{(state.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} {nodeID(m.from)} → {nodeID(m.to)} · <span className={deliveryClass(m.status)}>{m.status}</span> · ch {m.channel}<p>{m.text}</p></Item>)}</Records>
-  <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('chat',radio,{to:parseNode(to),channel,text});setText('')})}}>
+  <form onSubmit={e=>{e.preventDefault();const sent=text;run(async()=>{await api('chat',radio,{to:parseNode(to),channel,text:sent});setText(clearIfUnchanged(sent))})}}>
    <Field label="Destination"><input value={to} placeholder="Node ID in hex" onChange={e=>setTo(e.target.value)}/></Field>
    <Field label="Channel"><input type="number" min={0} max={7} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>
    <Field label="Message"><input maxLength={200} required value={text} onChange={e=>setText(e.target.value)}/></Field>
@@ -155,7 +161,7 @@ function CoreChat({radio,core,run,busy}:{radio:string;core:Core;run:Run;busy:boo
   <Status>{core.ready?'Synchronized':core.connected?'Synchronizing':'Disconnected'}{core.error?` · ${core.error}`:''}</Status>
   <p>{core.device.model} {core.device.firmware} · {core.self.name} · {core.self.frequency} MHz · SF {core.self.sf} · {core.batteryMV?`${core.batteryMV} mV`:'Battery pending'}</p>
   <Records label="MeshCore messages">{(core.messages??[]).map((m,i)=><Item key={i}>{m.outgoing?'Sent':'Received'} · {m.peer||`Channel ${m.channel}`} · <span className={deliveryClass(m.status)}>{m.status}</span>{m.snr!=null&&` · SNR ${m.snr}`}<p>{m.text}</p></Item>)}</Records>
-  <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('meshcore/chat',radio,{peer:direct?selected:'',channel:direct?null:channel,text});setText('')})}}>
+  <form onSubmit={e=>{e.preventDefault();const sent=text;run(async()=>{await api('meshcore/chat',radio,{peer:direct?selected:'',channel:direct?null:channel,text:sent});setText(clearIfUnchanged(sent))})}}>
    <Check label="Direct contact" value={direct} onChange={setDirect}/>
    {direct?<Field label="Contact"><select value={selected} onChange={e=>setPeer(e.target.value)}>{contacts.map(c=><option key={c.key} value={c.key}>{c.name||'Unnamed'} · {c.key.slice(0,12)}</option>)}</select></Field>:<Field label="Channel"><input type="number" min={0} max={Math.max(0,core.device.maxChannels-1)} value={channel} onChange={e=>setChannel(Number(e.target.value))}/></Field>}
    <Field label="Message"><input maxLength={133} required value={text} onChange={e=>setText(e.target.value)}/></Field>
@@ -179,9 +185,9 @@ function HistoryView({radio,run,busy}:{radio:string;run:Run;busy:boolean}){
   }catch(e){if(mounted.current&&g===epoch.current){setData(undefined);setError(message(e))}}
  },[q,conversation,current,before,radio,revision]);
  usePoll(poll,1500);
- const action=(path:string,body:unknown,prompt='',queued=false)=>run(async()=>{if(prompt&&!await ask(prompt))return;epoch.current++;await api('history/'+path,radio,body);epoch.current++;if(queued){setText('');setFormError('')}setBefore(0);setRevision(v=>v+1)});
+ const action=(path:string,body:unknown,prompt='',queued?:string)=>run(async()=>{if(prompt&&!await ask(prompt))return;epoch.current++;await api('history/'+path,radio,body);epoch.current++;if(queued!==undefined){setText(clearIfUnchanged(queued));setFormError('')}setBefore(0);setRevision(v=>v+1)});
  const target=data?.target,core=target?.protocol==='meshcore';
- const submit=(e:FormEvent)=>{e.preventDefault();if(!target?.identity)return;try{const to=target.protocol==='meshtastic'?(direct?parseNode(peer):0xffffffff):0;action('queue',{target,to,peer:direct&&core?peer.trim():'',channel:direct&&core?null:channel,text},'',true)}catch(e){setFormError(message(e))}};
+ const submit=(e:FormEvent)=>{e.preventDefault();if(!target?.identity)return;try{const to=target.protocol==='meshtastic'?(direct?parseNode(peer):0xffffffff):0;action('queue',{target,to,peer:direct&&core?peer.trim():'',channel:direct&&core?null:channel,text},'',text)}catch(e){setFormError(message(e))}};
  const reset=(f:()=>void)=>{epoch.current++;f();setBefore(0)};
  return <section aria-labelledby="history-title">
   <h2 id="history-title">Persistent chat &amp; outbox</h2>

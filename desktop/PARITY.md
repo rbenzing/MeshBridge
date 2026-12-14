@@ -70,7 +70,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 
 | Feature | Browser | Desktop | Verified |
 |---|---|---|---|
-| Version and connection status in header | yes | yes | NS |
+| Version and connection status (desktop: status bar; browser: header) | yes | yes | NS |
 | Multiple radio sessions, per-radio isolation of console/state/history | yes | yes | NS |
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
 | Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |
@@ -163,7 +163,7 @@ from production) that carries the companion stream over the existing browser-Blu
 
 The map, node list, topology, telemetry, export and privacy views are written once in
 `desktop/frontend/src/observe/` (framework-free TypeScript) and used by both front ends: the desktop imports them
-from source (tab "Map & topology"); the browser host loads the emitted bundle `internal/webapp/ui/observe.js` +
+from source (page "Nodes & map"); the browser host loads the emitted bundle `internal/webapp/ui/observe.js` +
 `observe.css` through `observe-host.js`. Parity between the two front ends is therefore structural. The two host
 adapters differ only where the platforms differ:
 

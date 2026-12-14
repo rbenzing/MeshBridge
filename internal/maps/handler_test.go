@@ -83,6 +83,49 @@ func TestHandlerTiles(t *testing.T) {
 	}
 }
 
+// TestDecodedHandlerTiles covers the in-process (desktop WebView2) route: WebView2 does not apply
+// Content-Encoding to responses the host supplies, so gzip tiles must arrive already decoded.
+func TestDecodedHandlerTiles(t *testing.T) {
+	s := openStore(t, t.TempDir(), Limits{})
+	vec, err := s.ImportReader(bytes.NewReader(buildArchive(t, pyramid(1, 2), archiveOpts{tileType: TileTypeMVT, tileComp: CompressionGzip})), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	png, err := s.ImportReader(bytes.NewReader(buildArchive(t, pyramid(0, 1), archiveOpts{})), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Decodes to one byte past the cap; compresses to a few kilobytes, so the package itself is valid.
+	bomb, err := s.ImportReader(bytes.NewReader(buildArchive(t, []testTile{{0, 0, 0, make([]byte, MaxDecodedTileBytes+1)}}, archiveOpts{tileType: TileTypeMVT, tileComp: CompressionGzip})), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.DecodedHandler("/maps/")
+
+	rec := serve(h, "GET", "/maps/tile/"+vec.ID+"/2/1/3")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/vnd.mapbox-vector-tile" ||
+		rec.Header().Get("Content-Encoding") != "" || rec.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		rec.Header().Get("Content-Length") != strconv.Itoa(rec.Body.Len()) || !bytes.Equal(rec.Body.Bytes(), tileBytes(2, 1, 3)) {
+		t.Fatalf("decoded vector tile: %d %v %x", rec.Code, rec.Header(), rec.Body.Bytes())
+	}
+	rec = serve(h, "GET", "/maps/tile/"+png.ID+"/1/1/0")
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Content-Encoding") != "" ||
+		!bytes.Equal(rec.Body.Bytes(), tileBytes(1, 1, 0)) {
+		t.Fatalf("png tile: %d %v", rec.Code, rec.Header())
+	}
+	rec = serve(h, "GET", "/maps/tile/"+bomb.ID+"/0/0/0")
+	if rec.Code != 500 || rec.Header().Get("Content-Encoding") != "" || strings.Contains(rec.Body.String(), "\x00\x00") {
+		t.Fatalf("over-cap tile: %d %v (%d bytes)", rec.Code, rec.Header(), rec.Body.Len())
+	}
+	// The same routes and status codes as Handler.
+	if rec := serve(h, "GET", "/maps/style/"+vec.ID); rec.Code != 200 {
+		t.Fatalf("style: %d", rec.Code)
+	}
+	if rec := serve(h, "POST", "/maps/tile/"+vec.ID+"/1/0/0"); rec.Code != 405 {
+		t.Fatalf("POST: %d", rec.Code)
+	}
+}
+
 // urlPattern finds absolute and scheme-relative URLs in a style document.
 var urlPattern = regexp.MustCompile(`(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//[^"\s]*`)
 

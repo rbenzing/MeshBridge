@@ -106,7 +106,7 @@ Metric names are `<group>.<field>`, using the Meshtastic protobuf field names: g
 | `POST maps/import?name=` | Browser host only. Body: the raw `.pmtiles` file (`Content-Type: application/octet-stream`), streamed to a temporary file (at most 4 GiB), validated, then stored. Returns the package. |
 | `POST maps/delete {"id","confirm":true}` | `{"ok":true}` |
 | `GET maps/problems` | `["file stray.pmtiles is not in the index and is not served", ...]`: issues found when the store opened (a listed package whose file is missing or no longer valid and was dropped, a package file the index does not list, a temporary file that could not be removed). File names only, never full paths; `[]` when there are none. Show them so a user knows why a package disappeared. |
-| `GET maps/tile/{id}/{z}/{x}/{y}` | Tile bytes; `Content-Type` from the tile type, `Content-Encoding: gzip` when the package stores gzip tiles; 204 for a missing tile; 400 bad coordinates; 404 unknown package. |
+| `GET maps/tile/{id}/{z}/{x}/{y}` | Tile bytes; `Content-Type` from the tile type, `Content-Encoding: gzip` when the package stores gzip tiles (browser host; the desktop `/maps/` route sends them decompressed, at most 16 MiB, because WebView2 ignores `Content-Encoding` on responses the app supplies); 204 for a missing tile; 400 bad coordinates; 404 unknown package. |
 | `GET maps/style/{id}` | MapLibre style JSON (version 8) whose only source is the local tile URL. |
 
 `attribution` is plain text (HTML removed); render it as text, never as HTML. When empty, show "attribution not provided by package".

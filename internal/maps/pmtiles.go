@@ -16,15 +16,17 @@ import (
 // Format limits. Values marked "spec" come from the PMTiles v3 specification;
 // the others are local safety caps.
 const (
-	HeaderSize   = 127      // spec §3
-	rootDirLimit = 16384    // spec §2/§4: header + root directory within the first 16 KiB
-	MaxZoomLevel = 24       // highest zoom accepted in a header
-	MaxTileBytes = 4 << 20  // largest single tile served
-	maxLeafBytes = 4 << 20  // largest compressed leaf directory
-	maxDirBytes  = 16 << 20 // largest decompressed directory
-	maxDirCount  = 1 << 20  // most entries in one directory
-	maxMetaBytes = 1 << 20  // largest metadata, compressed and decompressed
-	maxLeafDepth = 4        // most leaf levels below the root
+	HeaderSize   = 127     // spec §3
+	rootDirLimit = 16384   // spec §2/§4: header + root directory within the first 16 KiB
+	MaxZoomLevel = 24      // highest zoom accepted in a header
+	MaxTileBytes = 4 << 20 // largest single tile served
+	// MaxDecodedTileBytes caps a gzip tile decompressed for DecodedHandler.
+	MaxDecodedTileBytes = 16 << 20
+	maxLeafBytes        = 4 << 20  // largest compressed leaf directory
+	maxDirBytes         = 16 << 20 // largest decompressed directory
+	maxDirCount         = 1 << 20  // most entries in one directory
+	maxMetaBytes        = 1 << 20  // largest metadata, compressed and decompressed
+	maxLeafDepth        = 4        // most leaf levels below the root
 
 	maxValidateEntries = 50_000_000 // total entries walked by Validate
 	maxValidateDirs    = 1_000_000  // total directories walked by Validate

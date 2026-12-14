@@ -1,9 +1,5 @@
 /* Pre-redesign desktop views restyled through the design tokens (docs/ux/07-implementation-plan.md step S2): same
    structure and DOM, colours and metrics from styles/tokens.css. Removed with those views (§11). */
-header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 24px;background:var(--color-bg-sidebar);border-bottom:1px solid var(--color-border-subtle);font-size:var(--text-sm);color:var(--color-text-secondary)}
-header strong{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--color-text)}
-#status{margin-left:auto;color:var(--color-text);font-weight:var(--weight-medium)}
-main{max-width:1200px;margin:20px auto;padding:0 32px;display:grid;gap:16px}
 section{background:var(--color-bg-panel);border:1px solid var(--color-border-subtle);padding:16px 20px;border-radius:var(--radius-md)}
 /* Old panels nest headed groups inside a section; they are separated by a divider, never drawn as boxes. */
 section+section{margin-top:16px}
@@ -35,10 +31,6 @@ form button:not([type=button]):hover:not(:disabled){background:var(--color-accen
 input:disabled,select:disabled,textarea:disabled,button:disabled,form button:not([type=button]):disabled,fieldset:disabled button{background:var(--color-bg-panel);border-color:var(--color-border-subtle);color:var(--color-text-disabled);cursor:not-allowed}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;height:34vh;overflow:auto;margin:12px 0;background:var(--color-bg-sidebar);border:1px solid var(--color-border-subtle);padding:12px;border-radius:var(--radius-sm);color:var(--color-text);font-size:var(--text-sm)}
 /* Radio views: a tab row on a divider; the current view has an accent underline. */
-.nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--color-border-subtle)}
-.nav button{background:none;border:0;border-radius:var(--radius-sm) var(--radius-sm) 0 0;color:var(--color-text-secondary);padding:0 12px;min-height:36px;box-shadow:inset 0 -2px 0 transparent}
-.nav button:hover:not(:disabled){background:var(--color-bg-hover);color:var(--color-text)}
-.nav button[aria-current=page]{color:var(--color-text);font-weight:var(--weight-semibold);box-shadow:inset 0 -2px 0 var(--color-accent)}
 .error{color:var(--color-danger);overflow-wrap:anywhere}
 p.error:empty{margin:0}
 .muted{color:var(--color-text-secondary);font-size:var(--text-sm)}
@@ -62,6 +54,7 @@ p.error:empty{margin:0}
 .status-failed::before{content:"✗ "}
 .history-meta{font-size:var(--text-sm);color:var(--color-text-secondary)}
 .statusline{min-height:1.4em;margin:8px 0;color:var(--color-text-secondary)}
+.statusline:empty{min-height:0;margin:0}
 @media(max-width:600px){form{align-items:stretch;flex-direction:column}}
 .ble-scan{border-top:1px solid var(--color-border-subtle);margin-top:16px;padding-top:4px}
 .ble-scan progress,section progress{width:100%;max-width:420px;accent-color:var(--color-accent)}

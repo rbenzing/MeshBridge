@@ -506,3 +506,8 @@ session spec is unchanged).
 ## 13. Coordinator decisions (2026-12-11)
 
 D1, D3, D4, D5, D6, D7, D8, D9, D10, D11 and D12 are accepted as recommended. D2 (notifications reset to off at every launch) is an owner privacy decision; until the owner decides, current behaviour is kept and the UI states it. D10 is satisfied: the 0.7 desktop UI was merged to `main` at `bd0d2eb`. Implementation proceeds in the §6 order, one engineer on S0–S3, then S4, then S5 and the work packages in parallel.
+
+Owner decisions 2026-12-13: (1) S4 is delivered in two parts: S4a (sidebar pages with the existing views mounted
+as pages, the connection area moved to Radios, tests migrated to page navigation) and S4b (switcher popover,
+breadcrumb, status bar jobs, command palette skeleton, central poller, last page per radio). (2) Settings rows
+show their description and extended help in an info button (04 §5.25a) instead of inline text and "More".

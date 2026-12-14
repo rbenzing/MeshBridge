@@ -45,8 +45,9 @@ def run_axe(page,view):
     print(f'axe {page.evaluate("() => axe.version")}: no serious/critical violations in {view}')
 
 # Test binding shim: Request goes to the real Go host; native dialogs are unavailable or accept; preferences are held
-# in the page (first run: '{}'); the close guard is recorded. Browser dialogs must never appear.
-SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a),Export:()=>Promise.reject(Error('native export not tested')),
+# in the page (first run: '{}'); the close guard is recorded. Browser dialogs must never appear. window.testDelay
+# ({route: ms}) holds a route's response back after the host answered, to reproduce a slow round trip.
+SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v=>window.testDelay?.[a[0]]?new Promise(r=>setTimeout(()=>r(v),window.testDelay[a[0]])):v),Export:()=>Promise.reject(Error('native export not tested')),
  OpenBackup:()=>Promise.reject(Error('native open not tested')),Confirm:()=>Promise.resolve(true),SetUnreadTitle:()=>Promise.resolve(),
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
  SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs=%s;"""
@@ -208,12 +209,18 @@ with tempfile.TemporaryDirectory() as tmp:
             page.add_init_script(shim())
             page.on('dialog',lambda d:(errors.append('unexpected browser dialog: '+d.message),d.dismiss()))
             page.goto(f'http://127.0.0.1:{web.server_port}/')
-            expect(page.get_by_text('v'+version.split()[1],exact=True)).to_be_visible()
+            expect(page.locator('.shell-status').get_by_text('v'+version.split()[1],exact=True)).to_be_visible()
+            expect(page.locator('.shell-brand')).to_have_text('MeshBridge')
+            nav=page.get_by_role('navigation',name='Pages')
+            go=lambda name:nav.get_by_role('button',name=name,exact=True).click()
+            # The app opens on Radios (connection); Radios, Messages and Diagnostics keep their state while another page is shown.
             page.get_by_role('button',name='Connect',exact=True).click()
             expect(page.locator('#status')).to_have_text('Connected')
+            go('Diagnostics')
             page.get_by_label('Input',exact=True).fill('desktop-raw')
             page.get_by_role('button',name='Send',exact=True).click()
             expect(page.get_by_label('Radio console')).to_contain_text('[RX] desktop-raw')
+            go('Radios')
             page.get_by_label('New radio ID').fill('second')
             page.get_by_role('button',name='Add radio').click()
             expect(page.get_by_label('Active radio')).to_have_value('second')
@@ -223,30 +230,43 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_role('button',name='Save profile',exact=True).click()
             expect(page.get_by_label('Saved profile')).to_have_value('mesh-demo')
             page.get_by_role('button',name='Connect',exact=True).click()
-            page.get_by_role('button',name='Live chat & nodes').click()
+            go('Messages')
             mesh=page.locator('section').filter(has=page.get_by_role('heading',name='Meshtastic chat'))
             expect(mesh).to_contain_text('Synchronized')
             mesh.get_by_label('Message',exact=True).fill('desktop-message')
             mesh.get_by_role('button',name='Send',exact=True).click()
             expect(mesh).to_contain_text('Echo: desktop-message')
-            page.get_by_role('button',name='History & outbox').click()
+            # A reply can arrive before the send's own response; text typed meanwhile must survive the send finishing.
+            page.evaluate("window.testDelay={chat:1500}")
+            mesh.get_by_label('Message',exact=True).fill('slow-send')
+            mesh.get_by_role('button',name='Send',exact=True).click()
+            expect(mesh).to_contain_text('Echo: slow-send')
+            mesh.get_by_label('Message',exact=True).fill('typed-during-send')
+            expect(mesh.get_by_role('button',name='Send',exact=True)).to_be_enabled()
+            page.evaluate("window.testDelay={}")
+            expect(mesh.get_by_label('Message',exact=True)).to_have_value('typed-during-send')
+            mesh.get_by_label('Message',exact=True).fill('')
             history=page.locator('section').filter(has=page.get_by_role('heading',name='Persistent chat & outbox'))
             expect(history).to_contain_text('Echo: desktop-message')
-            page.get_by_role('button',name='Disconnect',exact=True).click()
+            go('Radios');page.get_by_role('button',name='Disconnect',exact=True).click();go('Messages')
             expect(history).to_contain_text('offline / not synchronized')
             history.get_by_label('Message',exact=True).fill('queued-desktop')
             history.get_by_role('button',name='Save to outbox').click()
             expect(history).to_contain_text('queued-desktop')
-            page.get_by_role('button',name='Connect',exact=True).click()
+            go('Radios');page.get_by_role('button',name='Connect',exact=True).click();go('Messages')
             expect(history).to_contain_text('connected and synchronized')
             history.get_by_role('button',name='Release to radio').click()
             expect(history).to_contain_text('Echo: queued-desktop')
             page.get_by_label('Active radio').select_option('default')
+            go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             # Both themes: "system" follows the emulated colour scheme live.
             for scheme in ('dark','light'):
                 page.emulate_media(color_scheme=scheme);expect(page.locator('html')).to_have_attribute('data-theme',scheme)
                 run_axe(page,f'React desktop UI (console view, {scheme} theme)')
+            go('Radios')
+            for scheme in ('dark','light'):
+                page.emulate_media(color_scheme=scheme);run_axe(page,f'React desktop UI (Radios page, {scheme} theme)')
             page.get_by_role('button',name='Disconnect',exact=True).click()
             check_native_ble_scan(page,page.get_by_label('Transport'),page.get_by_label('Firmware'),'Scan duration (seconds)')
             assert not errors,errors

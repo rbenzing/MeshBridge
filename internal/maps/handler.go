@@ -17,7 +17,16 @@ import (
 // browser host, "/maps/" in the desktop AssetServer); a missing trailing
 // slash is added. Malformed or out-of-range coordinates get 400, unknown
 // packages or paths 404, other methods 405.
-func (s *Store) Handler(prefix string) http.Handler {
+func (s *Store) Handler(prefix string) http.Handler { return s.handler(prefix, false) }
+
+// DecodedHandler is Handler for an in-process WebView host (the desktop
+// AssetServer): gzip tiles are decompressed before they are served, because
+// WebView2 does not apply Content-Encoding to responses the host supplies and
+// MapLibre would receive gzip bytes it cannot parse. A tile that would
+// decompress past MaxDecodedTileBytes, or is not valid gzip, gets 500.
+func (s *Store) DecodedHandler(prefix string) http.Handler { return s.handler(prefix, true) }
+
+func (s *Store) handler(prefix string, decode bool) http.Handler {
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
@@ -31,7 +40,7 @@ func (s *Store) Handler(prefix string) http.Handler {
 		parts := strings.Split(rest, "/")
 		switch {
 		case ok && len(parts) == 5 && parts[0] == "tile":
-			s.serveTile(w, parts[1], parts[2], parts[3], parts[4])
+			s.serveTile(w, parts[1], parts[2], parts[3], parts[4], decode)
 		case ok && len(parts) == 2 && parts[0] == "style":
 			// Scheme-relative: the page's own scheme applies (http in the browser
 			// host and WebView2, a custom scheme on other Wails platforms).
@@ -43,7 +52,7 @@ func (s *Store) Handler(prefix string) http.Handler {
 	})
 }
 
-func (s *Store) serveTile(w http.ResponseWriter, id, zs, xs, ys string) {
+func (s *Store) serveTile(w http.ResponseWriter, id, zs, xs, ys string, decode bool) {
 	z, zerr := parseCoord(zs, 8)
 	x, xerr := parseCoord(xs, 32)
 	y, yerr := parseCoord(ys, 32)
@@ -60,6 +69,9 @@ func (s *Store) serveTile(w http.ResponseWriter, id, zs, xs, ys string) {
 		var err error
 		h = op.reader.Header()
 		data, found, err = op.reader.Tile(uint8(z), uint32(x), uint32(y))
+		if err == nil && found && decode && h.TileCompression == CompressionGzip {
+			data, err = decompress(data, CompressionGzip, MaxDecodedTileBytes)
+		}
 		return err
 	})
 	switch {
@@ -80,7 +92,7 @@ func (s *Store) serveTile(w http.ResponseWriter, id, zs, xs, ys string) {
 		return
 	}
 	w.Header().Set("Content-Type", h.TileType.ContentType())
-	if h.TileCompression == CompressionGzip {
+	if h.TileCompression == CompressionGzip && !decode {
 		w.Header().Set("Content-Encoding", "gzip")
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))

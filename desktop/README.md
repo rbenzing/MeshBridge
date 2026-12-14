@@ -35,7 +35,7 @@ packages are imported through a native open dialog and served offline by the ass
 with simulators and a license-clean PMTiles fixture in the native WebView2 smoke and in `test/observe_ui_smoke.py`
 (no hardware); see `PARITY.md` and the dependency audit in `DEPENDENCIES.md`.
 
-**Meshtastic settings** (Settings tab of a Meshtastic radio): a section browser over every section the radio
+**Meshtastic settings** (Configuration page of a Meshtastic radio): a section browser over every section the radio
 reports, with typed editors from the field metadata; read-only, unsupported and secret fields are shown
 distinctly. Secrets are redacted unless a read explicitly reveals them (hide again on demand) and are edited only
 with a per-write opt-in. Each write sends the read values of the changed fields as `expected` plus the revision; the
@@ -46,7 +46,7 @@ and owner names have their own panels. A full encrypted Meshtastic backup (secre
 changes, skipped fields and a per-section plan, and restores one section at a time. Rebooting writes need automatic
 reconnect; a simulator keeps its settings across reconnects only when given a name in Address.
 
-**MeshCore administration** (Settings tab of a synchronized MeshCore radio): capability-gated local panels for
+**MeshCore administration** (Configuration page of a synchronized MeshCore radio): capability-gated local panels for
 tuning, automatic contact add, custom sensor variables, radio options (client repeat or path hash mode, one per
 request), read-only diagnostics, advert transmission (zero-hop/flood; adverts include location unless location
 sharing is off), contact detail with reset-path/share and advert-card export (native save dialog). Every write

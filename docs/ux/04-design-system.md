@@ -383,8 +383,9 @@ are at least 24×24 px; standard controls are 32 px high.
 ### 5.10 Settings row
 
 - **Anatomy:** left column: label (`--text-md` medium) + optional tags ("Restarts radio", "Secret", "Read-only",
-  "Advanced", "Customised") + description (`--text-sm` secondary, one line; "More" link reveals extended help
-  inline); right column: control, right-aligned, with the previous value under it when dirty ("Was: Long Fast",
+  "Advanced", "Customised") + an info button (ⓘ, §5.25a) that holds the description and the extended help, so the
+  row stays one line; a dependency's disabled reason stays visible under the label (it explains why the control
+  cannot be used, so it is never hidden behind the button); right column: control, right-aligned, with the previous value under it when dirty ("Was: Long Fast",
   `--text-xs` secondary) and validation message under it.
 - **States:**
 
@@ -589,6 +590,16 @@ prompts contain today (the native smoke checks these strings, [07 §9](07-implem
 - Appears after 500 ms hover or immediately on keyboard focus; dismissible with Esc (WCAG 1.4.13); hoverable;
   `role="tooltip"` referenced by `aria-describedby` (or used as the name for icon buttons via `aria-label` with
   identical text). Never contains interactive content or information unavailable elsewhere.
+
+### 5.25a Info button (toggletip)
+
+- Owner decision 2026-12-13: settings help moves out of the rows into an info button, to cut length and scrolling.
+- A 24 px icon button (ⓘ, accessible name "About <label>") after the label. Click, Enter or Space toggles a popover
+  (`--shadow-popover`, max 360 px wide) with the description and the extended help; it stays open until Esc, a
+  second activation, or a click outside it, and its text can be selected. Focus stays on the button; the popover
+  is a polite live region announced when it opens, and `aria-expanded` reflects its state.
+- Unlike a tooltip it may contain links. It never holds the only copy of something needed to use the control:
+  disabled reasons, validation errors, "Was: …" and impact tags stay in the row.
 
 ### 5.26 Delivery state indicator
 

@@ -32,10 +32,12 @@
  const section = title => [...document.querySelectorAll('section')].find(e=>visible(e)&&e.querySelector('h1,h2,h3')?.textContent.trim()===title);
  const contains = (title, str) => section(title)?.textContent.includes(str);
  const waitIn = (title, str) => wait(`${title}: ${str}`, ()=>contains(title, str));
- const alertText = () => document.querySelector('section p.error[role=alert]')?.textContent||'';
+ // The app-wide alert (errors from any page's action) sits above the pages.
+ const alertText = () => document.querySelector('.shell-content>p.error[role=alert]')?.textContent||'';
  const scripted = name => window.go.main.SmokeControl[name]();
  const consoleText = () => document.querySelector('[aria-label="Radio console"]')?.textContent||'';
- const tab = name => click(name, document.querySelector('nav[aria-label="Radio views"]'));
+ // Sidebar pages (S4a shell); a page keeps its state while another is shown.
+ const page = name => click(name, document.querySelector('nav[aria-label="Pages"]'));
  const radio = async id => { await fill('Active radio',id); await wait('radio '+id,()=>field('Active radio')?.value===id); };
  const passphrase = 'native-smoke-passphrase-0123';
  const errors=[];const record=e=>errors.push(String(e.message||e.reason||e));
@@ -44,7 +46,7 @@
   await wait('native binding',()=>{const d=window.go?.main?.Desktop;return d?.Request&&d.Confirm&&d.OpenBackup&&d.GetPreferences&&d.SetPreferences&&d.SetCloseGuard&&window.go.main.SmokeControl?.DeclineNext&&window.runtime?.EventsEmit&&window.runtime.Quit;});
   step('version');
   const version=JSON.parse(await window.go.main.Desktop.Request('version','default','')).version;
-  await wait('version render',()=>document.querySelector('header')?.textContent.includes('v'+version));
+  await wait('version render',()=>document.querySelector('.shell-status')?.textContent.includes('v'+version)&&document.querySelector('.shell-brand')?.textContent.trim()==='MeshBridge');
 
   step('preferences, window theme and close guard');
   const desktop=window.go.main.Desktop;
@@ -68,7 +70,7 @@
 
   step('raw console');
   await click('Connect');await wait('connected',()=>document.querySelector('#status')?.textContent==='Connected');
-  await fill('Input','native-raw-smoke');await click('Send');
+  await page('Diagnostics');await fill('Input','native-raw-smoke');await click('Send');
   await wait('raw echo',()=>consoleText().includes('[RX] native-raw-smoke'));
   await setCheck('Hex view',true);await wait('hex view',()=>consoleText().includes('[RX] 6e61746976652d7261772d736d6f6b65'));
   await setCheck('Hex view',false);await wait('text view',()=>consoleText().includes('[RX] native-raw-smoke'));
@@ -79,7 +81,7 @@
   await scripted('CancelNext');await click('Export log');await waitIn('Raw console','Export cancelled');
 
   step('second radio and profile');
-  await fill('New radio ID','second');await click('Add radio');
+  await page('Radios');await fill('New radio ID','second');await click('Add radio');
   await wait('second radio',()=>field('Active radio')?.value==='second');
   await wait('isolated console',()=>document.querySelector('[aria-label="Radio console"]')&&!consoleText().includes('native-raw-smoke'));
   await fill('Protocol','meshtastic');await fill('Address','smoke-mt');await setCheck('Auto reconnect',true);
@@ -87,7 +89,7 @@
   await wait('profile saved',()=>field('Saved profile')?.value==='native-smoke-profile');
 
   step('meshtastic chat');
-  await click('Connect');await tab('Live chat & nodes');
+  await click('Connect');await page('Messages');
   await waitIn('Meshtastic chat','Synchronized');
   await waitIn('Meshtastic chat','Demo peer');
   await fill('Message','native-chat-smoke',section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
@@ -100,7 +102,6 @@
   await fill('Destination','ffffffff',section('Meshtastic chat'));
 
   step('history, search and export');
-  await tab('History & outbox');
   const history='Persistent chat & outbox';
   await waitIn(history,'Echo: native-chat-smoke');
   await fill('Search','no-such-message-text');await wait('search filters',()=>!contains(history,'Echo: native-chat-smoke'));
@@ -109,16 +110,16 @@
   await click('Export page JSON');await waitIn(history,'History page exported');
 
   step('offline outbox and explicit release');
-  await click('Disconnect');await waitIn(history,'offline / not synchronized');
+  await page('Radios');await click('Disconnect');await page('Messages');await waitIn(history,'offline / not synchronized');
   await fill('Message','native-offline-draft',section(history));await click('Save to outbox',section(history));
   await waitIn(history,'native-offline-draft');
-  await click('Connect');await waitIn(history,'connected and synchronized');
+  await page('Radios');await click('Connect');await page('Messages');await waitIn(history,'connected and synchronized');
   await scripted('DeclineNext');await click('Release to radio');await sleep(600);
   if(contains(history,'Echo: native-offline-draft')||!button('Release to radio'))throw Error('Declined release still transmitted');
   await click('Release to radio');await waitIn(history,'Echo: native-offline-draft');
 
   step('meshtastic settings: direct channel write and secrets');
-  await tab('Settings');
+  await page('Configuration');
   const mts='Meshtastic settings',lastPrompt=()=>window.go.main.SmokeControl.LastPrompt();
   await waitIn('Channel configuration (read only)','Primary');
   // Direct write: rename the primary channel (firmware saves channels without a reboot).
@@ -190,7 +191,7 @@
   await window.go.main.SmokeControl.HoldMeshtasticSimulator('smoke-mt');
   await click('Apply config.position and verify');
   await wait('progress',()=>section(mts)?.querySelector('progress[aria-label="Settings write progress"]'));
-  if(!button('Console',document.querySelector('nav[aria-label="Radio views"]')))throw Error('UI blocked during a rebooting write');
+  if(!button('Diagnostics',document.querySelector('nav[aria-label="Pages"]')))throw Error('UI blocked during a rebooting write');
   await wait('written, unverified',()=>section(mts)?.querySelector('.warning')?.textContent.includes('written, unverified'),150000);
   if(contains(mts,'Verified config.position'))throw Error('Unverified write rendered as success');
   if(!await window.go.main.SmokeControl.ReleaseMeshtasticSimulator())throw Error('Simulator hold never engaged');
@@ -209,16 +210,16 @@
   await click('Export reported settings (redacted)');await waitIn('Configuration report','Configuration report exported');
 
   step('meshcore radio');
-  await fill('New radio ID','third');await click('Add radio');
+  await page('Radios');await fill('New radio ID','third');await click('Add radio');
   await wait('third radio',()=>field('Active radio')?.value==='third');
   await fill('Protocol','meshcore');await click('Connect');
-  await tab('Live chat & nodes');await waitIn('MeshCore companion','Synchronized');
+  await page('Messages');await waitIn('MeshCore companion','Synchronized');
   await waitIn('MeshCore companion','Demo peer');
   await fill('Message','native-core-smoke',section('MeshCore companion'));await click('Send',section('MeshCore companion'));
   await waitIn('MeshCore companion','Demo channel reply');
 
   step('meshcore device administration');
-  await tab('Settings');
+  await page('Configuration');
   const device='Device administration';
   await click('Read device');await wait('device read',()=>field('Advertised name')?.value==='Demo local');
   await fill('Advertised name','Native smoke core');await click('Rename and verify');
@@ -297,7 +298,7 @@
 
   step('meshcore remote administration (simulated remote nodes)');
   const remote='Remote administration',node=b=>b.repeat(32);
-  await radio('remote');await tab('Settings');
+  await radio('remote');await page('Configuration');
   await wait('remote nodes',()=>field('Remote node')&&[...field('Remote node').options].some(o=>o.value===node('44')),30000);
   await fill('Remote node',node('44'));await waitIn(remote,'Disabled: login required');
   await fill('Remote password (max 15 UTF-8 bytes)','é'.repeat(8));
@@ -347,7 +348,7 @@
 
   step('observations: real simulator data with telemetry gaps (radio obs)');
   // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
-  await fill('New radio ID','obs');await click('Add radio');await wait('obs radio',()=>field('Active radio')?.value==='obs');
+  await page('Radios');await fill('New radio ID','obs');await click('Add radio');await wait('obs radio',()=>field('Active radio')?.value==='obs');
   await fill('Protocol','meshtastic');await fill('Address','smoke-obs');
   const connected=()=>wait('obs connected',()=>document.querySelector('#status')?.textContent==='Connected',20000);
   const offline=()=>wait('obs disconnected',()=>document.querySelector('#status')?.textContent!=='Connected',20000);
@@ -364,7 +365,7 @@
   const status=(root,str)=>[...root.querySelectorAll('p[role=status]')].find(p=>p.textContent.includes(str));
   const obsAlert=root=>[...root.querySelectorAll('p[role=alert]')].map(p=>p.textContent).join(' ');
   const csp=[];const onCsp=e=>csp.push(e.blockedURI||e.violatedDirective);document.addEventListener('securitypolicyviolation',onCsp);
-  await tab('Map & topology');await wait('observation views',()=>obsRoot());
+  await page('Nodes & map');await wait('observation views',()=>obsRoot());
   step('observations: map package import through the native open dialog');
   await obsTab('Privacy & maps');
   await scripted('PickBrokenMap');await click('Import map package',panel('privacy'));
@@ -377,10 +378,13 @@
   const style=await (await fetch(`/maps/style/${pkg.id}`)).json();
   const tileUrls=Object.values(style.sources).flatMap(x=>x.tiles??[]).map(u=>new URL(u.replaceAll(/[{}]/g,''),location.href));
   if(!tileUrls.length||tileUrls.some(u=>u.origin!==location.origin||!u.pathname.startsWith(`/maps/tile/${pkg.id}/`)))throw Error('style references a non-local tile URL: '+tileUrls.join(', '));
-  const tile=await fetch(`/maps/tile/${pkg.id}/0/0/0`);if(!tile.ok||!(await tile.arrayBuffer()).byteLength)throw Error(`tile route: HTTP ${tile.status}`);
+  const tile=await fetch(`/maps/tile/${pkg.id}/0/0/0`);const body=new Uint8Array(await tile.arrayBuffer());if(!tile.ok||!body.byteLength)throw Error(`tile route: HTTP ${tile.status}`);
+  // The fixture stores gzip tiles. The WebView must receive decoded tile data, or MapLibre cannot parse any tile.
+  if(body[0]===0x1f&&body[1]===0x8b)throw Error('tile route delivered gzip-compressed bytes to the WebView');
   step('observations: offline tiles, nodes and the dateline trail');
   await obsTab('Map & nodes');const mapPanel=panel('map');
   await wait('tiles rendered offline',()=>mapPanel.querySelector('.obs-map-canvas[data-tiles=rendered]'),30000);
+  const mapError=[...mapPanel.querySelectorAll('.error')].map(e=>e.textContent).find(x=>x.startsWith('Map:'));if(mapError)throw Error('map error shown: '+mapError);
   await wait('markers',()=>mapPanel.querySelectorAll('.obs-marker').length===2);
   if(!mapPanel.querySelector('.obs-marker.obs-imprecise'))throw Error('reduced-precision marker missing');
   await wait('unplaced node',()=>has(mapPanel.querySelector('[aria-label="Nodes without a reported position"]'),'Chatty peer'));
@@ -419,10 +423,10 @@
   await choose('Node','!0d15ea5e',priv);await click('Delete this node’s history',priv);
   await wait('node history deleted',()=>status(priv,'row(s)')&&/Deleted [1-9]\d* row\(s\)/.test(status(priv,'row(s)').textContent));
   step('observations: radio separation and MeshCore trace');
-  await radio('third');await tab('Map & topology');
+  await radio('third');await page('Nodes & map');
   await wait('MeshCore nodes only',()=>obsRoot()&&has(obsRoot(),'Observations for radio "third" only')&&has(panel('map'),'Demo peer')&&!has(panel('map'),'Distant node'),20000);
   await obsTab('Topology');await wait('MeshCore trace note',()=>has(panel('topology'),'Only saved repeaters with a stored path can be traced'));
-  await radio('remote');await tab('Map & topology');
+  await radio('remote');await page('Nodes & map');
   await wait('remote radio',()=>obsRoot()&&has(obsRoot(),'Observations for radio "remote" only'),20000);
   await obsTab('Topology');const rt=panel('topology');
   await wait('route paths',()=>rt.querySelectorAll('line.obs-link-path').length>0&&!rt.querySelector('line.obs-link-confirmed')&&has(rt,'path, not adjacency'),20000);
@@ -437,7 +441,7 @@
   if(csp.length||offsite.length)throw Error(`external or blocked requests: ${[...csp,...offsite].join(', ')}`);
   window.runtime.EventsEmit('meshbridge:native-smoke-step','observe render timings (ms, real simulator data): '+JSON.stringify(timings));
   step('remove radio with native confirmation');
-  await fill('New radio ID','fourth');await click('Add radio');
+  await page('Radios');await fill('New radio ID','fourth');await click('Add radio');
   await wait('fourth radio',()=>field('Active radio')?.value==='fourth');
   step('native Bluetooth scan controls (no device required)');
   const conn='Connection & profiles';
@@ -473,7 +477,8 @@
   window.runtime.EventsEmit('meshbridge:native-smoke-result','PASS');
  } catch(e) {
   const radios=await window.go?.main?.Desktop?.Request('radios','default','').catch(x=>String(x));
-  const remotePanel=section('Remote administration')?.textContent??'(none)';const mtPanel=(section('Meshtastic settings')?.textContent??'(none)').slice(-900);
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; radios: ${radios}`);
+  const remotePanel=section('Remote administration')?.textContent??'(none)';const mtPanel=(section('Meshtastic settings')?.textContent??'(none)').slice(-900);const chatPanel=(section('Meshtastic chat')?.textContent??'(none)').slice(-900);
+  const shown=document.querySelector('nav[aria-label="Pages"] [aria-current="page"]')?.textContent??'(none)';const headings=[...document.querySelectorAll('h1,h2,h3')].filter(visible).map(h=>h.textContent.trim()).join(' | ');const content=(document.querySelector('.shell-content')?.innerText??'(none)').slice(-1200);
+  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; page: ${shown}; status: ${document.querySelector('#status')?.textContent??'(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`);
  } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);}
 })();

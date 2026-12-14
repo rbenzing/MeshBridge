@@ -472,30 +472,41 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         def field(name):
             # React Field: <label>{name}<select|input/></label>; a wrapped select's accessible name includes its value.
             return page.locator('label:visible', has_text=re.compile('^' + re.escape(name))).locator('input,select').first
+        def go(name):
+            page.get_by_role('navigation', name='Pages').get_by_role('button', name=name, exact=True).click()
+        def on_radios(action):
+            # Connection controls live on the Radios page; return to the map afterwards if it was open.
+            go('Radios'); action()
+            if observe_open['on']:
+                go('Nodes & map')
         def react_connect(protocol):
-            field('Protocol').select_option(protocol)
-            page.get_by_role('button', name='Connect', exact=True).click()
-            expect(page.locator('#status')).to_have_text('Connected', timeout=15000)
+            def connect():
+                field('Protocol').select_option(protocol)
+                page.get_by_role('button', name='Connect', exact=True).click()
+                expect(page.locator('#status')).to_have_text('Connected', timeout=15000)
+            on_radios(connect)
         def react_disconnect():
-            page.get_by_role('button', name='Disconnect', exact=True).click()
-            expect(page.get_by_role('button', name='Connect', exact=True)).to_be_enabled(timeout=15000)
+            def disconnect():
+                page.get_by_role('button', name='Disconnect', exact=True).click()
+                expect(page.get_by_role('button', name='Connect', exact=True)).to_be_enabled(timeout=15000)
+            on_radios(disconnect)
         def switch(radio):
             field('Active radio').select_option(radio)
             expect(field('Active radio')).to_have_value(radio)
-            # Each radio has its own workspace (keyed by radio), which opens on the console view.
-            if page.locator('.obs-root').count() == 0 and observe_open['on']:
-                page.get_by_role('button', name='Map & topology').click()
+            # The open page survives a radio switch; the map view remounts for the new radio once its state is read.
+            if observe_open['on']:
+                expect(page.locator('.obs-root')).to_have_count(1, timeout=15000)
         react_connect('meshtastic')
         wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
         make_gaps(host, lambda: react_connect('meshtastic'), react_disconnect)
-        field('New radio ID').fill('core'); page.get_by_role('button', name='Add radio').click()
+        go('Radios'); field('New radio ID').fill('core'); page.get_by_role('button', name='Add radio').click()
         expect(field('Active radio')).to_have_value('core')
         react_connect('meshcore')
         wait_for('MeshCore observations', lambda: api(host, 'observe/nodes', 'core'))
         remote = start_remotesim(remotesim_exe, host)
         expect(field('Active radio').locator('option[value=remote]')).to_have_count(1, timeout=15000)
         switch('default')
-        page.get_by_role('button', name='Map & topology').click(); observe_open['on'] = True
+        go('Nodes & map'); observe_open['on'] = True
         ui = UI(); ui.label = 'React desktop'
         def import_file(data, name):
             pending_import['data'] = data

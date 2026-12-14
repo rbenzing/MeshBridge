@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.22"
+const Version = "0.6.23"
 
 type Application struct {
 	audit         *audit.Store
@@ -137,9 +137,10 @@ func (a *Application) ImportMapPackage(path, name string) (maps.Package, error) 
 }
 
 // MapHandler serves /maps/tile/{id}/{z}/{x}/{y} and /maps/style/{id} for the
-// desktop AssetServer (mount it without http.StripPrefix).
+// desktop AssetServer (mount it without http.StripPrefix). Tiles are served
+// decoded: WebView2 ignores Content-Encoding on host-supplied responses.
 func (a *Application) MapHandler() http.Handler {
-	h := a.maps.Handler("/maps/")
+	h := a.maps.DecodedHandler("/maps/")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
 		defer a.mu.RUnlock()

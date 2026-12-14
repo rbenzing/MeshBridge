@@ -332,11 +332,13 @@ func TestMapPackagesEndToEnd(t *testing.T) {
 	}
 	h.fails("maps/import", "", `{}`, "unsupported desktop operation")
 
-	// Desktop AssetServer handler.
+	// Desktop AssetServer handler: the fixture's gzip tiles are served decoded, because WebView2 does not apply
+	// Content-Encoding to host-supplied responses (MapLibre would get gzip bytes it cannot parse).
 	w := httptest.NewRecorder()
 	a.MapHandler().ServeHTTP(w, httptest.NewRequest("GET", "http://wails.localhost/maps/tile/"+p.ID+"/0/0/0", nil))
-	if w.Code != 200 || w.Header().Get("Content-Type") != "application/vnd.mapbox-vector-tile" || w.Header().Get("Content-Encoding") != "gzip" {
-		t.Fatal(w.Code, w.Header())
+	if b := w.Body.Bytes(); w.Code != 200 || w.Header().Get("Content-Type") != "application/vnd.mapbox-vector-tile" || w.Header().Get("Content-Encoding") != "" ||
+		len(b) < 2 || (b[0] == 0x1f && b[1] == 0x8b) {
+		t.Fatal(w.Code, w.Header(), len(b))
 	}
 	w = httptest.NewRecorder()
 	a.MapHandler().ServeHTTP(w, httptest.NewRequest("GET", "http://wails.localhost/maps/style/"+p.ID, nil))

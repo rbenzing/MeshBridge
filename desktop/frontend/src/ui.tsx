@@ -1,4 +1,6 @@
 import React,{Children,useEffect,useRef,useState,useCallback,ReactNode} from 'react';
+import {poller,type PollOptions} from './state/poller';
+import {runJob} from './state/jobs';
 
 /** Runs one user action at a time; errors are reported in the shared alert region. */
 export type Run=(task:()=>Promise<void>)=>void;
@@ -17,28 +19,25 @@ export function Item({children,actions}:{children:ReactNode;actions?:ReactNode})
  return <div className="record record-row" role="listitem"><div className="record-body">{children}</div><div className="record-actions">{actions}</div></div>}
 export function Status({children}:{children:ReactNode}){return <p role="status" className="statusline">{children}</p>}
 
-export function usePoll(task:()=>Promise<void>,ms:number){
- useEffect(()=>{
-  let active=true;let timer:ReturnType<typeof setTimeout>;
-  async function tick(){try{await task()}finally{if(active)timer=setTimeout(tick,ms)}}
-  void tick();
-  return()=>{active=false;clearTimeout(timer)};
- },[task,ms]);
+/** Polls `task` through the shared scheduler (state/poller.ts) while the component is mounted. */
+export function usePoll(task:()=>Promise<void>,ms:number,{keepWhenHidden=false}:PollOptions={}){
+ useEffect(()=>poller.add(task,ms,{keepWhenHidden}),[task,ms,keepWhenHidden]);
 }
 
 export function useMounted(){const m=useRef(true);useEffect(()=>{m.current=true;return()=>{m.current=false}},[]);return m}
 
 /**
  * A long operation (remote node or rebooting settings write, up to 160 s) kept local to its panel, so the rest
- * of the UI stays usable. Errors are passed through `format` and shown in the panel, never as success.
+ * of the UI stays usable. Errors are passed through `format` and shown in the panel, never as success. Each
+ * operation is also a job (state/jobs.ts) for `radio`, so the status bar shows it from any page.
  */
-export function useLongOp(format:(error:string)=>string=identity){
+export function useLongOp({format=identity,radio}:{format?:(error:string)=>string;radio?:string}={}){
  const mounted=useMounted();const [pending,setPending]=useState<{label:string;started:number}>(),[now,setNow]=useState(0),[error,setError]=useState('');
  useEffect(()=>{if(!pending)return;const t=setInterval(()=>setNow(Date.now()),500);return()=>clearInterval(t)},[pending]);
  const start=useCallback(async(label:string,task:()=>Promise<void>)=>{
   setError('');setPending({label,started:Date.now()});setNow(Date.now());
-  try{await task()}catch(e){if(mounted.current)setError(format(e instanceof Error?e.message:String(e)))}finally{if(mounted.current)setPending(undefined)}
- },[mounted,format]);
+  try{await runJob(label,radio,task)}catch(e){if(mounted.current)setError(format(e instanceof Error?e.message:String(e)))}finally{if(mounted.current)setPending(undefined)}
+ },[mounted,format,radio]);
  const elapsed=pending?Math.max(0,Math.round((now-pending.started)/1000)):0;
  return {pending,elapsed,error,setError,start};
 }

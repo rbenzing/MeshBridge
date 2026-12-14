@@ -136,7 +136,7 @@ export function RemoteAdmin({radio,core}:{radio:string;core:Core}){
  const targets=(core.contacts??[]).filter(c=>remoteRoles.includes(c.role));
  const [key,setKey]=useState(''),[caps,setCaps]=useState<RemoteCapabilities>(),[sessions,setSessions]=useState<RemoteSession[]>(),[password,setPassword]=useState(''),[result,setResult]=useState('');
  const [statusData,setStatusData]=useState<Record<string,unknown>>(),[telemetry,setTelemetry]=useState<RemoteTelemetry>(),[specs,setSpecs]=useState<RemoteSetting[]>(),[setting,setSetting]=useState(''),[got,setGot]=useState<RemoteValue>(),[value,setValue]=useState('');
- const op=useLongOp(remoteError);const setError=op.setError;const mounted=useMounted();
+ const op=useLongOp({format:remoteError,radio});const setError=op.setError;const mounted=useMounted();
  const selected=targets.some(t=>t.key===key)?key:targets[0]?.key||'';const target=targets.find(t=>t.key===selected);
  const identity=core.self.key;
  const refresh=useCallback(async()=>{if(!selected)return;const [c,s]=await Promise.all([api<RemoteCapabilities>('meshcore/remote/capabilities?key='+encodeURIComponent(selected),radio),api<RemoteSession[]>('meshcore/remote/sessions',radio)]);if(mounted.current){setCaps(c);setSessions(s??[])}},[selected,radio,mounted]);

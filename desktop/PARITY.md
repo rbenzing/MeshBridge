@@ -72,6 +72,8 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 |---|---|---|---|
 | Version and connection status (desktop: status bar; browser: header) | yes | yes | NS |
 | Multiple radio sessions, per-radio isolation of console/state/history | yes | yes | NS |
+| Radio selection (desktop: switcher with status, firmware and transport, Ctrl+Shift+O; browser: select) | yes | yes | NS, PW |
+| Breadcrumb, last page per radio, Ctrl+1–4, command palette (Ctrl+K), long operations listed as jobs in the status bar | no (desktop only) | yes | PW (with axe); NS (jobs) |
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
 | Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |
 | Reconnect/last-error details | yes | yes | Code |

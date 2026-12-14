@@ -407,7 +407,8 @@ func verifyObservations(d *Desktop) error {
 }
 
 // Reopen the actual databases after normal window shutdown, and check the preferences the session wrote: the
-// renderer's last SetPreferences and the window geometry recorded when the window closed.
+// renderer's own saves (the theme chosen in the command palette, the selected radio and each radio's last page,
+// the smoke ending on default) and the window geometry recorded when the window closed.
 func verifyRestart(profilePath string) error {
 	path, e := preferencesPath(profilePath)
 	if e != nil {
@@ -417,7 +418,7 @@ func verifyRestart(profilePath string) error {
 	if e != nil {
 		return e
 	}
-	if stored.Version != preferencesVersion || stored.Theme != "system" || stored.Window == nil || (!stored.Window.Maximised && !stored.Window.hasNormalSize()) {
+	if stored.Version != preferencesVersion || stored.Theme != "system" || stored.LastRadio != "default" || len(stored.LastByRadio) == 0 || stored.Window == nil || (!stored.Window.Maximised && !stored.Window.hasNormalSize()) {
 		return fmt.Errorf("desktop preferences after shutdown: %+v window %+v", stored.rendererPreferences, stored.Window)
 	}
 	a, e := application.Open("", profilePath)

@@ -64,7 +64,7 @@ const pskHint='An empty key on a SECONDARY channel uses the primary channel’s 
 /** Typed editor for one section, driven by the field metadata (FieldMeta) returned with the read. */
 function SectionEditor({radio,section,editable,readOnOpen}:{radio:string;section:string;editable:boolean;readOnOpen?:boolean}){
  const [view,setView]=useState<MtSection>(),[edits,setEdits]=useState<Record<string,unknown>>({}),[reveal,setReveal]=useState(false),[secretEdit,setSecretEdit]=useState(false),[secrets,setSecrets]=useState<Record<string,string>>({}),[errors,setErrors]=useState<Record<string,string>>({}),[status,setStatus]=useState('');
- const op=useLongOp();const busy=!!op.pending;
+ const op=useLongOp({radio});const busy=!!op.pending;
  const read=(withSecrets:boolean)=>op.start('Reading '+section,async()=>{setStatus('');const v=await api<MtSection>(`meshtastic/section?section=${encodeURIComponent(section)}${withSecrets?'&secrets=1':''}`,radio);setView(v);setEdits({});setSecrets({});setErrors({});setReveal(false);setStatus(withSecrets?'Section read with secrets revealed (hide them when done)':'Section read')});
  useEffect(()=>{if(readOnOpen)read(false)},[]); // once per editor: Edit channel remounts it with a new key
  const hideSecrets=()=>setView(v=>v&&{...v,fields:v.fields.map(f=>f.secret?{...f,value:null,redacted:true}:f)});
@@ -142,7 +142,7 @@ const restorePlanText=(p?:MtPlan)=>p?(p.reboot?`reboots (${p.reason})`:`direct, 
 /** Full encrypted Meshtastic settings backup and per-section restore. */
 function MtBackupPanel({radio}:{radio:string}){
  const [password,setPassword]=useState(''),[includeSecrets,setIncludeSecrets]=useState(false),[bundle,setBundle]=useState(''),[preview,setPreview]=useState<MtRestorePreview>(),[status,setStatus]=useState('');
- const op=useLongOp();const busy=!!op.pending;
+ const op=useLongOp({radio});const busy=!!op.pending;
  function passphrase(){const n=new TextEncoder().encode(password).length;if(n<16||n>1024)throw Error('Use a passphrase of 16–1024 bytes');return password}
  const create=()=>void op.start('Creating backup',async()=>{
   const pass=passphrase();

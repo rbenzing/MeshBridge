@@ -490,21 +490,26 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
                 page.get_by_role('button', name='Disconnect', exact=True).click()
                 expect(page.get_by_role('button', name='Connect', exact=True)).to_be_enabled(timeout=15000)
             on_radios(disconnect)
+        trigger = page.locator('.shell-switcher-trigger'); active = trigger.locator('.shell-switcher-name')
+        sessions = page.get_by_role('listbox', name='Radio sessions')
         def switch(radio):
-            field('Active radio').select_option(radio)
-            expect(field('Active radio')).to_have_value(radio)
-            # The open page survives a radio switch; the map view remounts for the new radio once its state is read.
+            trigger.click(); sessions.locator(f'[data-radio="{radio}"]').click()
+            expect(active).to_have_text(radio)
+            # Each radio reopens its own last page; return to the map, which remounts for the new radio once its
+            # state is read.
             if observe_open['on']:
+                go('Nodes & map')
                 expect(page.locator('.obs-root')).to_have_count(1, timeout=15000)
         react_connect('meshtastic')
         wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
         make_gaps(host, lambda: react_connect('meshtastic'), react_disconnect)
         go('Radios'); field('New radio ID').fill('core'); page.get_by_role('button', name='Add radio').click()
-        expect(field('Active radio')).to_have_value('core')
+        expect(active).to_have_text('core')
         react_connect('meshcore')
         wait_for('MeshCore observations', lambda: api(host, 'observe/nodes', 'core'))
         remote = start_remotesim(remotesim_exe, host)
-        expect(field('Active radio').locator('option[value=remote]')).to_have_count(1, timeout=15000)
+        trigger.click(); expect(sessions.locator('[data-radio="remote"]')).to_have_count(1, timeout=15000)
+        page.keyboard.press('Escape'); expect(sessions).to_have_count(0)
         switch('default')
         go('Nodes & map'); observe_open['on'] = True
         ui = UI(); ui.label = 'React desktop'

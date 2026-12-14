@@ -5,36 +5,85 @@ import {Run,Field,Check,Records,Item,Status,usePoll} from './ui';
 import {SettingsView} from './settings';
 import {ObserveTab} from './observe-tab';
 import {BleScan,BleProblemNote} from './ble';
-import {loadPreferences} from './app/preferences';
+import {loadPreferences,updatePreferences,currentPreferences,type Preferences} from './app/preferences';
 import {clearIfUnchanged} from './app/composer';
-import {applyTheme} from './app/theme';
-import {Sidebar,PageTitle,type PageId} from './app/shell';
+import {applyTheme,type ThemePreference} from './app/theme';
+import {Sidebar,PageTitle,pages,pageOf,isPageId,workspacePages,type PageId} from './app/shell';
+import {RadioSwitcher} from './app/RadioSwitcher';
+import {JobsStatus} from './app/JobsStatus';
+import {buildCommands} from './app/commands';
+import {rememberPage,pageFor,shortcutFor} from './app/navigation';
+import {Breadcrumb} from './ui/Breadcrumb';
+import {CommandPalette} from './ui/CommandPalette';
 
 type Notification={enabled:boolean;lastError?:string};
 
+const busyNote='Another action is running. Switch radios when it finishes.';
+
 function App({startupError=''}:{startupError?:string}){
- const [version,setVersion]=useState(''),[radios,setRadios]=useState<Radio[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[active,setActive]=useState('default'),[newRadio,setNewRadio]=useState(''),[error,setError]=useState(startupError),[busy,setBusy]=useState(false),[unread,setUnread]=useState<UnreadSummary>(),[notification,setNotification]=useState<Notification>(),[page,setPage]=useState<PageId>('radios');
- const running=useRef(false),reloadID=useRef(0);
+ const [version,setVersion]=useState(''),[radios,setRadios]=useState<Radio[]>([]),[profiles,setProfiles]=useState<Profile[]>([]),[active,setActive]=useState('default'),[newRadio,setNewRadio]=useState(''),[error,setError]=useState(startupError),[busy,setBusy]=useState(false),[unread,setUnread]=useState<UnreadSummary>(),[notification,setNotification]=useState<Notification>();
+ const [page,setPage]=useState<PageId>(()=>pageFor(currentPreferences().lastByRadio,'default',isPageId,'radios'));
+ const [switcherOpen,setSwitcherOpen]=useState(false),[paletteOpen,setPaletteOpen]=useState(false),[announcement,setAnnouncement]=useState('');
+ const running=useRef(false),reloadID=useRef(0),restored=useRef(false),newRadioField=useRef<HTMLInputElement>(null);
  const reload=useCallback(async()=>{
   const id=++reloadID.current;
   try{
-   const [r,p,v,u]=await Promise.all([api<Radio[]>('radios'),api<Profile[]>('profiles'),api<{version:string}>('version'),api<UnreadSummary>('history/unread')]);
+   const [r,p,u]=await Promise.all([api<Radio[]>('radios'),api<Profile[]>('profiles'),api<UnreadSummary>('history/unread')]);
    if(id!==reloadID.current)return;
-   setRadios(r??[]);setProfiles(p??[]);setVersion(v.version);setUnread(u);
+   setRadios(r??[]);setProfiles(p??[]);setUnread(u);
   }catch(e){if(id===reloadID.current)setError(message(e))}
  },[]);
- usePoll(reload,1200);
+ // Sessions and the unread count behind the window title keep their pace while the window is hidden.
+ usePoll(reload,1200,{keepWhenHidden:true});
+ useEffect(()=>{api<{version:string}>('version').then(v=>setVersion(v.version),e=>setError(message(e)))},[]);
  const refreshNotification=useCallback(async()=>{try{setNotification(await api<Notification>('notifications'))}catch(e){setError(message(e))}},[]);
  usePoll(refreshNotification,2000);
  const total=unread?.total;
  useEffect(()=>{if(total!==undefined)setUnreadTitle(total).catch(e=>setError(message(e)))},[total]);
  const run:Run=task=>{if(running.current)return;running.current=true;setBusy(true);setError('');void task().catch(e=>setError(message(e))).finally(()=>{running.current=false;setBusy(false)})};
+ const remember=useCallback((change:(p:Preferences)=>Partial<Preferences>)=>{updatePreferences(p=>({...p,...change(p)})).catch(e=>setError(`Preferences were not saved: ${message(e)}`))},[]);
+ const navigate=useCallback((p:PageId)=>{setPage(p);remember(s=>({lastByRadio:rememberPage(s.lastByRadio,active,p)}))},[active,remember]);
+ // Switching keeps each radio's last page (docs/ux/03 §4.1); a radio without one keeps the current page.
+ const switchRadio=useCallback((id:string,announce=true)=>{
+  const next=pageFor(currentPreferences().lastByRadio,id,isPageId,page);
+  setActive(id);setPage(next);
+  remember(s=>({lastRadio:id,lastByRadio:rememberPage(rememberPage(s.lastByRadio,active,page),id,next)}));
+  if(announce)setAnnouncement(`Switched to ${id}`);
+ },[active,page,remember]);
+ // The app starts on "default" (the only session that survives a restart) and moves to the remembered radio once
+ // the first session list shows it still exists; a radio removed elsewhere falls back to "default".
+ useEffect(()=>{
+  if(!radios.length)return;
+  if(!restored.current){restored.current=true;const last=currentPreferences().lastRadio;if(last&&last!==active&&radios.some(r=>r.id===last)){switchRadio(last,false);return}}
+  if(!radios.some(r=>r.id===active))switchRadio('default',false);
+ },[radios,active,switchRadio]);
+ const addRadio=useCallback(()=>{navigate('radios');requestAnimationFrame(()=>newRadioField.current?.focus())},[navigate]);
+ const setTheme=useCallback((t:ThemePreference)=>{applyTheme(t);remember(()=>({theme:t}))},[remember]);
+ const toggleNotifications=()=>run(async()=>{await api('notifications/set','default',{enabled:!notification?.enabled});await refreshNotification()});
+ useEffect(()=>{
+  const onKey=(e:KeyboardEvent)=>{
+   const s=shortcutFor(e);if(!s)return;
+   if(s.kind==='suppress'){e.preventDefault();return}
+   if(s.kind==='palette'){e.preventDefault();setSwitcherOpen(false);setPaletteOpen(true);return}
+   if(paletteOpen)return; // the palette is modal
+   if(s.kind==='switcher'){e.preventDefault();setSwitcherOpen(true)}
+   else{const p=workspacePages[s.index];if(p){e.preventDefault();navigate(p.id)}}
+  };
+  addEventListener('keydown',onKey,true);return()=>removeEventListener('keydown',onKey,true);
+ },[paletteOpen,navigate]);
  const selected=radios.find(r=>r.id===active);
- const radioSelect=<Field label="Active radio"><select value={active} disabled={busy} onChange={e=>setActive(e.target.value)}>{(radios.length?radios:[{id:'default'} as Radio]).map(r=><option key={r.id} value={r.id}>{r.id}{unread?.byRadio[r.id]?` (${unread.byRadio[r.id]} unread)`:''}{r.connected?' · connected':r.retrying?' · retrying':''}</option>)}</select></Field>;
+ const commands=buildCommands({pages,radios,active,busyReason:busy?busyNote:undefined,notifications:notification,
+  onPage:id=>{if(isPageId(id))navigate(id)},onRadio:id=>switchRadio(id),onAddRadio:addRadio,onTheme:setTheme,onNotifications:toggleNotifications});
+ const info=pageOf(page);
+ const crumbs=info.group==='workspace'?[{label:active,onSelect:()=>navigate('radios')},{label:info.title}]:[];
+ const switcher=<RadioSwitcher radios={radios} active={active} unread={unread} open={switcherOpen} onOpenChange={setSwitcherOpen} blockedReason={busy?busyNote:undefined}
+  onSwitch={id=>switchRadio(id)} onAdd={addRadio} onManage={()=>navigate('radios')}/>;
  return <div className="shell">
-  <Sidebar radioSelect={radioSelect} page={page} onPage={setPage}/>
+  <Sidebar switcher={switcher} page={page} onPage={navigate} onPalette={()=>setPaletteOpen(true)}/>
   <div className="shell-main">
    <main className="shell-content">
+    {/* A single crumb would only repeat the page title, so application pages show none. */}
+    {crumbs.length>1&&<Breadcrumb items={crumbs}/>}
     <PageTitle page={page}/>
     {/* Errors from any page's action stay visible whichever page is open. */}
     <p className="error" role="alert">{error}</p>
@@ -42,10 +91,10 @@ function App({startupError=''}:{startupError?:string}){
     <section aria-labelledby="sessions-title" hidden={page!=='radios'}>
      <h2 id="sessions-title">Radio sessions</h2>
      <div className="toolbar">
-      <Field label="New radio ID"><input maxLength={40} placeholder="radio-2" value={newRadio} onChange={e=>setNewRadio(e.target.value)}/></Field>
-      <button disabled={busy||!newRadio.trim()} onClick={()=>run(async()=>{const typed=newRadio,id=typed.trim();await api('radios/add','default',{id});await reload();setActive(id);setNewRadio(clearIfUnchanged(typed))})}>Add radio</button>
-      <button disabled={busy||active==='default'} onClick={()=>run(async()=>{if(!await ask('Remove this radio session? Local message history is retained.'))return;await api('radios/remove',active,{});setActive('default');await reload()})}>Remove radio</button>
-      <button disabled={busy||!notification} onClick={()=>run(async()=>{await api('notifications/set','default',{enabled:!notification?.enabled});await refreshNotification()})}>{notification?.enabled?'Disable native notifications':'Enable native notifications'}</button>
+      <Field label="New radio ID"><input ref={newRadioField} maxLength={40} placeholder="radio-2" value={newRadio} onChange={e=>setNewRadio(e.target.value)}/></Field>
+      <button disabled={busy||!newRadio.trim()} onClick={()=>run(async()=>{const typed=newRadio,id=typed.trim();await api('radios/add','default',{id});await reload();switchRadio(id);setNewRadio(clearIfUnchanged(typed))})}>Add radio</button>
+      <button disabled={busy||active==='default'} onClick={()=>run(async()=>{if(!await ask('Remove this radio session? Local message history is retained.'))return;await api('radios/remove',active,{});switchRadio('default');await reload()})}>Remove radio</button>
+      <button disabled={busy||!notification} onClick={toggleNotifications}>{notification?.enabled?'Disable native notifications':'Enable native notifications'}</button>
      </div>
      <Status>{selected?.retrying?'Automatic reconnect active. ':''}{selected?.lastError||''}{notification?.lastError?` Notifications: ${notification.lastError}`:''}</Status>
     </section>
@@ -54,10 +103,13 @@ function App({startupError=''}:{startupError?:string}){
    <footer className="shell-status">
     <span id="status" role="status">{selected?.connected?'Connected':selected?.retrying?'Reconnecting':'Disconnected'}</span>
     <span>Radio “{active}”</span>
-    <span className="shell-status-end" role="status">{unread?.total??0} unread across all histories</span>
+    <span className="shell-status-end"><JobsStatus/></span>
+    <span role="status">{unread?.total??0} unread across all histories</span>
     <span>v{version||'…'}</span>
    </footer>
   </div>
+  <p className="mb-visually-hidden" role="status">{announcement}</p>
+  {paletteOpen&&<CommandPalette commands={commands} onClose={()=>setPaletteOpen(false)}/>}
  </div>;
 }
 

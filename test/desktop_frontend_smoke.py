@@ -54,6 +54,81 @@ SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v
 
 def shim(prefs='{}'):return SHIM%json.dumps(prefs)
 
+def check_shell_navigation(page,nav,go,trigger,active,sessions):
+    """S4b shell on the real backend: breadcrumb, radio switcher by mouse and keyboard, the last page per radio,
+    page shortcuts, the command palette, swallowed reload keys and the jobs item in the status bar. Expects the
+    "default" radio on Diagnostics and a connected Meshtastic simulator on "second", whose last page is Messages."""
+    crumbs=page.get_by_role('navigation',name='Breadcrumb')
+    def themed(scheme):
+        # Scan only after the app applied the emulated scheme and opening animations (the 160 ms dialog fade)
+        # ended, or axe measures a half-switched or half-transparent page.
+        page.emulate_media(color_scheme=scheme);expect(page.locator('html')).to_have_attribute('data-theme',scheme)
+        page.wait_for_function("document.getAnimations().every(a=>a.playState!=='running')")
+    current=lambda name:expect(nav.get_by_role('button',name=name,exact=True)).to_have_attribute('aria-current','page')
+    expect(crumbs).to_have_text(re.compile(r'^default\s*/\s*Diagnostics$'))
+    crumbs.get_by_role('link',name='default').click();current('Radios');expect(crumbs).to_have_count(0)
+    # Each radio keeps its last page: default ends on Configuration, second still on Messages.
+    go('Configuration')
+    page.keyboard.press('Control+Shift+O')
+    expect(sessions.locator('[data-radio="default"]')).to_be_focused()
+    expect(sessions.locator('[data-radio="default"]')).to_have_attribute('aria-selected','true')
+    page.keyboard.press('ArrowDown');expect(sessions.locator('[data-radio="second"]')).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(active).to_have_text('second');expect(trigger).to_be_focused();expect(sessions).to_have_count(0)
+    expect(page.get_by_role('status').filter(has_text='Switched to second')).to_have_count(1)
+    expect(crumbs).to_have_text(re.compile(r'^second\s*/\s*Messages$'));current('Messages')
+    expect(trigger).to_contain_text('Meshtastic · Simulator')
+    trigger.click();sessions.locator('[data-radio="default"]').click()
+    expect(active).to_have_text('default');current('Configuration')
+    # Esc closes the list and returns focus; "Add radio…" opens Radios with the ID field focused.
+    trigger.click();expect(sessions).to_be_visible()
+    for scheme in ('dark','light'):
+        themed(scheme);run_axe(page,f'React desktop UI (radio switcher open, {scheme} theme)')
+    page.keyboard.press('Escape');expect(sessions).to_have_count(0);expect(trigger).to_be_focused()
+    trigger.click();page.get_by_role('button',name='Add radio…').click()
+    current('Radios');expect(page.get_by_label('New radio ID')).to_be_focused()
+    prefs=json.loads(page.evaluate('window.testPrefs'))
+    assert prefs['lastRadio']=='default' and prefs['lastByRadio']['second']=={'page':'messages','tab':''} and prefs['lastByRadio']['default']=={'page':'radios','tab':''},prefs
+    # Ctrl+1…4 open the workspace pages in sidebar order.
+    page.keyboard.press('Control+2');current('Nodes & map')
+    page.keyboard.press('Control+4');current('Diagnostics')
+    # Command palette: pages, radios and actions; Esc closes.
+    palette=page.get_by_role('dialog',name='Command palette')
+    page.keyboard.press('Control+k');expect(palette).to_be_visible()
+    for scheme in ('dark','light'):
+        themed(scheme);run_axe(page,f'React desktop UI (command palette, {scheme} theme)')
+    palette.get_by_role('combobox').fill('configur');page.keyboard.press('Enter')
+    expect(palette).to_have_count(0);current('Configuration')
+    page.get_by_role('button',name='Search').click();expect(palette).to_be_visible()
+    palette.get_by_role('combobox').fill('switch to second');page.keyboard.press('Enter')
+    expect(active).to_have_text('second');current('Messages')
+    page.keyboard.press('Control+k');page.keyboard.press('Escape');expect(palette).to_have_count(0)
+    # A WebView reload or print would drop the app state: F5, Ctrl+R and Ctrl+P are swallowed.
+    for key,ctrl in (('F5',False),('r',True),('p',True)):
+        assert page.evaluate("([key,ctrl])=>!document.dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:ctrl,cancelable:true,bubbles:true}))",[key,ctrl]),key
+    # A long operation is a job: the status bar names it and its radio while it runs, then lists its outcome.
+    go('Configuration')
+    mts=page.locator('section').filter(has=page.get_by_role('heading',name='Meshtastic settings',exact=True))
+    page.evaluate("window.testDelay={'meshtastic/section?section=config.device':1500}")
+    mts.get_by_role('button',name='Read config.device').click()
+    jobs=page.locator('.shell-jobs')
+    expect(jobs).to_contain_text('Reading config.device (second)')
+    expect(mts).to_contain_text('Section read',timeout=15000)
+    # Only the content area scrolls (03 §3): a page taller than the window keeps the status bar on screen.
+    layout=page.evaluate("""()=>{const c=document.querySelector('.shell-content'),s=document.querySelector('.shell-status');
+        return {page:c.scrollHeight-innerHeight,content:c.scrollHeight-c.clientHeight,
+            window:document.scrollingElement.scrollHeight-innerHeight,status:s.getBoundingClientRect().bottom-innerHeight}}""")
+    assert layout['page']>0,f'Configuration with a read section should be taller than the window here: {layout}'
+    assert layout['content']>0 and layout['window']<=0 and layout['status']<=0,f'the window scrolls instead of the content area: {layout}'
+    page.evaluate("window.testDelay={}")
+    expect(jobs).to_contain_text('No jobs running')
+    jobs.click();popup=page.get_by_role('dialog',name='Jobs')
+    expect(popup).to_contain_text('Reading config.device: done')
+    for scheme in ('dark','light'):
+        themed(scheme);run_axe(page,f'React desktop UI (jobs, {scheme} theme)')
+    page.keyboard.press('Escape');expect(popup).to_have_count(0);expect(jobs).to_be_focused()
+    trigger.click();sessions.locator('[data-radio="default"]').click();expect(active).to_have_text('default')
+
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
     follows it live, and an unreadable preferences value falls back to the defaults with a visible reason. The app
@@ -213,6 +288,11 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.locator('.shell-brand')).to_have_text('MeshBridge')
             nav=page.get_by_role('navigation',name='Pages')
             go=lambda name:nav.get_by_role('button',name=name,exact=True).click()
+            # The radio switcher (docs/ux/03 §4.1): a button naming the selected radio, opening the session list.
+            trigger=page.locator('.shell-switcher-trigger');active=trigger.locator('.shell-switcher-name')
+            sessions=page.get_by_role('listbox',name='Radio sessions')
+            def switch_to(radio):
+                trigger.click();sessions.locator(f'[data-radio="{radio}"]').click();expect(active).to_have_text(radio)
             # The app opens on Radios (connection); Radios, Messages and Diagnostics keep their state while another page is shown.
             page.get_by_role('button',name='Connect',exact=True).click()
             expect(page.locator('#status')).to_have_text('Connected')
@@ -223,7 +303,7 @@ with tempfile.TemporaryDirectory() as tmp:
             go('Radios')
             page.get_by_label('New radio ID').fill('second')
             page.get_by_role('button',name='Add radio').click()
-            expect(page.get_by_label('Active radio')).to_have_value('second')
+            expect(active).to_have_text('second')
             expect(page.get_by_label('Radio console')).not_to_contain_text('desktop-raw')
             page.get_by_label('Protocol').select_option('meshtastic')
             page.get_by_label('Profile name',exact=True).fill('mesh-demo')
@@ -257,9 +337,11 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(history).to_contain_text('connected and synchronized')
             history.get_by_role('button',name='Release to radio').click()
             expect(history).to_contain_text('Echo: queued-desktop')
-            page.get_by_label('Active radio').select_option('default')
+            switch_to('default')
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
+            check_shell_navigation(page,nav,go,trigger,active,sessions)
+            go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.
             for scheme in ('dark','light'):
                 page.emulate_media(color_scheme=scheme);expect(page.locator('html')).to_have_attribute('data-theme',scheme)

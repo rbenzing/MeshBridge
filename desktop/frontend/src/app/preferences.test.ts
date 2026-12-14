@@ -2,7 +2,7 @@
 // start-up loading rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {preferencesProblem,parsePreferences,loadPreferences,savePreferences,currentPreferences} from './preferences.ts';
+import {preferencesProblem,parsePreferences,loadPreferences,savePreferences,updatePreferences,currentPreferences} from './preferences.ts';
 
 const full={version:1,theme:'dark',experienceLevel:'advanced',sidebarCollapsed:true,onboarding:{state:'dismissed',reason:'existing-data',at:'2026-12-11T10:00:00Z'},
  lastRadio:'base_2',lastByRadio:{base_2:{page:'configuration',tab:'radio'}},startPage:'overview'};
@@ -68,4 +68,25 @@ test('savePreferences validates first and keeps the copy only after Go accepted'
  assert.equal(currentPreferences().theme,'light');
  install(undefined);
  await assert.rejects(savePreferences({version:1}),/no preferences binding/);
+});
+
+test('updatePreferences applies each change to the latest accepted copy, one save at a time',async()=>{
+ const sent:string[]=[];const pending:(()=>void)[]=[];let refuse=false;
+ install({GetPreferences:async()=>'{}',SetPreferences:s=>new Promise<void>((resolve,reject)=>pending.push(()=>{if(refuse){reject(Error('refused'));return}sent.push(s);resolve()}))});
+ const reset=savePreferences({version:1});pending.shift()!();await reset;
+ const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve()};
+ // Two changes made before Go answers the first: the second must build on the first, not on the copy both started from.
+ const theme=updatePreferences(p=>({...p,theme:'dark'}));
+ const page=updatePreferences(p=>({...p,lastRadio:'base_2'}));
+ await settle();assert.equal(pending.length,1,'the second save waits for the first');
+ pending.shift()!();await theme;await settle();pending.shift()!();await page;
+ assert.deepEqual(JSON.parse(sent.at(-1)!),{version:1,theme:'dark',lastRadio:'base_2'});
+ // A refused save leaves the copy as it was and does not block the next change.
+ refuse=true;const refused=updatePreferences(p=>({...p,theme:'light'}));await settle();pending.shift()!();
+ await assert.rejects(refused,/refused/);refuse=false;
+ const next=updatePreferences(p=>({...p,startPage:'last'}));await settle();pending.shift()!();await next;
+ assert.deepEqual(JSON.parse(sent.at(-1)!),{version:1,theme:'dark',lastRadio:'base_2',startPage:'last'});
+ // An invalid change is refused before Go is asked.
+ await assert.rejects(updatePreferences(p=>({...p,theme:'neon'} as never)),/theme/);
+ assert.equal(pending.length,0);
 });

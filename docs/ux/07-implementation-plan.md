@@ -511,3 +511,9 @@ Owner decisions 2026-12-13: (1) S4 is delivered in two parts: S4a (sidebar pages
 as pages, the connection area moved to Radios, tests migrated to page navigation) and S4b (switcher popover,
 breadcrumb, status bar jobs, command palette skeleton, central poller, last page per radio). (2) Settings rows
 show their description and extended help in an info button (04 §5.25a) instead of inline text and "More".
+
+S4b as delivered (0.6.24): the switcher shows the session ID as the radio's name until the backend reports device
+names; the breadcrumb appears only on pages for the selected radio, and its radio part opens Radios; jobs have the
+states running, succeeded and failed, and long reads count as jobs as well as writes; the palette has no Settings
+group until S5 supplies the catalog; drafts and unsaved markers, sidebar collapse and the routes listed in §4.2 as
+replaced by events are not part of S4b (profiles and unread are still polled, on the shared poller).

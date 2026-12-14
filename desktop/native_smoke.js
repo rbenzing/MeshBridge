@@ -8,7 +8,7 @@
  const step = name => { current = name; window.runtime.EventsEmit('meshbridge:native-smoke-step', name); };
  const wait = async (name, fn, ms=15000) => {
   const until = Date.now()+ms;
-  while (Date.now()<until) { const value=fn();if(value)return value;await sleep(100); }
+  while (Date.now()<until) { const value=await fn();if(value)return value;await sleep(100); }
   throw new Error('Timeout: '+name);
  };
  const visible = e => e.getClientRects().length>0 && !e.closest('[hidden]');
@@ -38,7 +38,12 @@
  const consoleText = () => document.querySelector('[aria-label="Radio console"]')?.textContent||'';
  // Sidebar pages (S4a shell); a page keeps its state while another is shown.
  const page = name => click(name, document.querySelector('nav[aria-label="Pages"]'));
- const radio = async id => { await fill('Active radio',id); await wait('radio '+id,()=>field('Active radio')?.value===id); };
+ // The radio switcher (docs/ux/03 §4.1): the selected radio is named on its button; the list opens on a click.
+ const activeRadio = () => document.querySelector('.shell-switcher-trigger .shell-switcher-name')?.textContent;
+ const radioOptions = () => [...document.querySelectorAll('.shell-switcher-option')].map(o=>o.dataset.radio);
+ const openSwitcher = async () => { document.querySelector('.shell-switcher-trigger').click(); await wait('radio list',()=>document.querySelector('[role=listbox][aria-label="Radio sessions"]')); };
+ const closeSwitcher = async () => { document.querySelector('[role=dialog][aria-label="Switch radio"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await wait('radio list closed',()=>!document.querySelector('[aria-label="Radio sessions"]')); };
+ const radio = async id => { await openSwitcher(); const o=document.querySelector(`.shell-switcher-option[data-radio="${id}"]`); if(!o)throw Error('radio not listed: '+id); o.click(); await wait('radio '+id,()=>activeRadio()===id); };
  const passphrase = 'native-smoke-passphrase-0123';
  const errors=[];const record=e=>errors.push(String(e.message||e.reason||e));
  window.addEventListener('error',record);window.addEventListener('unhandledrejection',record);
@@ -59,7 +64,8 @@
    let refused=false;try{await desktop.SetPreferences(JSON.stringify(bad));}catch{refused=true;}
    if(!refused)throw Error('Invalid preferences accepted: '+JSON.stringify(bad));
   }
-  await desktop.SetPreferences(JSON.stringify({version:1,theme:'system'}));
+  // Restore what the renderer loaded ('{}', the defaults): its own saves build on that copy, not on this direct write.
+  await desktop.SetPreferences(JSON.stringify({version:1}));
   // A guarded quit asks first; answering No keeps the window (and this script) running.
   const guard='Native smoke: 1 unsaved change will be lost.';
   await desktop.SetCloseGuard(guard);await scripted('DeclineNext');window.runtime.Quit();
@@ -67,6 +73,22 @@
   for(const until=Date.now()+15000;Date.now()<until&&(prompt=await window.go.main.SmokeControl.LastPrompt())!==asked;)await sleep(100);
   if(prompt!==asked)throw Error('Close guard prompt: '+prompt);
   await desktop.SetCloseGuard('');
+
+  step('theme from the command palette');
+  // Chosen the way a user does (Ctrl+K, search, Enter); the restart check reads the theme this saves.
+  const command = async (query,label) => {
+   document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));
+   const input=await wait('command palette',()=>document.querySelector('[role=combobox][aria-label="Search commands, pages and settings"]'));
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,query);input.dispatchEvent(new Event('input',{bubbles:true}));
+   await wait('command '+label,()=>document.getElementById(input.getAttribute('aria-activedescendant')??'')?.textContent.includes(label));
+   input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+   await wait('command palette closed',()=>!document.querySelector('[role=combobox][aria-label="Search commands, pages and settings"]'));
+  };
+  const storedTheme = async () => JSON.parse(await desktop.GetPreferences()).theme;
+  await command('dark theme','Use the dark theme');
+  await wait('dark theme applied and saved',async()=>document.documentElement.dataset.theme==='dark'&&await storedTheme()==='dark');
+  await command('system theme','Use the system theme');
+  await wait('system theme saved',async()=>await storedTheme()==='system');
 
   step('raw console');
   await click('Connect');await wait('connected',()=>document.querySelector('#status')?.textContent==='Connected');
@@ -82,7 +104,7 @@
 
   step('second radio and profile');
   await page('Radios');await fill('New radio ID','second');await click('Add radio');
-  await wait('second radio',()=>field('Active radio')?.value==='second');
+  await wait('second radio',()=>activeRadio()==='second');
   await wait('isolated console',()=>document.querySelector('[aria-label="Radio console"]')&&!consoleText().includes('native-raw-smoke'));
   await fill('Protocol','meshtastic');await fill('Address','smoke-mt');await setCheck('Auto reconnect',true);
   await fill('Profile name','native-smoke-profile');await click('Save profile');
@@ -192,6 +214,7 @@
   await click('Apply config.position and verify');
   await wait('progress',()=>section(mts)?.querySelector('progress[aria-label="Settings write progress"]'));
   if(!button('Diagnostics',document.querySelector('nav[aria-label="Pages"]')))throw Error('UI blocked during a rebooting write');
+  await wait('write shown as a job',()=>document.querySelector('.shell-jobs')?.textContent.includes('Writing config.position (second)'));
   await wait('written, unverified',()=>section(mts)?.querySelector('.warning')?.textContent.includes('written, unverified'),150000);
   if(contains(mts,'Verified config.position'))throw Error('Unverified write rendered as success');
   if(!await window.go.main.SmokeControl.ReleaseMeshtasticSimulator())throw Error('Simulator hold never engaged');
@@ -211,7 +234,7 @@
 
   step('meshcore radio');
   await page('Radios');await fill('New radio ID','third');await click('Add radio');
-  await wait('third radio',()=>field('Active radio')?.value==='third');
+  await wait('third radio',()=>activeRadio()==='third');
   await fill('Protocol','meshcore');await click('Connect');
   await page('Messages');await waitIn('MeshCore companion','Synchronized');
   await waitIn('MeshCore companion','Demo peer');
@@ -348,7 +371,7 @@
 
   step('observations: real simulator data with telemetry gaps (radio obs)');
   // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
-  await page('Radios');await fill('New radio ID','obs');await click('Add radio');await wait('obs radio',()=>field('Active radio')?.value==='obs');
+  await page('Radios');await fill('New radio ID','obs');await click('Add radio');await wait('obs radio',()=>activeRadio()==='obs');
   await fill('Protocol','meshtastic');await fill('Address','smoke-obs');
   const connected=()=>wait('obs connected',()=>document.querySelector('#status')?.textContent==='Connected',20000);
   const offline=()=>wait('obs disconnected',()=>document.querySelector('#status')?.textContent!=='Connected',20000);
@@ -442,7 +465,7 @@
   window.runtime.EventsEmit('meshbridge:native-smoke-step','observe render timings (ms, real simulator data): '+JSON.stringify(timings));
   step('remove radio with native confirmation');
   await page('Radios');await fill('New radio ID','fourth');await click('Add radio');
-  await wait('fourth radio',()=>field('Active radio')?.value==='fourth');
+  await wait('fourth radio',()=>activeRadio()==='fourth');
   step('native Bluetooth scan controls (no device required)');
   const conn='Connection & profiles';
   await fill('Transport','ble-native');
@@ -467,8 +490,9 @@
   await wait('BLE profile saved',()=>field('Saved profile')?.value==='native-ble-profile');
 
   await scripted('DeclineNext');await click('Remove radio');await sleep(600);
-  if(field('Active radio')?.value!=='fourth')throw Error('Declined removal removed the radio');
-  await click('Remove radio');await wait('radio removed',()=>field('Active radio')?.value==='default'&&![...field('Active radio').options].some(o=>o.value==='fourth'));
+  if(activeRadio()!=='fourth')throw Error('Declined removal removed the radio');
+  await click('Remove radio');await wait('radio removed',()=>activeRadio()==='default');
+  await openSwitcher();await wait('removed radio unlisted',()=>radioOptions().includes('default')&&!radioOptions().includes('fourth'));await closeSwitcher();
 
   step('radio isolation');
   await radio('default');await wait('raw isolation',()=>consoleText().includes('native-raw-smoke'));

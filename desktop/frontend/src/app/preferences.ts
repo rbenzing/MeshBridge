@@ -88,3 +88,14 @@ export async function savePreferences(next:Preferences):Promise<void>{
  await b.set(JSON.stringify(next));
  current=next;
 }
+
+let queue:Promise<unknown>=Promise.resolve();
+/**
+ * Applies change to the latest accepted copy and saves the result. Updates run one at a time in call order, so a
+ * change made while an earlier save still waits for Go builds on that save instead of overwriting it.
+ */
+export function updatePreferences(change:(p:Preferences)=>Preferences):Promise<void>{
+ const run=queue.then(()=>savePreferences(change(current)));
+ queue=run.catch(()=>undefined);
+ return run;
+}

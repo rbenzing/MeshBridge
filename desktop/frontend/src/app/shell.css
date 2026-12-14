@@ -1,9 +1,27 @@
-/* S4a shell (docs/ux/03 §3): sidebar, a content area that scrolls on its own, and a status bar. */
-.shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);height:100vh}
+/* Shell (docs/ux/03 §3): sidebar, a content area that scrolls on its own, and a status bar. */
+.shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100vh}
 .shell-sidebar{display:flex;flex-direction:column;gap:var(--space-4);padding:var(--space-4) var(--space-3);background:var(--color-bg-sidebar);border-right:1px solid var(--color-border-subtle);overflow-y:auto}
 .shell-brand{padding:0 var(--space-2);font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--color-text)}
-.shell-radio{padding:0 var(--space-2)}
-.shell-radio label,.shell-radio select{width:100%}
+/* Radio switcher (03 §4.1): status, name and "<firmware> · <transport>"; the list opens below it. */
+.shell-switcher-trigger{display:flex;align-items:center;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-1) var(--space-2);background:var(--color-bg-panel);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);color:var(--color-text);text-align:left}
+.shell-switcher-trigger:hover{background:var(--color-bg-hover)}
+.shell-switcher-trigger>.mb-icon:last-child{margin-left:auto;color:var(--color-text-secondary)}
+.shell-switcher-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.shell-switcher-name{font-weight:var(--weight-semibold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell-switcher-summary{font-size:var(--text-xs);color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* .mb-floating resets the popover box; the doubled class keeps this surface whatever the stylesheet order. */
+.shell-switcher-popup.mb-floating,.shell-jobs-popup.mb-floating{min-width:260px;max-width:360px;padding:var(--space-1);border-radius:var(--radius-md);background:var(--color-bg-raised);box-shadow:var(--shadow-popover);z-index:var(--z-menu);color:var(--color-text)}
+.shell-switcher-note{margin:var(--space-1) var(--space-2);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.shell-switcher-list{list-style:none;margin:0;padding:0;max-height:320px;overflow-y:auto}
+.shell-switcher-option{display:flex;align-items:center;gap:var(--space-2);min-height:40px;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);cursor:default}
+.shell-switcher-option:hover,.shell-switcher-option:focus{background:var(--color-bg-hover)}
+.shell-switcher-option[aria-selected=true]{background:var(--color-bg-selected)}
+.shell-switcher-option[aria-disabled=true]{opacity:.7}
+.shell-switcher-actions{display:flex;flex-direction:column;margin-top:var(--space-1);padding-top:var(--space-1);border-top:1px solid var(--color-border-subtle)}
+.shell-switcher-actions button,.shell-palette-button{display:flex;align-items:center;gap:var(--space-2);min-height:34px;padding:0 var(--space-2);background:none;border:0;border-radius:var(--radius-sm);color:var(--color-text);text-align:left}
+.shell-switcher-actions button:hover,.shell-palette-button:hover{background:var(--color-bg-hover)}
+.shell-palette-button{width:100%;color:var(--color-text-secondary);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md)}
+.shell-palette-button>span:not([class]){flex:1}
 .shell-group{display:flex;flex-direction:column;gap:2px;margin-bottom:var(--space-4)}
 .shell-group-label{margin:0 0 var(--space-1);padding:0 var(--space-2);font-size:var(--text-xs);font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.04em;color:var(--color-text-secondary)}
 .shell-sidebar nav button{display:flex;align-items:center;gap:var(--space-2);width:100%;min-height:34px;padding:0 var(--space-2);background:none;border:0;border-radius:var(--radius-md);color:var(--color-text-secondary);text-align:left;box-shadow:inset 3px 0 0 transparent}
@@ -18,6 +36,15 @@
 .shell-status{display:flex;align-items:center;gap:var(--space-4);padding:0 var(--space-4);background:var(--color-bg-sidebar);border-top:1px solid var(--color-border-subtle);font-size:var(--text-xs);color:var(--color-text-secondary)}
 .shell-status #status{color:var(--color-text);font-weight:var(--weight-medium)}
 .shell-status-end{margin-left:auto}
+.shell-status-item{display:inline-flex;align-items:center;gap:var(--space-1);min-height:22px;padding:0 var(--space-2);background:none;border:0;border-radius:var(--radius-sm);color:inherit;font-size:inherit}
+.shell-status-item:hover{background:var(--color-bg-hover);color:var(--color-text)}
+.shell-jobs-popup.mb-floating{padding:var(--space-2) var(--space-3);font-size:var(--text-sm)}
+.shell-jobs-popup h2{margin:var(--space-2) 0 var(--space-1);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.04em;color:var(--color-text-secondary)}
+.shell-jobs-popup ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-1)}
+.shell-jobs-popup li{display:flex;flex-direction:column}
+.shell-jobs-popup li[data-state=failed]>span:first-child{color:var(--color-danger)}
+.shell-jobs-popup .muted,.shell-jobs-popup p{margin:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
+.shell-content>.mb-breadcrumb{margin-bottom:calc(-1 * var(--space-3))}
 /* Messages (interim): live chat beside the saved history when there is room, stacked otherwise. */
 .page-columns{display:grid;gap:var(--space-4);align-items:start}
 .page-columns>div>section{margin:0}

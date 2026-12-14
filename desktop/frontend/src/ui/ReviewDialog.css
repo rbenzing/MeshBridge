@@ -13,3 +13,4 @@
 .mb-review__table td:last-child{font-weight:var(--weight-semibold)}
 .mb-review__invalid{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--text-sm);color:var(--color-danger)}
 .mb-review__message{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.mb-review__conflicts{margin:0;padding-left:18px}

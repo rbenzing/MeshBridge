@@ -49,10 +49,18 @@ export const remoteRoles=[2,3,4];
 // Meshtastic settings administration (docs/DEVICE-SETTINGS.md 0.6.21, docs/CHANNELS.md).
 export type MtAccess='editable'|'read-only'|'unsupported';
 export type MtFirmware={section:string;rebootWithoutTransaction:string;rebootFields?:string[];bluetoothDropOnSet?:boolean;rebootOnCommit:boolean};
-export type MtSectionInfo={id:string;access:MtAccess;note?:string;firmware?:MtFirmware};
 export type MtOption={name:string;number:number;deprecated?:boolean;allowed:boolean};
-/** FieldMeta (internal/protocol/meshtastic/metadata.go) plus the read value. */
-export type MtField={path:string;type:string;access:MtAccess;secret?:boolean;note?:string;options?:MtOption[];min?:number;max?:number;zeroDefault?:boolean;extra?:number[];minBytes?:number;maxBytes?:number;lengths?:number[];printableAscii?:boolean;notBlank?:boolean;redacted?:boolean;set?:boolean;value:unknown};
+/** FieldMeta (internal/protocol/meshtastic/metadata.go). */
+export type MtFieldMeta={path:string;type:string;access:MtAccess;secret?:boolean;note?:string;options?:MtOption[];min?:number;max?:number;zeroDefault?:boolean;extra?:number[];
+ /** When set, the only accepted integers. */
+ values?:number[];
+ /** An editable repeated field of at most maxItems elements (unique: no duplicates). */
+ maxItems?:number;unique?:boolean;
+ minBytes?:number;maxBytes?:number;lengths?:number[];printableAscii?:boolean;notBlank?:boolean};
+/** SectionInfo (internal/protocol/meshtastic/settings.go); fields is null for sections without field metadata. */
+export type MtSectionInfo={id:string;access:MtAccess;note?:string;firmware?:MtFirmware;fields:MtFieldMeta[]|null};
+/** FieldMeta plus the read value. */
+export type MtField=MtFieldMeta&{redacted?:boolean;set?:boolean;value:unknown};
 export type MtSection={local:number;revision:string;section:string;fields:MtField[];unknownFields:boolean;firmware?:MtFirmware};
 export type MtPlan={section:string;strategy:'direct'|'transaction';reboot:boolean;rebootFields?:string[];bluetoothDropOnSet?:boolean;reason:string;requiresConfirmReboot:boolean;autoReconnect:boolean};
 export type MtResult={section:string;status:string;rebooted:boolean;plan:MtPlan;before:MtSection;after:MtSection};

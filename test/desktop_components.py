@@ -212,24 +212,36 @@ def check_settings(page):
     described = ' '.join(page.locator(f'[id="{i}"]').text_content() for i in preset.get_attribute('aria-describedby').split())
     assert 'Changed from Long Fast' in described, described
     expect(s.get_by_text('Was: Long Fast')).to_be_visible()
-    more = s.get_by_role('button', name='More'); expect(more).to_have_attribute('aria-expanded', 'false'); more.focus(); page.keyboard.press('Enter')
-    less = s.get_by_role('button', name='Less'); expect(less).to_be_focused(); expect(less).to_have_attribute('aria-expanded', 'true')  # focus stays on the toggle
-    expect(s.get_by_text('Affects: Bandwidth')).to_be_visible()
-    assert 'Affects' in ' '.join(page.locator(f'[id="{i}"]').inner_text() for i in preset.get_attribute('aria-describedby').split())
-    smart = s.get_by_label('Smart position interval'); expect(smart).to_have_attribute('aria-disabled', 'true')
+    # Info button (04 §5.25a): help lives in a toggletip, so the row is one line; the description stays in describedby.
+    assert 'Speed and range' in described, described
+    expect(s.get_by_text('Speed and range of the radio link.')).to_be_hidden()
+    info = s.get_by_role('button', name='About Modem preset', exact=True); expect(info).to_have_attribute('aria-expanded', 'false')
+    tip = page.locator(f'[id="{info.get_attribute("aria-controls")}"]'); expect(tip).to_have_attribute('aria-live', 'polite')
+    info.focus(); page.keyboard.press('Enter')
+    expect(info).to_be_focused(); expect(info).to_have_attribute('aria-expanded', 'true')  # focus stays on the button
+    expect(tip).to_be_visible(); expect(tip).to_contain_text('Speed and range of the radio link.'); expect(tip).to_contain_text('Affects: Bandwidth')
+    assert tip.evaluate('e => getComputedStyle(e).userSelect') != 'none'
+    assert tip.evaluate('e => e.getBoundingClientRect().width') <= 360
+    run_axe(page, f'info button popover ({page.locator("html").get_attribute("data-theme")})')
+    page.keyboard.press('Escape'); expect(tip).to_be_hidden(); expect(info).to_be_focused(); expect(info).to_have_attribute('aria-expanded', 'false')
+    page.keyboard.press('Space'); expect(tip).to_be_visible(); page.keyboard.press('Space'); expect(tip).to_be_hidden()  # a second activation closes it
+    info.click(); expect(tip).to_be_visible(); s.get_by_role('heading').first.click(); expect(tip).to_be_hidden()  # so does a click outside
+    expect(s.get_by_role('button', name='More')).to_have_count(0)
+    smart = s.get_by_label('Smart position interval', exact=True); expect(smart).to_have_attribute('aria-disabled', 'true')
+    expect(s.get_by_text('Available when GPS is on.')).to_be_visible()  # a disabled reason is never behind the button
     assert 'Available when GPS is on.' in ' '.join(page.locator(f'[id="{i}"]').inner_text() for i in smart.get_attribute('aria-describedby').split())
     s.get_by_role('switch', name='GPS').click(); expect(smart).not_to_have_attribute('aria-disabled', 'true')
     expect(s.get_by_role('region', name='LoRa')).to_have_count(1)
     toggle = s.get_by_role('button', name='Show 2 advanced settings')
     expect(toggle).to_have_attribute('aria-expanded', 'false'); toggle.click()
     expect(s.get_by_role('button', name='Hide advanced settings')).to_have_attribute('aria-expanded', 'true')
-    expect(s.get_by_label('Channel number')).to_be_visible(); s.get_by_role('button', name='Hide advanced settings').click()
-    expect(s.get_by_label('Channel number')).to_have_count(0)
+    expect(s.get_by_label('Channel number', exact=True)).to_be_visible(); s.get_by_role('button', name='Hide advanced settings').click()
+    expect(s.get_by_label('Channel number', exact=True)).to_have_count(0)
     forced = s.get_by_role('button', name='Advanced settings shown because one has unsaved changes')
     expect(forced).to_have_attribute('aria-expanded', 'true'); expect(forced).to_have_attribute('aria-disabled', 'true')
-    forced.click(force=True); expect(s.get_by_label('Frequency offset')).to_be_visible()  # cannot be collapsed while forced
+    forced.click(force=True); expect(s.get_by_label('Frequency offset', exact=True)).to_be_visible()  # cannot be collapsed while forced
     expect(s.locator('[aria-busy=true]')).to_have_count(1)
-    passed('SettingsRow/Panel/Disclosure: label for control; description, "Changed from", More and error in describedby; dependency reason; disclosure aria-expanded; forced open')
+    passed('SettingsRow/Panel/Disclosure: label for control; description, "Changed from" and error in describedby; info button toggletip; visible dependency reason; disclosure aria-expanded; forced open')
 
 
 def check_tabs(page):
@@ -317,8 +329,12 @@ def check_dialogs(page, shots=None, theme=''):
     titles = d.locator('h3').all_inner_texts(); assert titles == ['Channel 0', 'LoRa'], titles  # restarting unit last
     if shots: shot(page, shots / f'open-review-{theme}.png')
     run_axe(page, f'review dialog ({theme})')
+    key = d.get_by_role('row', name=re.compile('^Key')); expect(key.get_by_role('cell').first).to_have_text('Not set')  # the read state, never the value
+    # A value the radio changed after it was edited (05 §3.3) is listed, and replacing it must be acknowledged.
+    expect(d).to_contain_text('Changed on the radio since you edited it'); expect(d).to_contain_text('Name: now Valley')
     apply.click(force=True); expect(d).to_be_visible()
-    d.get_by_label('I understand the radio will restart and reconnect').check(); expect(apply).not_to_have_attribute('aria-disabled', 'true')
+    d.get_by_label('I understand the radio will restart and reconnect').check(); expect(apply).to_have_attribute('aria-disabled', 'true')
+    d.get_by_label('Replace the values changed on the radio with mine').check(); expect(apply).not_to_have_attribute('aria-disabled', 'true')
     apply.click(); expect(result).to_have_text('Result: applied')
     s.get_by_role('button', name='Review with an invalid value…').click()
     d = page.get_by_role('dialog'); expect(d.get_by_role('button', name='Cancel')).to_be_focused()

@@ -338,7 +338,7 @@ const units:ReviewUnit[]=[
  {id:'lora',title:'LoRa',restarts:true,changes:[{setting:'Modem preset',current:'Long Fast',next:'Medium Fast'},{setting:'Hop limit',current:'3',next:'4'}],
   impacts:[{variant:'warning',title:'Restarts the radio',body:'The firmware saves LoRa changes with a restart; Bluetooth drops and the change is verified after the automatic reconnect.'},
    {variant:'info',title:'Network fingerprint changes',body:'Queued messages recorded for the old network will not be released.'}]},
- {id:'channel0',title:'Channel 0',changes:[{setting:'Name',current:'Demo',next:'Ridge'},{setting:'Key',current:'',next:'',secret:true}]},
+ {id:'channel0',title:'Channel 0',changes:[{setting:'Name',current:'Valley',next:'Ridge'},{setting:'Key',current:'Not set',next:'',secret:true}],conflicts:[{setting:'Name',radio:'Valley'}]},
 ];
 export function DialogsDemo(){
  const [open,setOpen]=useState<''|'basic'|'confirm'|'typed'|'review'|'review-invalid'|'review-applying'|'review-done'|'palette'>('');

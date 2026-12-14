@@ -1,10 +1,10 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {api,save,ask,openBackup,message,isUnverified,needsKey,intRanges,rebootPrompt,boundsText,validateField,MtSectionInfo,MtSection,MtField,MtPlan,MtResult,MtRestorePreview,MtRestoreSection} from './api';
 import {Run,Field,Check,Records,Item,Status,useMounted,useLongOp} from './ui';
+import {sameValue} from './state/drafts';
 
 type Props={radio:string;run:Run;busy:boolean};
 const show=(v:unknown)=>v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v);
-const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const remoteTimeout=160;
 
 /** Progress and result area of a long settings write; "written, unverified" is a distinct warning, never success. */
@@ -74,7 +74,7 @@ function SectionEditor({radio,section,editable,readOnOpen}:{radio:string;section
   for(const f of view.fields){
    if(f.access!=='editable')continue;
    if(f.secret){if(secretEdit&&secrets[f.path]!==undefined&&secrets[f.path]!==''){changes[f.path]=secrets[f.path];const e=validateField(f,secrets[f.path]);if(e)invalid[f.path]=e}continue}
-   if(f.path in edits&&!same(edits[f.path],f.value)){changes[f.path]=edits[f.path];expected[f.path]=f.value;const e=validateField(f,edits[f.path]);if(e)invalid[f.path]=e}
+   if(f.path in edits&&!sameValue(edits[f.path],f.value)){changes[f.path]=edits[f.path];expected[f.path]=f.value;const e=validateField(f,edits[f.path]);if(e)invalid[f.path]=e}
   }
   setErrors(invalid);
   if(Object.keys(invalid).length){setStatus('Not sent: fix the highlighted fields');return}

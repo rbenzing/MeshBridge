@@ -517,3 +517,14 @@ names; the breadcrumb appears only on pages for the selected radio, and its radi
 states running, succeeded and failed, and long reads count as jobs as well as writes; the palette has no Settings
 group until S5 supplies the catalog; drafts and unsaved markers, sidebar collapse and the routes listed in §4.2 as
 replaced by events are not part of S4b (profiles and unread are still polled, on the shared poller).
+
+S5 is delivered in three parts. S5a (0.6.25): the info button (04 §5.25a) replaces "More" in `SettingsRow`; the
+configuration engine as tested modules without UI wiring: `state/drafts.ts` (dirty, rebase, conflicts),
+`config/units/meshtastic.ts` (plan and set bodies from the baseline), `config/review.ts` (review rows, impacts from the
+plan's reboot fields and the catalog labels, conflicts), `config/apply.ts` (sequential apply, only a verified readback
+is success) and `bridge/errors.ts` (`isStale`, `writeOutcome`, `errorField`); `config/catalog/meshtastic.ts` with its
+completeness test against `config/catalog/meshtastic-sections.json`, which Go's `TestSectionsFixture` keeps equal to
+`meshtastic.Sections()`. `ReviewDialog` gains conflicts with their acknowledgement and shows a secret's read state.
+The server plan's `reason` is not shown (it names raw field paths); the restart text is built from `rebootFields`.
+S5b: the Meshtastic Configuration pages on this engine replace `MeshtasticAdmin`, with the smoke settings flows
+rewritten to the review dialog. S5c: settings search, the palette's Settings group and the Modules tab.

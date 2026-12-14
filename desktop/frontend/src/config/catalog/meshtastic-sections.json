@@ -1,0 +1,4691 @@
+[
+ {
+  "id": "config.device",
+  "access": "editable",
+  "firmware": {
+   "section": "config.device",
+   "rebootWithoutTransaction": "when-changed",
+   "rebootFields": [
+    "button_gpio",
+    "buzzer_gpio",
+    "role",
+    "rebroadcast_mode"
+   ],
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "CLIENT",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "CLIENT_MUTE",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "ROUTER",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "ROUTER_CLIENT",
+      "number": 3,
+      "deprecated": true,
+      "allowed": false
+     },
+     {
+      "name": "REPEATER",
+      "number": 4,
+      "deprecated": true,
+      "allowed": false
+     },
+     {
+      "name": "TRACKER",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "SENSOR",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "TAK",
+      "number": 7,
+      "allowed": true
+     },
+     {
+      "name": "CLIENT_HIDDEN",
+      "number": 8,
+      "allowed": true
+     },
+     {
+      "name": "LOST_AND_FOUND",
+      "number": 9,
+      "allowed": true
+     },
+     {
+      "name": "TAK_TRACKER",
+      "number": 10,
+      "allowed": true
+     },
+     {
+      "name": "ROUTER_LATE",
+      "number": 11,
+      "allowed": true
+     },
+     {
+      "name": "CLIENT_BASE",
+      "number": 12,
+      "allowed": true
+     }
+    ],
+    "note": "firmware installs role defaults on change; router roles affect the whole mesh"
+   },
+   {
+    "path": "serial_enabled",
+    "type": "bool",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see security.serial_enabled"
+   },
+   {
+    "path": "button_gpio",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "buzzer_gpio",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "rebroadcast_mode",
+    "type": "enum RebroadcastMode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "ALL",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "ALL_SKIP_DECODING",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "LOCAL_ONLY",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "KNOWN_ONLY",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "NONE",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "CORE_PORTNUMS_ONLY",
+      "number": 5,
+      "allowed": true
+     }
+    ],
+    "note": "firmware forces ALL when NONE is combined with a router role"
+   },
+   {
+    "path": "node_info_broadcast_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 3600,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "firmware raises values below 3600 s (min_node_info_broadcast_secs)"
+   },
+   {
+    "path": "double_tap_as_button_press",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires an accelerometer"
+   },
+   {
+    "path": "is_managed",
+    "type": "bool",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see security.is_managed"
+   },
+   {
+    "path": "disable_triple_click",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "tzdef",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 64,
+    "printableAscii": true,
+    "note": "POSIX TZ string; nanopb max_size 65; firmware does not validate the syntax"
+   },
+   {
+    "path": "led_heartbeat_disabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "buzzer_mode",
+    "type": "enum BuzzerMode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "ALL_ENABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "DISABLED",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "NOTIFICATIONS_ONLY",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "SYSTEM_ONLY",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "DIRECT_MSG_ONLY",
+      "number": 4,
+      "allowed": true
+     }
+    ],
+    "note": "requires a buzzer"
+   }
+  ]
+ },
+ {
+  "id": "config.position",
+  "access": "editable",
+  "firmware": {
+   "section": "config.position",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "position_broadcast_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 300,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "client policy; firmware Default.h default 3600 s (12 h for routers)"
+   },
+   {
+    "path": "position_broadcast_smart_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "fixed_position",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "set only through set_fixed_position/remove_fixed_position, which carry a precise location; not implemented"
+   },
+   {
+    "path": "gps_enabled",
+    "type": "bool",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see gps_mode"
+   },
+   {
+    "path": "gps_update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 30,
+    "max": 86400,
+    "zeroDefault": true,
+    "note": "client policy"
+   },
+   {
+    "path": "gps_attempt_time",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema"
+   },
+   {
+    "path": "position_flags",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 1023,
+    "note": "bitwise OR of PositionFlags (bits 1–512)"
+   },
+   {
+    "path": "rx_gpio",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "tx_gpio",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "broadcast_smart_minimum_distance",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 100000,
+    "note": "metres; 0 selects the firmware default; client policy"
+   },
+   {
+    "path": "broadcast_smart_minimum_interval_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 15,
+    "max": 86400,
+    "zeroDefault": true,
+    "note": "client policy; firmware default 300 s"
+   },
+   {
+    "path": "gps_en_gpio",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "gps_mode",
+    "type": "enum GpsMode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "ENABLED",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "NOT_PRESENT",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "NOT_PRESENT disables GPS probing"
+   }
+  ]
+ },
+ {
+  "id": "config.power",
+  "access": "editable",
+  "firmware": {
+   "section": "config.power",
+   "rebootWithoutTransaction": "when-changed",
+   "rebootFields": [
+    "device_battery_ina_address",
+    "is_power_saving",
+    "ls_secs",
+    "min_wake_secs",
+    "on_battery_shutdown_after_secs",
+    "sds_secs",
+    "wait_bluetooth_secs"
+   ],
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "is_power_saving",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "puts the MCU into sleep cycles; can sever the client link or lock out local administration"
+   },
+   {
+    "path": "on_battery_shutdown_after_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 30,
+    "max": 86400,
+    "zeroDefault": true,
+    "note": "firmware raises 1–29 s to 30 s"
+   },
+   {
+    "path": "adc_multiplier_override",
+    "type": "float",
+    "access": "unsupported",
+    "note": "battery ADC calibration; a wrong factor misreports voltage and can trigger shutdown"
+   },
+   {
+    "path": "wait_bluetooth_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 1,
+    "max": 3600,
+    "zeroDefault": true,
+    "note": "only used with power saving; client policy"
+   },
+   {
+    "path": "sds_secs",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "super-deep-sleep duration; can sever the client link or lock out local administration"
+   },
+   {
+    "path": "ls_secs",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "light-sleep duration; can sever the client link or lock out local administration"
+   },
+   {
+    "path": "min_wake_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 1,
+    "max": 3600,
+    "zeroDefault": true,
+    "note": "client policy; firmware default 10 s"
+   },
+   {
+    "path": "device_battery_ina_address",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "I2C address of an INA power monitor; hardware specific"
+   },
+   {
+    "path": "powermon_enables",
+    "type": "uint64",
+    "access": "read-only",
+    "note": "power-monitor debug bitmask (uint64)"
+   }
+  ]
+ },
+ {
+  "id": "config.network",
+  "access": "editable",
+  "firmware": {
+   "section": "config.network",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "wifi_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "ESP32 only; Bluetooth and Wi-Fi are mutually exclusive on ESP32, so enabling Wi-Fi over BLE drops the link"
+   },
+   {
+    "path": "wifi_ssid",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 32,
+    "note": "nanopb max_size 33"
+   },
+   {
+    "path": "wifi_psk",
+    "type": "string",
+    "access": "editable",
+    "secret": true,
+    "maxBytes": 64,
+    "note": "WPA passphrase (8–64 bytes) or empty for an open network; nanopb max_size 65"
+   },
+   {
+    "path": "ntp_server",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 32,
+    "note": "nanopb max_size 33"
+   },
+   {
+    "path": "eth_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires Ethernet hardware"
+   },
+   {
+    "path": "address_mode",
+    "type": "enum AddressMode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DHCP",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "STATIC",
+      "number": 1,
+      "allowed": true
+     }
+    ],
+    "note": "STATIC uses ipv4_config, which MeshBridge cannot edit"
+   },
+   {
+    "path": "ipv4_config.ip",
+    "type": "fixed32",
+    "access": "unsupported",
+    "note": "fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware"
+   },
+   {
+    "path": "ipv4_config.gateway",
+    "type": "fixed32",
+    "access": "unsupported",
+    "note": "fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware"
+   },
+   {
+    "path": "ipv4_config.subnet",
+    "type": "fixed32",
+    "access": "unsupported",
+    "note": "fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware"
+   },
+   {
+    "path": "ipv4_config.dns",
+    "type": "fixed32",
+    "access": "unsupported",
+    "note": "fixed32 IPv4 byte order is not documented in the schema and cannot be validated without hardware"
+   },
+   {
+    "path": "rsyslog_server",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 32,
+    "note": "host:port; nanopb max_size 33"
+   },
+   {
+    "path": "enabled_protocols",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 1,
+    "note": "bit field of NetworkConfig.ProtocolFlags (UDP_BROADCAST = 1)"
+   },
+   {
+    "path": "ipv6_enabled",
+    "type": "bool",
+    "access": "editable"
+   }
+  ]
+ },
+ {
+  "id": "config.display",
+  "access": "editable",
+  "firmware": {
+   "section": "config.display",
+   "rebootWithoutTransaction": "when-changed",
+   "rebootFields": [
+    "screen_on_secs",
+    "flip_screen",
+    "oled",
+    "displaymode"
+   ],
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "screen_on_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 86400,
+    "extra": [
+     4294967295
+    ],
+    "note": "0 = firmware default; 4294967295 = always on"
+   },
+   {
+    "path": "gps_format",
+    "type": "enum DeprecatedGpsCoordinateFormat",
+    "access": "read-only",
+    "options": [
+     {
+      "name": "UNUSED",
+      "number": 0,
+      "allowed": false
+     }
+    ],
+    "note": "deprecated in the pinned schema; see device_ui.gps_format"
+   },
+   {
+    "path": "auto_screen_carousel_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 15,
+    "max": 900,
+    "zeroDefault": true,
+    "note": "0 disables the carousel; client policy"
+   },
+   {
+    "path": "compass_north_top",
+    "type": "bool",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema"
+   },
+   {
+    "path": "flip_screen",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "units",
+    "type": "enum DisplayUnits",
+    "access": "editable",
+    "options": [
+     {
+      "name": "METRIC",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "IMPERIAL",
+      "number": 1,
+      "allowed": true
+     }
+    ]
+   },
+   {
+    "path": "oled",
+    "type": "enum OledType",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "OLED_AUTO",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "OLED_SSD1306",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "OLED_SH1106",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "OLED_SH1107",
+      "number": 3,
+      "allowed": false
+     },
+     {
+      "name": "OLED_SH1107_128_128",
+      "number": 4,
+      "allowed": false
+     },
+     {
+      "name": "OLED_SH1107_ROTATED",
+      "number": 5,
+      "allowed": false
+     }
+    ],
+    "note": "display controller type; a wrong value blanks the screen"
+   },
+   {
+    "path": "displaymode",
+    "type": "enum DisplayMode",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "DEFAULT",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "TWOCOLOR",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "INVERTED",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "COLOR",
+      "number": 3,
+      "allowed": false
+     }
+    ],
+    "note": "hardware display mode; firmware disables Bluetooth when switching to COLOR (can sever the client link or lock out local administration)"
+   },
+   {
+    "path": "heading_bold",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "wake_on_tap_or_motion",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires an accelerometer"
+   },
+   {
+    "path": "compass_orientation",
+    "type": "enum CompassOrientation",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DEGREES_0",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_90",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_180",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_270",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_0_INVERTED",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_90_INVERTED",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_180_INVERTED",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "DEGREES_270_INVERTED",
+      "number": 7,
+      "allowed": true
+     }
+    ],
+    "note": "requires a compass"
+   },
+   {
+    "path": "use_12h_clock",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "use_long_node_name",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "enable_message_bubbles",
+    "type": "bool",
+    "access": "editable"
+   }
+  ]
+ },
+ {
+  "id": "config.lora",
+  "access": "editable",
+  "firmware": {
+   "section": "config.lora",
+   "rebootWithoutTransaction": "when-changed",
+   "rebootFields": [
+    "use_preset",
+    "region",
+    "modem_preset",
+    "bandwidth",
+    "spread_factor",
+    "coding_rate",
+    "tx_power",
+    "frequency_offset",
+    "override_frequency",
+    "channel_num",
+    "sx126x_rx_boosted_gain"
+   ],
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "use_preset",
+    "type": "bool",
+    "access": "editable",
+    "note": "false selects the custom bandwidth/spread_factor/coding_rate; changes the radio network: nodes that do not match can no longer hear this radio"
+   },
+   {
+    "path": "modem_preset",
+    "type": "enum ModemPreset",
+    "access": "editable",
+    "options": [
+     {
+      "name": "LONG_FAST",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "LONG_SLOW",
+      "number": 1,
+      "deprecated": true,
+      "allowed": false
+     },
+     {
+      "name": "VERY_LONG_SLOW",
+      "number": 2,
+      "deprecated": true,
+      "allowed": false
+     },
+     {
+      "name": "MEDIUM_SLOW",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "MEDIUM_FAST",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "SHORT_SLOW",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "SHORT_FAST",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "LONG_MODERATE",
+      "number": 7,
+      "allowed": true
+     },
+     {
+      "name": "SHORT_TURBO",
+      "number": 8,
+      "allowed": true
+     },
+     {
+      "name": "LONG_TURBO",
+      "number": 9,
+      "allowed": true
+     },
+     {
+      "name": "LITE_FAST",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "LITE_SLOW",
+      "number": 11,
+      "allowed": false
+     },
+     {
+      "name": "NARROW_FAST",
+      "number": 12,
+      "allowed": false
+     },
+     {
+      "name": "NARROW_SLOW",
+      "number": 13,
+      "allowed": false
+     }
+    ],
+    "note": "only with use_preset = true; a preset wider than the region is refused (the radio would fall back to LONG_FAST); changes the radio network: nodes that do not match can no longer hear this radio; LITE_*/NARROW_* are excluded because firmware v2.7.26 has no parameters for them"
+   },
+   {
+    "path": "bandwidth",
+    "type": "uint32",
+    "access": "editable",
+    "min": 31,
+    "max": 500,
+    "values": [
+     31,
+     62,
+     125,
+     250,
+     500
+    ],
+    "note": "custom modem only (use_preset = false); kHz code (31 = 31.25, 62 = 62.5); must fit the region span; changes the radio network: nodes that do not match can no longer hear this radio"
+   },
+   {
+    "path": "spread_factor",
+    "type": "uint32",
+    "access": "editable",
+    "min": 7,
+    "max": 12,
+    "note": "custom modem only; firmware accepts 5–12 but RF95 radios reject 5–6, so MeshBridge requires 7–12; changes the radio network: nodes that do not match can no longer hear this radio"
+   },
+   {
+    "path": "coding_rate",
+    "type": "uint32",
+    "access": "editable",
+    "min": 5,
+    "max": 8,
+    "note": "custom modem only; 4/5–4/8; firmware stores 5 for an out-of-range value; changes the radio network: nodes that do not match can no longer hear this radio"
+   },
+   {
+    "path": "frequency_offset",
+    "type": "float",
+    "access": "unsupported",
+    "note": "crystal calibration (float); a wrong offset moves the radio off its channel and cannot be validated without measuring the hardware"
+   },
+   {
+    "path": "region",
+    "type": "enum RegionCode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "UNSET",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "US",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "EU_433",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "EU_868",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "CN",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "JP",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "ANZ",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "KR",
+      "number": 7,
+      "allowed": true
+     },
+     {
+      "name": "TW",
+      "number": 8,
+      "allowed": true
+     },
+     {
+      "name": "RU",
+      "number": 9,
+      "allowed": true
+     },
+     {
+      "name": "IN",
+      "number": 10,
+      "allowed": true
+     },
+     {
+      "name": "NZ_865",
+      "number": 11,
+      "allowed": true
+     },
+     {
+      "name": "TH",
+      "number": 12,
+      "allowed": true
+     },
+     {
+      "name": "LORA_24",
+      "number": 13,
+      "allowed": false
+     },
+     {
+      "name": "UA_433",
+      "number": 14,
+      "allowed": true
+     },
+     {
+      "name": "UA_868",
+      "number": 15,
+      "allowed": true
+     },
+     {
+      "name": "MY_433",
+      "number": 16,
+      "allowed": true
+     },
+     {
+      "name": "MY_919",
+      "number": 17,
+      "allowed": true
+     },
+     {
+      "name": "SG_923",
+      "number": 18,
+      "allowed": true
+     },
+     {
+      "name": "PH_433",
+      "number": 19,
+      "allowed": true
+     },
+     {
+      "name": "PH_868",
+      "number": 20,
+      "allowed": true
+     },
+     {
+      "name": "PH_915",
+      "number": 21,
+      "allowed": true
+     },
+     {
+      "name": "ANZ_433",
+      "number": 22,
+      "allowed": true
+     },
+     {
+      "name": "KZ_433",
+      "number": 23,
+      "allowed": true
+     },
+     {
+      "name": "KZ_863",
+      "number": 24,
+      "allowed": true
+     },
+     {
+      "name": "NP_865",
+      "number": 25,
+      "allowed": true
+     },
+     {
+      "name": "BR_902",
+      "number": 26,
+      "allowed": true
+     },
+     {
+      "name": "ITU1_2M",
+      "number": 27,
+      "allowed": false
+     },
+     {
+      "name": "ITU2_2M",
+      "number": 28,
+      "allowed": false
+     },
+     {
+      "name": "EU_866",
+      "number": 29,
+      "allowed": false
+     },
+     {
+      "name": "EU_874",
+      "number": 30,
+      "allowed": false
+     },
+     {
+      "name": "EU_917",
+      "number": 31,
+      "allowed": false
+     },
+     {
+      "name": "EU_N_868",
+      "number": 32,
+      "allowed": false
+     },
+     {
+      "name": "ITU3_2M",
+      "number": 33,
+      "allowed": false
+     }
+    ],
+    "note": "checked against the firmware region table; tx_power and channel_num are checked against the new region; the first set from UNSET enables transmit, sets ignore_mqtt in duty-cycle-limited regions and generates PKI keys; regulatory parameter; MeshBridge checks only the firmware's own limits, which are not regulatory certification; legality depends on region, licence, antenna and hardware"
+   },
+   {
+    "path": "hop_limit",
+    "type": "uint32",
+    "access": "editable",
+    "min": 1,
+    "max": 7,
+    "note": "schema: cannot be greater than 7"
+   },
+   {
+    "path": "tx_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "false makes the radio receive-only"
+   },
+   {
+    "path": "tx_power",
+    "type": "int32",
+    "access": "editable",
+    "min": 0,
+    "max": 36,
+    "note": "dBm; 0 = region maximum; must not exceed the firmware limit of the region (10–36 dBm); MeshBridge writes the value firmware applies (0 or above the limit → the limit); the firmware limit is not a certified EIRP: antenna gain and local law still apply"
+   },
+   {
+    "path": "channel_num",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 1000,
+    "note": "frequency slot; 0 derives it from the primary channel name; 1–N where N = floor(region span / bandwidth); changes the radio network: nodes that do not match can no longer hear this radio"
+   },
+   {
+    "path": "override_duty_cycle",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "disables the firmware duty-cycle limit of EU_433, EU_868, TH and UA_*; only licensed operation could justify it and MeshBridge cannot validate a licence; regulatory parameter; MeshBridge checks only the firmware's own limits, which are not regulatory certification; legality depends on region, licence, antenna and hardware"
+   },
+   {
+    "path": "sx126x_rx_boosted_gain",
+    "type": "bool",
+    "access": "editable",
+    "note": "SX126x radios only"
+   },
+   {
+    "path": "override_frequency",
+    "type": "float",
+    "access": "unsupported",
+    "note": "arbitrary centre frequency (float MHz) that bypasses the region table; regulatory parameter; MeshBridge checks only the firmware's own limits, which are not regulatory certification; legality depends on region, licence, antenna and hardware"
+   },
+   {
+    "path": "pa_fan_disabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "power-amplifier fan control; thermal risk"
+   },
+   {
+    "path": "ignore_incoming",
+    "type": "repeated uint32",
+    "access": "editable",
+    "min": 1,
+    "max": 4294967294,
+    "maxItems": 3,
+    "unique": true,
+    "note": "node numbers whose packets the radio ignores; whole-list replacement; nanopb max_count 3; 0 and broadcast are invalid"
+   },
+   {
+    "path": "ignore_mqtt",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "config_ok_to_mqtt",
+    "type": "bool",
+    "access": "editable",
+    "note": "sets the ok_to_mqtt bit on outgoing packets"
+   },
+   {
+    "path": "fem_lna_mode",
+    "type": "enum FEM_LNA_Mode",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "ENABLED",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "NOT_PRESENT",
+      "number": 2,
+      "allowed": false
+     }
+    ],
+    "note": "front-end-module hardware setting; firmware normalises unsupported values"
+   },
+   {
+    "path": "serial_hal_only",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "schema: do not initialise the radio with RadioLib; wait for an external serial HAL connection"
+   }
+  ]
+ },
+ {
+  "id": "config.bluetooth",
+  "access": "editable",
+  "firmware": {
+   "section": "config.bluetooth",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "disabling Bluetooth can sever the client link or lock out local administration"
+   },
+   {
+    "path": "mode",
+    "type": "enum PairingMode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "RANDOM_PIN",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "FIXED_PIN",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "NO_PIN",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "FIXED_PIN requires fixed_pin; changes pairing for all clients"
+   },
+   {
+    "path": "fixed_pin",
+    "type": "uint32",
+    "access": "editable",
+    "secret": true,
+    "min": 100000,
+    "max": 999999,
+    "note": "six-digit pairing PIN"
+   }
+  ]
+ },
+ {
+  "id": "config.security",
+  "access": "editable",
+  "firmware": {
+   "section": "config.security",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "public_key",
+    "type": "bytes",
+    "access": "read-only",
+    "note": "node public key (derived from private_key)"
+   },
+   {
+    "path": "private_key",
+    "type": "bytes",
+    "access": "unsupported",
+    "secret": true,
+    "note": "PKI private key; key replacement is not supported"
+   },
+   {
+    "path": "admin_key",
+    "type": "repeated bytes",
+    "access": "unsupported",
+    "note": "authorises remote administrators; requires out-of-band key verification"
+   },
+   {
+    "path": "is_managed",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "managed mode ignores local admin and can sever the client link or lock out local administration"
+   },
+   {
+    "path": "serial_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "disabling the serial API can sever the client link or lock out local administration"
+   },
+   {
+    "path": "debug_log_api_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "streams firmware logs over the client API"
+   },
+   {
+    "path": "admin_channel_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "legacy, insecure channel-based admin"
+   }
+  ]
+ },
+ {
+  "id": "config.sessionkey",
+  "access": "read-only",
+  "note": "carries no settings; the session passkey is handled by MeshBridge",
+  "fields": null
+ },
+ {
+  "id": "config.device_ui",
+  "access": "unsupported",
+  "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI",
+  "fields": [
+   {
+    "path": "version",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "screen_brightness",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "screen_timeout",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "screen_lock",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "settings_lock",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "pin_code",
+    "type": "uint32",
+    "access": "unsupported",
+    "secret": true,
+    "note": "screen lock PIN"
+   },
+   {
+    "path": "theme",
+    "type": "enum Theme",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "DARK",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "LIGHT",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "RED",
+      "number": 2,
+      "allowed": false
+     }
+    ],
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "alert_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "banner_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "ring_tone_id",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "language",
+    "type": "enum Language",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "ENGLISH",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "FRENCH",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "GERMAN",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "ITALIAN",
+      "number": 3,
+      "allowed": false
+     },
+     {
+      "name": "PORTUGUESE",
+      "number": 4,
+      "allowed": false
+     },
+     {
+      "name": "SPANISH",
+      "number": 5,
+      "allowed": false
+     },
+     {
+      "name": "SWEDISH",
+      "number": 6,
+      "allowed": false
+     },
+     {
+      "name": "FINNISH",
+      "number": 7,
+      "allowed": false
+     },
+     {
+      "name": "POLISH",
+      "number": 8,
+      "allowed": false
+     },
+     {
+      "name": "TURKISH",
+      "number": 9,
+      "allowed": false
+     },
+     {
+      "name": "SERBIAN",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "RUSSIAN",
+      "number": 11,
+      "allowed": false
+     },
+     {
+      "name": "DUTCH",
+      "number": 12,
+      "allowed": false
+     },
+     {
+      "name": "GREEK",
+      "number": 13,
+      "allowed": false
+     },
+     {
+      "name": "NORWEGIAN",
+      "number": 14,
+      "allowed": false
+     },
+     {
+      "name": "SLOVENIAN",
+      "number": 15,
+      "allowed": false
+     },
+     {
+      "name": "UKRAINIAN",
+      "number": 16,
+      "allowed": false
+     },
+     {
+      "name": "BULGARIAN",
+      "number": 17,
+      "allowed": false
+     },
+     {
+      "name": "CZECH",
+      "number": 18,
+      "allowed": false
+     },
+     {
+      "name": "DANISH",
+      "number": 19,
+      "allowed": false
+     },
+     {
+      "name": "SIMPLIFIED_CHINESE",
+      "number": 30,
+      "allowed": false
+     },
+     {
+      "name": "TRADITIONAL_CHINESE",
+      "number": 31,
+      "allowed": false
+     }
+    ],
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.unknown_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.offline_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.public_key_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.hops_away",
+    "type": "int32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.position_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.node_name",
+    "type": "string",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_filter.channel",
+    "type": "int32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_highlight.chat_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_highlight.position_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_highlight.telemetry_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_highlight.iaq_switch",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "node_highlight.node_name",
+    "type": "string",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "calibration_data",
+    "type": "bytes",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "map_data.home.zoom",
+    "type": "int32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "map_data.home.latitude",
+    "type": "int32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "map_data.home.longitude",
+    "type": "int32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "map_data.style",
+    "type": "string",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "map_data.follow_gps",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "compass_mode",
+    "type": "enum CompassMode",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "DYNAMIC",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "FIXED_RING",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "FREEZE_HEADING",
+      "number": 2,
+      "allowed": false
+     }
+    ],
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "screen_rgb_color",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "is_clockface_analog",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   },
+   {
+    "path": "gps_format",
+    "type": "enum GpsCoordinateFormat",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "DEC",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "DMS",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "UTM",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "MGRS",
+      "number": 3,
+      "allowed": false
+     },
+     {
+      "name": "OLC",
+      "number": 4,
+      "allowed": false
+     },
+     {
+      "name": "OSGR",
+      "number": 5,
+      "allowed": false
+     },
+     {
+      "name": "MLS",
+      "number": 6,
+      "allowed": false
+     }
+    ],
+    "note": "permanent exclusion: this firmware cannot verify a change to the colour-screen interface settings before the radio restarts; they apply only to boards with a colour TFT UI"
+   }
+  ]
+ },
+ {
+  "id": "module.mqtt",
+  "access": "editable",
+  "firmware": {
+   "section": "module.mqtt",
+   "rebootWithoutTransaction": "always",
+   "bluetoothDropOnSet": true,
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "publishes mesh traffic to an MQTT broker (internet exposure); firmware validates the configuration and returns BAD_REQUEST when invalid"
+   },
+   {
+    "path": "address",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 63,
+    "note": "host[:port]; nanopb max_size 64"
+   },
+   {
+    "path": "username",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 63,
+    "note": "nanopb max_size 64"
+   },
+   {
+    "path": "password",
+    "type": "string",
+    "access": "editable",
+    "secret": true,
+    "maxBytes": 31,
+    "note": "nanopb max_size 32"
+   },
+   {
+    "path": "encryption_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "json_enabled",
+    "type": "bool",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema"
+   },
+   {
+    "path": "tls_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "root",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 31,
+    "note": "topic root; nanopb max_size 32"
+   },
+   {
+    "path": "proxy_to_client_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "broker traffic is proxied through the connected client"
+   },
+   {
+    "path": "map_reporting_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "publishes node position to the public map"
+   },
+   {
+    "path": "map_report_settings.publish_interval_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 3600,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "client policy; firmware default 3600 s"
+   },
+   {
+    "path": "map_report_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (32 = full)"
+   },
+   {
+    "path": "map_report_settings.should_report_location",
+    "type": "bool",
+    "access": "editable",
+    "note": "explicit consent to share location on the map"
+   }
+  ]
+ },
+ {
+  "id": "module.serial",
+  "access": "editable",
+  "firmware": {
+   "section": "module.serial",
+   "rebootWithoutTransaction": "always",
+   "bluetoothDropOnSet": true,
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "firmware validates the configuration and returns BAD_REQUEST when invalid; a serial module on the API UART can sever the client link or lock out local administration"
+   },
+   {
+    "path": "echo",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "rxd",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "txd",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "baud",
+    "type": "enum Serial_Baud",
+    "access": "editable",
+    "options": [
+     {
+      "name": "BAUD_DEFAULT",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_110",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_300",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_600",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_1200",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_2400",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_4800",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_9600",
+      "number": 7,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_19200",
+      "number": 8,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_38400",
+      "number": 9,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_57600",
+      "number": 10,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_115200",
+      "number": 11,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_230400",
+      "number": 12,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_460800",
+      "number": 13,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_576000",
+      "number": 14,
+      "allowed": true
+     },
+     {
+      "name": "BAUD_921600",
+      "number": 15,
+      "allowed": true
+     }
+    ]
+   },
+   {
+    "path": "timeout",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "semantics are undocumented in the pinned schema (\"TODO: REPLACE\")"
+   },
+   {
+    "path": "mode",
+    "type": "enum Serial_Mode",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DEFAULT",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "SIMPLE",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "PROTO",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "TEXTMSG",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "NMEA",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "CALTOPO",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "WS85",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "VE_DIRECT",
+      "number": 7,
+      "allowed": true
+     },
+     {
+      "name": "MS_CONFIG",
+      "number": 8,
+      "allowed": true
+     },
+     {
+      "name": "LOG",
+      "number": 9,
+      "allowed": true
+     },
+     {
+      "name": "LOGTEXT",
+      "number": 10,
+      "allowed": true
+     }
+    ]
+   },
+   {
+    "path": "override_console_serial_port",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "takes over the console UART and can sever the client link or lock out local administration"
+   }
+  ]
+ },
+ {
+  "id": "module.external_notification",
+  "access": "editable",
+  "firmware": {
+   "section": "module.external_notification",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires an output device"
+   },
+   {
+    "path": "output_ms",
+    "type": "uint32",
+    "access": "editable",
+    "min": 1,
+    "max": 60000,
+    "zeroDefault": true,
+    "note": "milliseconds; client policy; firmware default 1000"
+   },
+   {
+    "path": "output",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "output_vibra",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "output_buzzer",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "active",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "output polarity of a board-specific GPIO"
+   },
+   {
+    "path": "alert_message",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "alert_message_vibra",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "alert_message_buzzer",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "alert_bell",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "alert_bell_vibra",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "alert_bell_buzzer",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "use_pwm",
+    "type": "bool",
+    "access": "editable",
+    "note": "buzzer must support PWM"
+   },
+   {
+    "path": "nag_timeout",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 3600,
+    "note": "seconds; nanopb int_size 16; client policy"
+   },
+   {
+    "path": "use_i2s_as_buzzer",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "I2S audio hardware routing"
+   }
+  ]
+ },
+ {
+  "id": "module.store_forward",
+  "access": "editable",
+  "firmware": {
+   "section": "module.store_forward",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "server role needs PSRAM"
+   },
+   {
+    "path": "heartbeat",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "records",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "semantics are undocumented in the pinned schema (\"TODO: REPLACE\")"
+   },
+   {
+    "path": "history_return_max",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "semantics are undocumented in the pinned schema (\"TODO: REPLACE\")"
+   },
+   {
+    "path": "history_return_window",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "semantics are undocumented in the pinned schema (\"TODO: REPLACE\")"
+   },
+   {
+    "path": "is_server",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires PSRAM hardware"
+   }
+  ]
+ },
+ {
+  "id": "module.range_test",
+  "access": "editable",
+  "firmware": {
+   "section": "module.range_test",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "sender",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "transmit interval; units are undocumented in the pinned schema and range-test transmissions use high duty cycle"
+   },
+   {
+    "path": "save",
+    "type": "bool",
+    "access": "editable",
+    "note": "ESP32 only; writes a CSV file to flash"
+   },
+   {
+    "path": "clear_on_reboot",
+    "type": "bool",
+    "access": "editable"
+   }
+  ]
+ },
+ {
+  "id": "module.telemetry",
+  "access": "editable",
+  "firmware": {
+   "section": "module.telemetry",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "device_update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 60,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "seconds; firmware Default.h min_default_telemetry_interval_secs = 1800 s (12 h for routers)"
+   },
+   {
+    "path": "environment_update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 60,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "seconds; see device_update_interval"
+   },
+   {
+    "path": "environment_measurement_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires a supported sensor"
+   },
+   {
+    "path": "environment_screen_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "environment_display_fahrenheit",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "air_quality_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires a supported sensor"
+   },
+   {
+    "path": "air_quality_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 60,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "seconds"
+   },
+   {
+    "path": "power_measurement_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires a supported sensor"
+   },
+   {
+    "path": "power_update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 60,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "seconds"
+   },
+   {
+    "path": "power_screen_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "health_measurement_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires a supported sensor"
+   },
+   {
+    "path": "health_update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 60,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "seconds"
+   },
+   {
+    "path": "health_screen_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "device_telemetry_enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "air_quality_screen_enabled",
+    "type": "bool",
+    "access": "editable"
+   }
+  ]
+ },
+ {
+  "id": "module.canned_message",
+  "access": "editable",
+  "firmware": {
+   "section": "module.canned_message",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "rotary1_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "input hardware selection"
+   },
+   {
+    "path": "inputbroker_pin_a",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "inputbroker_pin_b",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "inputbroker_pin_press",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "inputbroker_event_cw",
+    "type": "enum InputEventChar",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "NONE",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "UP",
+      "number": 17,
+      "allowed": false
+     },
+     {
+      "name": "DOWN",
+      "number": 18,
+      "allowed": false
+     },
+     {
+      "name": "LEFT",
+      "number": 19,
+      "allowed": false
+     },
+     {
+      "name": "RIGHT",
+      "number": 20,
+      "allowed": false
+     },
+     {
+      "name": "SELECT",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "BACK",
+      "number": 27,
+      "allowed": false
+     },
+     {
+      "name": "CANCEL",
+      "number": 24,
+      "allowed": false
+     }
+    ],
+    "note": "input hardware event mapping"
+   },
+   {
+    "path": "inputbroker_event_ccw",
+    "type": "enum InputEventChar",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "NONE",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "UP",
+      "number": 17,
+      "allowed": false
+     },
+     {
+      "name": "DOWN",
+      "number": 18,
+      "allowed": false
+     },
+     {
+      "name": "LEFT",
+      "number": 19,
+      "allowed": false
+     },
+     {
+      "name": "RIGHT",
+      "number": 20,
+      "allowed": false
+     },
+     {
+      "name": "SELECT",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "BACK",
+      "number": 27,
+      "allowed": false
+     },
+     {
+      "name": "CANCEL",
+      "number": 24,
+      "allowed": false
+     }
+    ],
+    "note": "input hardware event mapping"
+   },
+   {
+    "path": "inputbroker_event_press",
+    "type": "enum InputEventChar",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "NONE",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "UP",
+      "number": 17,
+      "allowed": false
+     },
+     {
+      "name": "DOWN",
+      "number": 18,
+      "allowed": false
+     },
+     {
+      "name": "LEFT",
+      "number": 19,
+      "allowed": false
+     },
+     {
+      "name": "RIGHT",
+      "number": 20,
+      "allowed": false
+     },
+     {
+      "name": "SELECT",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "BACK",
+      "number": 27,
+      "allowed": false
+     },
+     {
+      "name": "CANCEL",
+      "number": 24,
+      "allowed": false
+     }
+    ],
+    "note": "input hardware event mapping"
+   },
+   {
+    "path": "updown1_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "input hardware selection"
+   },
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema"
+   },
+   {
+    "path": "allow_input_source",
+    "type": "string",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema"
+   },
+   {
+    "path": "send_bell",
+    "type": "bool",
+    "access": "editable"
+   }
+  ]
+ },
+ {
+  "id": "module.audio",
+  "access": "editable",
+  "firmware": {
+   "section": "module.audio",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "codec2_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "ESP32 with audio hardware only"
+   },
+   {
+    "path": "ptt_pin",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "bitrate",
+    "type": "enum Audio_Baud",
+    "access": "editable",
+    "options": [
+     {
+      "name": "CODEC2_DEFAULT",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_3200",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_2400",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_1600",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_1400",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_1300",
+      "number": 5,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_1200",
+      "number": 6,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_700",
+      "number": 7,
+      "allowed": true
+     },
+     {
+      "name": "CODEC2_700B",
+      "number": 8,
+      "allowed": true
+     }
+    ]
+   },
+   {
+    "path": "i2s_ws",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "i2s_sd",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "i2s_din",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "i2s_sck",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   }
+  ]
+ },
+ {
+  "id": "module.remote_hardware",
+  "access": "editable",
+  "firmware": {
+   "section": "module.remote_hardware",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "allows remote nodes to drive GPIO; security sensitive"
+   },
+   {
+    "path": "allow_undefined_pin_access",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "allows remote access to arbitrary GPIO; security sensitive"
+   },
+   {
+    "path": "available_pins",
+    "type": "repeated RemoteHardwarePin",
+    "access": "unsupported",
+    "note": "permanent exclusion: GPIO pins exposed to remote nodes; pin numbers cannot be validated without board data and the remote hardware module itself is unsupported (security sensitive)"
+   }
+  ]
+ },
+ {
+  "id": "module.neighbor_info",
+  "access": "editable",
+  "firmware": {
+   "section": "module.neighbor_info",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 14400,
+    "max": 604800,
+    "zeroDefault": true,
+    "note": "firmware replaces values below 14400 s with 21600 s"
+   },
+   {
+    "path": "transmit_over_lora",
+    "type": "bool",
+    "access": "editable"
+   }
+  ]
+ },
+ {
+  "id": "module.ambient_lighting",
+  "access": "editable",
+  "firmware": {
+   "section": "module.ambient_lighting",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "led_state",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires an ambient LED"
+   },
+   {
+    "path": "current",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 255,
+    "note": "LED current; nanopb int_size 8; firmware default 10"
+   },
+   {
+    "path": "red",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 255,
+    "note": "nanopb int_size 8"
+   },
+   {
+    "path": "green",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 255,
+    "note": "nanopb int_size 8"
+   },
+   {
+    "path": "blue",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 255,
+    "note": "nanopb int_size 8"
+   }
+  ]
+ },
+ {
+  "id": "module.detection_sensor",
+  "access": "editable",
+  "firmware": {
+   "section": "module.detection_sensor",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "requires a sensor on monitor_pin"
+   },
+   {
+    "path": "minimum_broadcast_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 15,
+    "max": 86400,
+    "zeroDefault": true,
+    "note": "client policy"
+   },
+   {
+    "path": "state_broadcast_secs",
+    "type": "uint32",
+    "access": "editable",
+    "min": 15,
+    "max": 86400,
+    "zeroDefault": true,
+    "note": "0 = trigger events only; client policy"
+   },
+   {
+    "path": "send_bell",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 19,
+    "note": "nanopb max_size 20"
+   },
+   {
+    "path": "monitor_pin",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "hardware GPIO assignment; a wrong pin can disable peripherals or prevent boot and cannot be validated without board data"
+   },
+   {
+    "path": "detection_trigger_type",
+    "type": "enum TriggerType",
+    "access": "editable",
+    "options": [
+     {
+      "name": "LOGIC_LOW",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "LOGIC_HIGH",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "FALLING_EDGE",
+      "number": 2,
+      "allowed": true
+     },
+     {
+      "name": "RISING_EDGE",
+      "number": 3,
+      "allowed": true
+     },
+     {
+      "name": "EITHER_EDGE_ACTIVE_LOW",
+      "number": 4,
+      "allowed": true
+     },
+     {
+      "name": "EITHER_EDGE_ACTIVE_HIGH",
+      "number": 5,
+      "allowed": true
+     }
+    ]
+   },
+   {
+    "path": "use_pullup",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "board-specific GPIO pull-up"
+   }
+  ]
+ },
+ {
+  "id": "module.paxcounter",
+  "access": "editable",
+  "firmware": {
+   "section": "module.paxcounter",
+   "rebootWithoutTransaction": "always",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "ESP32 only; scans Wi-Fi/BLE"
+   },
+   {
+    "path": "paxcounter_update_interval",
+    "type": "uint32",
+    "access": "editable",
+    "min": 60,
+    "max": 86400,
+    "zeroDefault": true,
+    "note": "seconds; client policy"
+   },
+   {
+    "path": "wifi_threshold",
+    "type": "int32",
+    "access": "editable",
+    "min": -127,
+    "max": 0,
+    "note": "RSSI dBm; schema default -80"
+   },
+   {
+    "path": "ble_threshold",
+    "type": "int32",
+    "access": "editable",
+    "min": -127,
+    "max": 0,
+    "note": "RSSI dBm; schema default -80"
+   }
+  ]
+ },
+ {
+  "id": "module.statusmessage",
+  "access": "editable",
+  "firmware": {
+   "section": "module.statusmessage",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "node_status",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 79,
+    "note": "nanopb max_size 80"
+   }
+  ]
+ },
+ {
+  "id": "module.traffic_management",
+  "access": "unsupported",
+  "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified",
+  "fields": [
+   {
+    "path": "enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "position_dedup_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "position_precision_bits",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "position_min_interval_secs",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "nodeinfo_direct_response",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "nodeinfo_direct_response_max_hops",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "rate_limit_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "rate_limit_window_secs",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "rate_limit_max_packets",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "drop_unknown_enabled",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "unknown_packet_threshold",
+    "type": "uint32",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "exhaust_hop_telemetry",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "exhaust_hop_position",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "router_preserve_hops",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   }
+  ]
+ },
+ {
+  "id": "module.tak",
+  "access": "unsupported",
+  "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified",
+  "fields": [
+   {
+    "path": "team",
+    "type": "enum Team",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "Unspecifed_Color",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "White",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "Yellow",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "Orange",
+      "number": 3,
+      "allowed": false
+     },
+     {
+      "name": "Magenta",
+      "number": 4,
+      "allowed": false
+     },
+     {
+      "name": "Red",
+      "number": 5,
+      "allowed": false
+     },
+     {
+      "name": "Maroon",
+      "number": 6,
+      "allowed": false
+     },
+     {
+      "name": "Purple",
+      "number": 7,
+      "allowed": false
+     },
+     {
+      "name": "Dark_Blue",
+      "number": 8,
+      "allowed": false
+     },
+     {
+      "name": "Blue",
+      "number": 9,
+      "allowed": false
+     },
+     {
+      "name": "Cyan",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "Teal",
+      "number": 11,
+      "allowed": false
+     },
+     {
+      "name": "Green",
+      "number": 12,
+      "allowed": false
+     },
+     {
+      "name": "Dark_Green",
+      "number": 13,
+      "allowed": false
+     },
+     {
+      "name": "Brown",
+      "number": 14,
+      "allowed": false
+     }
+    ],
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   },
+   {
+    "path": "role",
+    "type": "enum MemberRole",
+    "access": "unsupported",
+    "options": [
+     {
+      "name": "Unspecifed",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "TeamMember",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "TeamLead",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "HQ",
+      "number": 3,
+      "allowed": false
+     },
+     {
+      "name": "Sniper",
+      "number": 4,
+      "allowed": false
+     },
+     {
+      "name": "Medic",
+      "number": 5,
+      "allowed": false
+     },
+     {
+      "name": "ForwardObserver",
+      "number": 6,
+      "allowed": false
+     },
+     {
+      "name": "RTO",
+      "number": 7,
+      "allowed": false
+     },
+     {
+      "name": "K9",
+      "number": 8,
+      "allowed": false
+     }
+    ],
+    "note": "permanent exclusion: firmware v2.7.26 neither reports nor applies this section, so no change could be verified"
+   }
+  ]
+ },
+ {
+  "id": "channel.0",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.0",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.1",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.1",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.2",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.2",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.3",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.3",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.4",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.4",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.5",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.5",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.6",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.6",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "channel.7",
+  "access": "editable",
+  "firmware": {
+   "section": "channel.7",
+   "rebootWithoutTransaction": "never",
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "index",
+    "type": "int32",
+    "access": "read-only",
+    "note": "slot number; fixed by the section"
+   },
+   {
+    "path": "settings.channel_num",
+    "type": "uint32",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema; see lora.channel_num"
+   },
+   {
+    "path": "settings.psk",
+    "type": "bytes",
+    "access": "editable",
+    "secret": true,
+    "lengths": [
+     0,
+     1,
+     16,
+     32
+    ],
+    "note": "length 0 (no crypto), 1 (well-known key index 0–10, minimally secure), 16 (AES-128) or 32 (AES-256)"
+   },
+   {
+    "path": "settings.name",
+    "type": "string",
+    "access": "editable",
+    "maxBytes": 11,
+    "note": "schema: less than 12 bytes; empty selects the preset name"
+   },
+   {
+    "path": "settings.id",
+    "type": "fixed32",
+    "access": "read-only",
+    "note": "globally unique channel id, regenerated by clients on incompatible changes"
+   },
+   {
+    "path": "settings.uplink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "forwards channel traffic to MQTT (internet exposure)"
+   },
+   {
+    "path": "settings.downlink_enabled",
+    "type": "bool",
+    "access": "editable",
+    "note": "injects MQTT traffic into the mesh"
+   },
+   {
+    "path": "settings.module_settings.position_precision",
+    "type": "uint32",
+    "access": "editable",
+    "min": 0,
+    "max": 32,
+    "note": "bits of location precision (0 = no position, 32 = full)"
+   },
+   {
+    "path": "settings.module_settings.is_muted",
+    "type": "bool",
+    "access": "editable"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "editable",
+    "options": [
+     {
+      "name": "DISABLED",
+      "number": 0,
+      "allowed": true
+     },
+     {
+      "name": "PRIMARY",
+      "number": 1,
+      "allowed": true
+     },
+     {
+      "name": "SECONDARY",
+      "number": 2,
+      "allowed": true
+     }
+    ],
+    "note": "slot 0 must stay PRIMARY; slots 1–7 may be DISABLED or SECONDARY; enabling a slot whose stored key is one byte (none or a public default) needs an explicit settings.psk; an empty key uses the primary key"
+   }
+  ]
+ },
+ {
+  "id": "owner",
+  "access": "editable",
+  "firmware": {
+   "section": "owner",
+   "rebootWithoutTransaction": "when-changed",
+   "rebootFields": [
+    "long_name",
+    "short_name",
+    "is_licensed",
+    "is_unmessagable"
+   ],
+   "rebootOnCommit": true
+  },
+  "fields": [
+   {
+    "path": "id",
+    "type": "string",
+    "access": "read-only",
+    "note": "firmware sets !\u003cnode number\u003e"
+   },
+   {
+    "path": "long_name",
+    "type": "string",
+    "access": "editable",
+    "minBytes": 1,
+    "maxBytes": 39,
+    "notBlank": true,
+    "note": "nanopb max_size 40; firmware rejects whitespace-only names and ignores empty ones"
+   },
+   {
+    "path": "short_name",
+    "type": "string",
+    "access": "editable",
+    "minBytes": 1,
+    "maxBytes": 4,
+    "notBlank": true,
+    "note": "nanopb max_size 5; firmware rejects whitespace-only names and ignores empty ones"
+   },
+   {
+    "path": "macaddr",
+    "type": "bytes",
+    "access": "read-only",
+    "note": "deprecated in the pinned schema"
+   },
+   {
+    "path": "hw_model",
+    "type": "enum HardwareModel",
+    "access": "read-only",
+    "options": [
+     {
+      "name": "UNSET",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_V2",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_V1",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_V2_1_1P6",
+      "number": 3,
+      "allowed": false
+     },
+     {
+      "name": "TBEAM",
+      "number": 4,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_V2_0",
+      "number": 5,
+      "allowed": false
+     },
+     {
+      "name": "TBEAM_V0P7",
+      "number": 6,
+      "allowed": false
+     },
+     {
+      "name": "T_ECHO",
+      "number": 7,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_V1_1P3",
+      "number": 8,
+      "allowed": false
+     },
+     {
+      "name": "RAK4631",
+      "number": 9,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_V2_1",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_V1",
+      "number": 11,
+      "allowed": false
+     },
+     {
+      "name": "LILYGO_TBEAM_S3_CORE",
+      "number": 12,
+      "allowed": false
+     },
+     {
+      "name": "RAK11200",
+      "number": 13,
+      "allowed": false
+     },
+     {
+      "name": "NANO_G1",
+      "number": 14,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_V2_1_1P8",
+      "number": 15,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_T3_S3",
+      "number": 16,
+      "allowed": false
+     },
+     {
+      "name": "NANO_G1_EXPLORER",
+      "number": 17,
+      "allowed": false
+     },
+     {
+      "name": "NANO_G2_ULTRA",
+      "number": 18,
+      "allowed": false
+     },
+     {
+      "name": "LORA_TYPE",
+      "number": 19,
+      "allowed": false
+     },
+     {
+      "name": "WIPHONE",
+      "number": 20,
+      "allowed": false
+     },
+     {
+      "name": "WIO_WM1110",
+      "number": 21,
+      "allowed": false
+     },
+     {
+      "name": "RAK2560",
+      "number": 22,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_HRU_3601",
+      "number": 23,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WIRELESS_BRIDGE",
+      "number": 24,
+      "allowed": false
+     },
+     {
+      "name": "STATION_G1",
+      "number": 25,
+      "allowed": false
+     },
+     {
+      "name": "RAK11310",
+      "number": 26,
+      "allowed": false
+     },
+     {
+      "name": "SENSELORA_RP2040",
+      "number": 27,
+      "allowed": false
+     },
+     {
+      "name": "SENSELORA_S3",
+      "number": 28,
+      "allowed": false
+     },
+     {
+      "name": "CANARYONE",
+      "number": 29,
+      "allowed": false
+     },
+     {
+      "name": "RP2040_LORA",
+      "number": 30,
+      "allowed": false
+     },
+     {
+      "name": "STATION_G2",
+      "number": 31,
+      "allowed": false
+     },
+     {
+      "name": "LORA_RELAY_V1",
+      "number": 32,
+      "allowed": false
+     },
+     {
+      "name": "T_ECHO_PLUS",
+      "number": 33,
+      "allowed": false
+     },
+     {
+      "name": "PPR",
+      "number": 34,
+      "allowed": false
+     },
+     {
+      "name": "GENIEBLOCKS",
+      "number": 35,
+      "allowed": false
+     },
+     {
+      "name": "NRF52_UNKNOWN",
+      "number": 36,
+      "allowed": false
+     },
+     {
+      "name": "PORTDUINO",
+      "number": 37,
+      "allowed": false
+     },
+     {
+      "name": "ANDROID_SIM",
+      "number": 38,
+      "allowed": false
+     },
+     {
+      "name": "DIY_V1",
+      "number": 39,
+      "allowed": false
+     },
+     {
+      "name": "NRF52840_PCA10059",
+      "number": 40,
+      "allowed": false
+     },
+     {
+      "name": "DR_DEV",
+      "number": 41,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK",
+      "number": 42,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_V3",
+      "number": 43,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WSL_V3",
+      "number": 44,
+      "allowed": false
+     },
+     {
+      "name": "BETAFPV_2400_TX",
+      "number": 45,
+      "allowed": false
+     },
+     {
+      "name": "BETAFPV_900_NANO_TX",
+      "number": 46,
+      "allowed": false
+     },
+     {
+      "name": "RPI_PICO",
+      "number": 47,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WIRELESS_TRACKER",
+      "number": 48,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WIRELESS_PAPER",
+      "number": 49,
+      "allowed": false
+     },
+     {
+      "name": "T_DECK",
+      "number": 50,
+      "allowed": false
+     },
+     {
+      "name": "T_WATCH_S3",
+      "number": 51,
+      "allowed": false
+     },
+     {
+      "name": "PICOMPUTER_S3",
+      "number": 52,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_HT62",
+      "number": 53,
+      "allowed": false
+     },
+     {
+      "name": "EBYTE_ESP32_S3",
+      "number": 54,
+      "allowed": false
+     },
+     {
+      "name": "ESP32_S3_PICO",
+      "number": 55,
+      "allowed": false
+     },
+     {
+      "name": "CHATTER_2",
+      "number": 56,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WIRELESS_PAPER_V1_0",
+      "number": 57,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WIRELESS_TRACKER_V1_0",
+      "number": 58,
+      "allowed": false
+     },
+     {
+      "name": "UNPHONE",
+      "number": 59,
+      "allowed": false
+     },
+     {
+      "name": "TD_LORAC",
+      "number": 60,
+      "allowed": false
+     },
+     {
+      "name": "CDEBYTE_EORA_S3",
+      "number": 61,
+      "allowed": false
+     },
+     {
+      "name": "TWC_MESH_V4",
+      "number": 62,
+      "allowed": false
+     },
+     {
+      "name": "NRF52_PROMICRO_DIY",
+      "number": 63,
+      "allowed": false
+     },
+     {
+      "name": "RADIOMASTER_900_BANDIT_NANO",
+      "number": 64,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_CAPSULE_SENSOR_V3",
+      "number": 65,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_VISION_MASTER_T190",
+      "number": 66,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_VISION_MASTER_E213",
+      "number": 67,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_VISION_MASTER_E290",
+      "number": 68,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_MESH_NODE_T114",
+      "number": 69,
+      "allowed": false
+     },
+     {
+      "name": "SENSECAP_INDICATOR",
+      "number": 70,
+      "allowed": false
+     },
+     {
+      "name": "TRACKER_T1000_E",
+      "number": 71,
+      "allowed": false
+     },
+     {
+      "name": "RAK3172",
+      "number": 72,
+      "allowed": false
+     },
+     {
+      "name": "WIO_E5",
+      "number": 73,
+      "allowed": false
+     },
+     {
+      "name": "RADIOMASTER_900_BANDIT",
+      "number": 74,
+      "allowed": false
+     },
+     {
+      "name": "ME25LS01_4Y10TD",
+      "number": 75,
+      "allowed": false
+     },
+     {
+      "name": "RP2040_FEATHER_RFM95",
+      "number": 76,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK_COREBASIC",
+      "number": 77,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK_CORE2",
+      "number": 78,
+      "allowed": false
+     },
+     {
+      "name": "RPI_PICO2",
+      "number": 79,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK_CORES3",
+      "number": 80,
+      "allowed": false
+     },
+     {
+      "name": "SEEED_XIAO_S3",
+      "number": 81,
+      "allowed": false
+     },
+     {
+      "name": "MS24SF1",
+      "number": 82,
+      "allowed": false
+     },
+     {
+      "name": "TLORA_C6",
+      "number": 83,
+      "allowed": false
+     },
+     {
+      "name": "WISMESH_TAP",
+      "number": 84,
+      "allowed": false
+     },
+     {
+      "name": "ROUTASTIC",
+      "number": 85,
+      "allowed": false
+     },
+     {
+      "name": "MESH_TAB",
+      "number": 86,
+      "allowed": false
+     },
+     {
+      "name": "MESHLINK",
+      "number": 87,
+      "allowed": false
+     },
+     {
+      "name": "XIAO_NRF52_KIT",
+      "number": 88,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M1",
+      "number": 89,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M2",
+      "number": 90,
+      "allowed": false
+     },
+     {
+      "name": "T_ETH_ELITE",
+      "number": 91,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_SENSOR_HUB",
+      "number": 92,
+      "allowed": false
+     },
+     {
+      "name": "MUZI_BASE",
+      "number": 93,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_MESH_POCKET",
+      "number": 94,
+      "allowed": false
+     },
+     {
+      "name": "SEEED_SOLAR_NODE",
+      "number": 95,
+      "allowed": false
+     },
+     {
+      "name": "NOMADSTAR_METEOR_PRO",
+      "number": 96,
+      "allowed": false
+     },
+     {
+      "name": "CROWPANEL",
+      "number": 97,
+      "allowed": false
+     },
+     {
+      "name": "LINK_32",
+      "number": 98,
+      "allowed": false
+     },
+     {
+      "name": "SEEED_WIO_TRACKER_L1",
+      "number": 99,
+      "allowed": false
+     },
+     {
+      "name": "SEEED_WIO_TRACKER_L1_EINK",
+      "number": 100,
+      "allowed": false
+     },
+     {
+      "name": "MUZI_R1_NEO",
+      "number": 101,
+      "allowed": false
+     },
+     {
+      "name": "T_DECK_PRO",
+      "number": 102,
+      "allowed": false
+     },
+     {
+      "name": "T_LORA_PAGER",
+      "number": 103,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK_RESERVED",
+      "number": 104,
+      "allowed": false
+     },
+     {
+      "name": "WISMESH_TAG",
+      "number": 105,
+      "allowed": false
+     },
+     {
+      "name": "RAK3312",
+      "number": 106,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M5",
+      "number": 107,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_MESH_SOLAR",
+      "number": 108,
+      "allowed": false
+     },
+     {
+      "name": "T_ECHO_LITE",
+      "number": 109,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_V4",
+      "number": 110,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK_C6L",
+      "number": 111,
+      "allowed": false
+     },
+     {
+      "name": "M5STACK_CARDPUTER_ADV",
+      "number": 112,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_WIRELESS_TRACKER_V2",
+      "number": 113,
+      "allowed": false
+     },
+     {
+      "name": "T_WATCH_ULTRA",
+      "number": 114,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M3",
+      "number": 115,
+      "allowed": false
+     },
+     {
+      "name": "WISMESH_TAP_V2",
+      "number": 116,
+      "allowed": false
+     },
+     {
+      "name": "RAK3401",
+      "number": 117,
+      "allowed": false
+     },
+     {
+      "name": "RAK6421",
+      "number": 118,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M4",
+      "number": 119,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M6",
+      "number": 120,
+      "allowed": false
+     },
+     {
+      "name": "MESHSTICK_1262",
+      "number": 121,
+      "allowed": false
+     },
+     {
+      "name": "TBEAM_1_WATT",
+      "number": 122,
+      "allowed": false
+     },
+     {
+      "name": "T5_S3_EPAPER_PRO",
+      "number": 123,
+      "allowed": false
+     },
+     {
+      "name": "TBEAM_BPF",
+      "number": 124,
+      "allowed": false
+     },
+     {
+      "name": "MINI_EPAPER_S3",
+      "number": 125,
+      "allowed": false
+     },
+     {
+      "name": "TDISPLAY_S3_PRO",
+      "number": 126,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_MESH_NODE_T096",
+      "number": 127,
+      "allowed": false
+     },
+     {
+      "name": "TRACKER_T1000_E_PRO",
+      "number": 128,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M7",
+      "number": 129,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M8",
+      "number": 130,
+      "allowed": false
+     },
+     {
+      "name": "THINKNODE_M9",
+      "number": 131,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_V4_R8",
+      "number": 132,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_MESH_NODE_T1",
+      "number": 133,
+      "allowed": false
+     },
+     {
+      "name": "STATION_G3",
+      "number": 134,
+      "allowed": false
+     },
+     {
+      "name": "T_IMPULSE_PLUS",
+      "number": 135,
+      "allowed": false
+     },
+     {
+      "name": "T_ECHO_CARD",
+      "number": 136,
+      "allowed": false
+     },
+     {
+      "name": "SEEED_WIO_TRACKER_L2",
+      "number": 137,
+      "allowed": false
+     },
+     {
+      "name": "CROWPANEL_P4",
+      "number": 138,
+      "allowed": false
+     },
+     {
+      "name": "HELTEC_MESH_TOWER_V2",
+      "number": 139,
+      "allowed": false
+     },
+     {
+      "name": "MESHNOLOGY_W10",
+      "number": 140,
+      "allowed": false
+     },
+     {
+      "name": "PRIVATE_HW",
+      "number": 255,
+      "allowed": false
+     }
+    ],
+    "note": "reported hardware model"
+   },
+   {
+    "path": "is_licensed",
+    "type": "bool",
+    "access": "unsupported",
+    "note": "licensed (ham) mode: firmware removes channel encryption and lifts the region power limit; MeshBridge cannot validate a licence, so licensed mode is not supported"
+   },
+   {
+    "path": "role",
+    "type": "enum Role",
+    "access": "read-only",
+    "options": [
+     {
+      "name": "CLIENT",
+      "number": 0,
+      "allowed": false
+     },
+     {
+      "name": "CLIENT_MUTE",
+      "number": 1,
+      "allowed": false
+     },
+     {
+      "name": "ROUTER",
+      "number": 2,
+      "allowed": false
+     },
+     {
+      "name": "ROUTER_CLIENT",
+      "number": 3,
+      "deprecated": true,
+      "allowed": false
+     },
+     {
+      "name": "REPEATER",
+      "number": 4,
+      "deprecated": true,
+      "allowed": false
+     },
+     {
+      "name": "TRACKER",
+      "number": 5,
+      "allowed": false
+     },
+     {
+      "name": "SENSOR",
+      "number": 6,
+      "allowed": false
+     },
+     {
+      "name": "TAK",
+      "number": 7,
+      "allowed": false
+     },
+     {
+      "name": "CLIENT_HIDDEN",
+      "number": 8,
+      "allowed": false
+     },
+     {
+      "name": "LOST_AND_FOUND",
+      "number": 9,
+      "allowed": false
+     },
+     {
+      "name": "TAK_TRACKER",
+      "number": 10,
+      "allowed": false
+     },
+     {
+      "name": "ROUTER_LATE",
+      "number": 11,
+      "allowed": false
+     },
+     {
+      "name": "CLIENT_BASE",
+      "number": 12,
+      "allowed": false
+     }
+    ],
+    "note": "mirror of device.role"
+   },
+   {
+    "path": "public_key",
+    "type": "bytes",
+    "access": "read-only",
+    "note": "node public key"
+   },
+   {
+    "path": "is_unmessagable",
+    "type": "optional bool",
+    "access": "editable",
+    "note": "advertises that the node does not accept messages"
+   }
+  ]
+ }
+]

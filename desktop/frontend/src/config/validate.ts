@@ -11,11 +11,14 @@ export const intRanges:Record<string,[number,number]>={uint32:[0,4294967295],fix
 /** Human description of a field's bounds from its metadata. */
 export function boundsText(f:MtField){
  const parts:string[]=[];
- if(f.min!==undefined||f.max!==undefined)parts.push(`${f.min??'…'}–${f.max??'…'}`);
+ if(f.values?.length)parts.push(`one of ${f.values.join(', ')}`);
+ else if(f.min!==undefined||f.max!==undefined)parts.push(`${f.min??'…'}–${f.max??'…'}`);
  if(f.zeroDefault)parts.push('0 = firmware default');
  if(f.extra?.length)parts.push(`also ${f.extra.map(v=>v===4294967295?`${v} (always on)`:String(v)).join(', ')}`);
  if(f.lengths?.length)parts.push(`exactly ${f.lengths.join(', ')} bytes`);
  else if(f.maxBytes)parts.push(`${f.minBytes?f.minBytes+'–':'up to '}${f.maxBytes} bytes`);
+ if(f.maxItems)parts.push(`up to ${f.maxItems} items`);
+ if(f.unique)parts.push('no duplicates');
  if(f.printableAscii)parts.push('printable ASCII');
  if(f.notBlank)parts.push('not blank');
  return parts.join('; ');
@@ -25,12 +28,21 @@ export function boundsText(f:MtField){
  * authoritative (and enforces cross-field rules on write). Returns an error message or ''.
  */
 export function validateField(f:MtField,v:unknown):string{
+ if(Array.isArray(v)){
+  // A repeated field is replaced as a whole list; each element meets the element bounds.
+  if(f.maxItems&&v.length>f.maxItems)return `${f.path}: at most ${f.maxItems} items`;
+  if(f.unique&&new Set(v.map(x=>JSON.stringify(x))).size<v.length)return `${f.path}: no duplicates`;
+  const element:MtField={...f,type:f.type.replace(/^repeated /,''),maxItems:undefined,unique:undefined};
+  for(const x of v){const e=validateField(element,x);if(e)return e}
+  return '';
+ }
  const t=f.type.replace(/^optional /,'');
  if(f.options){const o=f.options.find(x=>x.name===v);return o&&o.allowed?'':o?`${f.path}: ${o.name} is not allowed`:`${f.path}: unknown value`}
  if(typeof v==='number'){
   if(!Number.isFinite(v))return `${f.path}: enter a number`;
   if(intRanges[t]&&!Number.isInteger(v))return `${f.path}: whole numbers only`;
   if((f.zeroDefault&&v===0)||f.extra?.includes(v))return '';
+  if(f.values?.length)return f.values.includes(v)?'':`${f.path} must be ${boundsText(f)}`;
   if((f.min!==undefined&&v<f.min)||(f.max!==undefined&&v>f.max))return `${f.path} must be ${boundsText(f)}`;
   return '';
  }

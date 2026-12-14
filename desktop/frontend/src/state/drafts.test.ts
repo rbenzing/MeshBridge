@@ -1,0 +1,63 @@
+// Draft rules of docs/ux/05-modes-onboarding-config.md §3.3: dirty tracking, editing back, secrets, rebase.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newDraft,withEdit,withSecret,dirtyPaths,rebase,acknowledgeConflicts,sameValue,draftKey,draftStore,setDraft,updateDraft,draftsFor,unsavedCount} from './drafts.ts';
+
+const base=(values:Record<string,unknown>,revision='r1')=>({values,revision,local:7,readAt:1000});
+
+test('sameValue compares values deeply, including lists and objects',()=>{
+ assert.equal(sameValue([1,2],[1,2]),true);assert.equal(sameValue([1,2],[2,1]),false);
+ assert.equal(sameValue({a:1},{a:1}),true);assert.equal(sameValue('LONG_FAST','LONG_FAST'),true);assert.equal(sameValue(0,false),false);
+});
+
+test('an edit makes the field dirty; editing back to the baseline clears it',()=>{
+ let d=newDraft(base({hop_limit:3,modem_preset:'LONG_FAST'}));
+ assert.deepEqual(dirtyPaths(d),[]);
+ d=withEdit(d,'hop_limit',5);assert.deepEqual(dirtyPaths(d),['hop_limit']);assert.equal(d.edits.hop_limit,5);
+ d=withEdit(d,'hop_limit',3);assert.deepEqual(dirtyPaths(d),[]);assert.equal('hop_limit' in d.edits,false);
+ d=withEdit(d,'ignore_incoming',[1]);d=withEdit(d,'ignore_incoming',[1]);assert.deepEqual(dirtyPaths(d),['ignore_incoming']);
+});
+
+test('secret edits count only when non-empty and never touch the baseline values',()=>{
+ let d=newDraft(base({'settings.psk':null}));
+ d=withSecret(d,'settings.psk','AQ==');assert.deepEqual(dirtyPaths(d),['settings.psk']);
+ d=withSecret(d,'settings.psk','');assert.deepEqual(dirtyPaths(d),[]);
+ d=withSecret(d,'settings.psk',undefined);assert.equal('settings.psk' in d.secretEdits,false);
+});
+
+test('rebase keeps edits silently when the radio value did not change, and marks conflicts when it did',()=>{
+ let d=withEdit(withEdit(newDraft(base({hop_limit:3,tx_enabled:true,modem_preset:'LONG_FAST'})),'hop_limit',5),'modem_preset','SHORT_FAST');
+ d=withSecret(d,'settings.psk','AQ==');
+ d=rebase(d,base({hop_limit:3,tx_enabled:false,modem_preset:'MEDIUM_FAST'},'r2'));
+ assert.equal(d.baseline.revision,'r2');
+ assert.deepEqual(d.edits,{hop_limit:5,modem_preset:'SHORT_FAST'});
+ assert.deepEqual(d.conflicts,{modem_preset:'MEDIUM_FAST'},'only the edited field the radio changed');
+ assert.deepEqual(d.secretEdits,{'settings.psk':'AQ=='});
+ // A later re-read with the same values keeps the recorded conflict until it is acknowledged.
+ d=rebase(d,base({hop_limit:3,tx_enabled:false,modem_preset:'MEDIUM_FAST'},'r3'));assert.deepEqual(d.conflicts,{modem_preset:'MEDIUM_FAST'});
+ d=acknowledgeConflicts(d);assert.deepEqual(d.conflicts,{});assert.deepEqual(d.edits,{hop_limit:5,modem_preset:'SHORT_FAST'});
+});
+
+test('rebase drops an edit the radio now already holds, with its conflict',()=>{
+ let d=withEdit(newDraft(base({hop_limit:3})),'hop_limit',5);
+ d=rebase(d,base({hop_limit:4},'r2'));assert.deepEqual(d.conflicts,{hop_limit:4});
+ d=rebase(d,base({hop_limit:5},'r3'));assert.deepEqual(d.edits,{});assert.deepEqual(d.conflicts,{});
+});
+
+test('editing a conflicting field back to the new radio value clears the conflict',()=>{
+ let d=rebase(withEdit(newDraft(base({hop_limit:3})),'hop_limit',5),base({hop_limit:4},'r2'));
+ d=withEdit(d,'hop_limit',4);assert.deepEqual(d.edits,{});assert.deepEqual(d.conflicts,{});
+});
+
+test('the store keys drafts by radio and unit, and counts unsaved fields per radio',()=>{
+ assert.equal(draftKey('base','mt:config.lora'),'base|mt:config.lora');
+ setDraft('base','mt:config.lora',withEdit(newDraft(base({hop_limit:3})),'hop_limit',5));
+ setDraft('base','mt:owner',withSecret(withEdit(newDraft(base({long_name:'A'})),'long_name','B'),'x','s'));
+ setDraft('other','mt:config.lora',withEdit(newDraft(base({hop_limit:3})),'hop_limit',6));
+ assert.deepEqual(Object.keys(draftsFor('base')).sort(),['mt:config.lora','mt:owner']);
+ assert.equal(unsavedCount('base'),3);assert.equal(unsavedCount('other'),1);
+ updateDraft('base','mt:config.lora',d=>withEdit(d,'hop_limit',3));
+ assert.equal(unsavedCount('base'),2);
+ setDraft('base','mt:owner',undefined);assert.deepEqual(Object.keys(draftsFor('base')),['mt:config.lora']);
+ updateDraft('base','mt:missing',d=>withEdit(d,'x',1));assert.equal('base|mt:missing' in draftStore.get(),false,'updating a missing draft does nothing');
+});

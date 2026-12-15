@@ -62,7 +62,7 @@ func OpenPlatform() (Sink, error) {
 	fill(s.data.Tip[:], "MeshBridge notifications")
 	if s.data.Icon == 0 || !s.call(0) {
 		s.Close()
-		return nil, errors.New("Windows notification area unavailable")
+		return nil, errors.New("notification area unavailable on Windows")
 	}
 	s.added = true
 	return s, nil
@@ -81,7 +81,7 @@ func (s *windowsSink) Show(n uint64) error {
 	s.data.InfoFlags = 1 | 16
 	s.data.Version = 10000
 	if !s.call(1) {
-		return errors.New("Windows notification submission failed")
+		return errors.New("notification submission failed on Windows")
 	}
 	return nil
 }

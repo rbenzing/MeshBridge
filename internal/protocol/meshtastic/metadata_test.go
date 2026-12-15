@@ -174,7 +174,7 @@ func TestEnableChannelSlot(t *testing.T) {
 	slot := func(psk []byte) []byte {
 		return mustMarshal(&pb.Channel{Index: 3, Role: pb.Channel_DISABLED, Settings: &pb.ChannelSettings{Psk: psk, Name: "Three"}})
 	}
-	out, v, err := EditSection("channel.3", slot(nil), map[string]any{"role": "SECONDARY"}, EditOptions{})
+	out, _, err := EditSection("channel.3", slot(nil), map[string]any{"role": "SECONDARY"}, EditOptions{})
 	if err != nil {
 		t.Fatal("role-only enable of an empty-key slot needs no secret opt-in:", err)
 	}
@@ -183,7 +183,7 @@ func TestEnableChannelSlot(t *testing.T) {
 		t.Fatal(&c, err)
 	}
 	secret := bytes.Repeat([]byte{7}, 32)
-	out, v, err = EditSection("channel.3", slot(secret), map[string]any{"role": "SECONDARY"}, EditOptions{})
+	out, v, err := EditSection("channel.3", slot(secret), map[string]any{"role": "SECONDARY"}, EditOptions{})
 	if b, _ := json.Marshal(v); err != nil || bytes.Contains(b, []byte("BwcHBwcH")) || !bytes.Contains(out, secret) {
 		t.Fatalf("unchanged key must be kept and never shown: %v %s", err, b)
 	}

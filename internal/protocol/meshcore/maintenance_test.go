@@ -196,7 +196,7 @@ func TestFactoryResetLifecycle(t *testing.T) {
 func TestFactoryResetLegacyReplies(t *testing.T) {
 	fastSettle(t)
 	// Firmware before companion-v1.12.0 (codes 7-8) acknowledges the erase.
-	s, l := newSimWith(7, false, false)
+	_, l := newSimWith(7, false, false)
 	c := Start(l)
 	t.Cleanup(func() { c.Close() })
 	wait(t, c, func(v Snapshot) bool { return v.Ready })
@@ -206,7 +206,7 @@ func TestFactoryResetLegacyReplies(t *testing.T) {
 	}
 	waitEnded(t, c)
 	// ...or reports a failed format (ERR 5) without rebooting: state unknown.
-	s, l = newSimWith(8, false, false)
+	s, l := newSimWith(8, false, false)
 	s.failFormat.Store(true)
 	c = Start(l)
 	t.Cleanup(func() { c.Close() })

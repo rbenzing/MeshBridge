@@ -96,17 +96,22 @@ func wrapPayload(protocol string, p []byte) ([]byte, error) {
 	return nil, errors.New("BLE requires supported mesh firmware")
 }
 
+// errBLEAddress is the single refusal for a malformed Bluetooth device address.
+//
+//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
+var errBLEAddress = errors.New("Bluetooth address must be six hex octets, e.g. 01:23:45:67:89:AB")
+
 // NormalizeBLEAddress validates a Bluetooth device address (six hex octets
 // separated by ':' or '-') and returns it in canonical upper-case form.
 func NormalizeBLEAddress(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == '-' })
 	if len(s) != 17 || len(parts) != 6 {
-		return "", errors.New("Bluetooth address must be six hex octets, e.g. 01:23:45:67:89:AB")
+		return "", errBLEAddress
 	}
 	for i, x := range parts {
 		if len(x) != 2 || strings.Trim(strings.ToUpper(x), "0123456789ABCDEF") != "" {
-			return "", errors.New("Bluetooth address must be six hex octets, e.g. 01:23:45:67:89:AB")
+			return "", errBLEAddress
 		}
 		parts[i] = strings.ToUpper(x)
 	}
@@ -116,13 +121,17 @@ func NormalizeBLEAddress(s string) (string, error) {
 // Native BLE failure states. They are distinct so the UI can tell the user
 // what to do; none of them carries a device address, name or PIN.
 var (
-	ErrBLEUnsupported      = errors.New("native Bluetooth is not supported on this operating system")
-	ErrBLEPairingRequired  = errors.New("Bluetooth pairing required or authentication failed; pair the radio in the operating system Bluetooth settings (enter the PIN there) and connect again")
-	ErrBLEProfileMismatch  = errors.New("radio does not expose the expected firmware GATT profile")
-	ErrBLEDisconnected     = errors.New("Bluetooth link lost")
-	ErrBLEReceiveOverflow  = errors.New("Bluetooth receive queue full; link closed rather than dropping frames")
-	ErrBLEPayloadTooLarge  = errors.New("payload exceeds the Bluetooth write bound")
-	ErrBLEFrameTooLarge    = errors.New("radio sent a GATT value larger than the firmware frame bound; link closed")
+	ErrBLEUnsupported = errors.New("native Bluetooth is not supported on this operating system")
+	//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
+	ErrBLEPairingRequired = errors.New("Bluetooth pairing required or authentication failed; pair the radio in the operating system Bluetooth settings (enter the PIN there) and connect again")
+	ErrBLEProfileMismatch = errors.New("radio does not expose the expected firmware GATT profile")
+	//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
+	ErrBLEDisconnected = errors.New("Bluetooth link lost")
+	//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
+	ErrBLEReceiveOverflow = errors.New("Bluetooth receive queue full; link closed rather than dropping frames")
+	ErrBLEPayloadTooLarge = errors.New("payload exceeds the Bluetooth write bound")
+	ErrBLEFrameTooLarge   = errors.New("radio sent a GATT value larger than the firmware frame bound; link closed")
+	//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 	ErrBLETimeout          = errors.New("Bluetooth operation timed out; outcome unknown and not retried; link closed")
 	ErrBLEScanBusy         = errors.New("a Bluetooth scan is already running")
 	ErrGATTServiceMissing  = errors.New("GATT service not found")
@@ -193,6 +202,7 @@ func await(ctx context.Context, fn func() error) error {
 	}
 }
 
+//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 func gattErr(op string, e error) error { return fmt.Errorf("Bluetooth %s: %w", op, e) }
 
 // readFrames serves a single reader from a queue of complete stream frames.

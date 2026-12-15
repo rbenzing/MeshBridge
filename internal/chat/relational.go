@@ -4,7 +4,6 @@ import (
 	"crypto/cipher"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"time"
 
 	"github.com/rbenzing/meshbridge/internal/storage"
@@ -64,57 +63,6 @@ func saveRecord(tx *storage.Tx, i int, r Record, c cipher.AEAD) error {
 	return tx.Exec(`INSERT OR REPLACE INTO messages(id,ordinal,radio,target_id,destination,peer,channel,text,conversation,sender,radio_timestamp,outgoing,status,created,updated,unread,network_proof) VALUES(?,?,?,`+targetLookup+`,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
 }
 
-// Apply only changed rows. Deletions may shift ordinal values but ordinary chat
-// appends/status updates do not rewrite the entire history.
-func writeChat(tx *storage.Tx, old, next State, c cipher.AEAD) error {
-	for k := range old.Targets {
-		if _, ok := next.Targets[k]; !ok {
-			if e := tx.Exec(`DELETE FROM radio_bindings WHERE radio=?`, k); e != nil {
-				return e
-			}
-		}
-	}
-	for k, t := range next.Targets {
-		if old.Targets[k] != t {
-			if e := saveBinding(tx, k, t); e != nil {
-				return e
-			}
-		}
-	}
-	idx := make(map[string]int, len(old.Records))
-	for i, r := range old.Records {
-		idx[r.ID] = i
-	}
-	for i, r := range next.Records {
-		j, ok := idx[r.ID]
-		delete(idx, r.ID)
-		if !ok || i != j || !reflect.DeepEqual(old.Records[j], r) {
-			if e := saveRecord(tx, i, r, c); e != nil {
-				return e
-			}
-		}
-	}
-	for k := range idx {
-		if e := tx.Exec(`DELETE FROM messages WHERE id=?`, k); e != nil {
-			return e
-		}
-	}
-	for k, v := range next.Deleted {
-		if v && !old.Deleted[k] {
-			if e := tx.Exec(`INSERT INTO message_tombstones(id) VALUES(?)`, k); e != nil {
-				return e
-			}
-		}
-	}
-	for k, v := range old.Deleted {
-		if v && !next.Deleted[k] {
-			if e := tx.Exec(`DELETE FROM message_tombstones WHERE id=?`, k); e != nil {
-				return e
-			}
-		}
-	}
-	return tx.Exec(`DELETE FROM radio_targets WHERE NOT EXISTS (SELECT 1 FROM radio_bindings WHERE target_id=radio_targets.id) AND NOT EXISTS (SELECT 1 FROM messages WHERE target_id=radio_targets.id)`)
-}
 func readChat(tx *storage.Tx, c cipher.AEAD) (State, error) {
 	s := State{Version: 1, Targets: map[string]Target{}, Records: []Record{}, Deleted: map[string]bool{}}
 	// A missing referenced identity must fail rather than silently losing history in a join.

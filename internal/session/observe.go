@@ -105,7 +105,7 @@ func (m *Manager) Traceroute(ctx context.Context, identity, node string) (observ
 	switch {
 	case m.spec.Protocol != "meshtastic" || !m.ready || m.link == nil:
 		m.mu.Unlock()
-		return observe.Route{}, errors.New("Meshtastic not synchronized")
+		return observe.Route{}, errNotSynchronized
 	case !ok || self != m.local:
 		m.mu.Unlock()
 		return observe.Route{}, errors.New("identity does not match the connected radio; refresh")

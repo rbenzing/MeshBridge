@@ -18,6 +18,12 @@ import (
 	"time"
 )
 
+// errNotSynchronized is returned when a Meshtastic-only operation is attempted
+// before the radio has finished its initial sync, or on a different protocol.
+//
+//lint:ignore ST1005 Meshtastic is a proper noun
+var errNotSynchronized = errors.New("Meshtastic not synchronized")
+
 const maxEvents = 1000
 const maxNodes = 4096
 const maxMessages = 500
@@ -559,7 +565,7 @@ func (m *Manager) ChatTrackedVerified(to uint32, channel uint8, text, track, pro
 	m.mu.Lock()
 	if !m.ready || m.spec.Protocol != "meshtastic" || m.link == nil || (proof != "" && m.network != proof) {
 		m.mu.Unlock()
-		return errors.New("Meshtastic not synchronized")
+		return errNotSynchronized
 	}
 	g := m.generation
 	m.appendMessage(mt.Message{Track: track, From: m.local, To: to, ID: id, Channel: channel, Text: text, Outgoing: true, Status: "submitting"})

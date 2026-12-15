@@ -21,6 +21,7 @@ var (
 	// ErrConfirmRequired refuses a capture without explicit confirmation.
 	ErrConfirmRequired = errors.New("opening the port may restart the radio; set confirm to capture")
 	// ErrBluetoothAdapter is a Bluetooth adapter that is missing, off or blocked.
+	//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 	ErrBluetoothAdapter = errors.New("Bluetooth adapter unavailable")
 )
 

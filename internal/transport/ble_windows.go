@@ -66,13 +66,13 @@ func (b *winBLE) enable() error {
 	if err := <-errc; err != nil {
 		return fmt.Errorf("enable Bluetooth: %w", err)
 	}
-	b.adapter.SetConnectHandler(b.onConnection)
+	b.adapter.SetConnectionStateHandler(b.onConnection)
 	b.enabled = true
 	return nil
 }
 
-func (b *winBLE) onConnection(d bluetooth.Device, connected bool) {
-	if connected {
+func (b *winBLE) onConnection(d bluetooth.Device, state bluetooth.ConnectionState) {
+	if state.Connected {
 		return
 	}
 	b.devMu.Lock()
@@ -108,6 +108,7 @@ func (b *winBLE) Scan(ctx context.Context, found func(BLEAdvertisement)) error {
 		if err == nil {
 			err = errors.New("watcher stopped")
 		}
+		//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 		return fmt.Errorf("Bluetooth scan ended by the operating system (adapter off or unavailable): %w", err)
 	case <-ctx.Done():
 	}
@@ -122,11 +123,13 @@ func (b *winBLE) Scan(ctx context.Context, found func(BLEAdvertisement)) error {
 		select {
 		case err := <-done:
 			if err != nil {
+				//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 				return fmt.Errorf("Bluetooth scan stop: %w", err)
 			}
 			return nil
 		case <-tick.C:
 		case <-limit.C:
+			//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 			return errors.New("Bluetooth scan did not stop within 5 seconds")
 		}
 	}

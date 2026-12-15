@@ -106,7 +106,6 @@ type ROM struct {
 	attach   []uint32
 	params   []uint32
 	bauds    []int
-	md5s     []Region
 	writeReg []uint32
 }
 

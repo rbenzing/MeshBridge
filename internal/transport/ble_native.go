@@ -144,6 +144,7 @@ func (l *NativeBLELink) writeLimit(ctx context.Context) (int, error) {
 		return 0, gattErr("MTU", err)
 	}
 	if mtu < attMinMTU {
+		//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 		return 0, fmt.Errorf("Bluetooth MTU %d below the ATT minimum", mtu)
 	}
 	return min(l.prof.maxFrame, mtu-attHeader), nil

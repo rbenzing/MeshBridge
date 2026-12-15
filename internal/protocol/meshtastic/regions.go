@@ -150,6 +150,7 @@ func presetParams(p pb.Config_LoRaConfig_ModemPreset, wide bool) (bw float32, sf
 		return pick(500, 1625), 11, 8
 	case pb.Config_LoRaConfig_LONG_MODERATE:
 		return pick(125, 406.25), 11, 8
+	//lint:ignore SA1019 deprecated in the schema but still a value radios report, so it must keep its parameters
 	case pb.Config_LoRaConfig_LONG_SLOW:
 		return pick(125, 406.25), 12, 8
 	}

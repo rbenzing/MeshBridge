@@ -61,6 +61,7 @@ func DefaultBLEScanner() *BLEScanner {
 // Start begins a scan lasting d (1–30 s). Previous results are discarded.
 func (s *BLEScanner) Start(d time.Duration) error {
 	if d < time.Second || d > maxBLEScanTime {
+		//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
 		return errors.New("Bluetooth scan duration must be 1–30 seconds")
 	}
 	s.mu.Lock()

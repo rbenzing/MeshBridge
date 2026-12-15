@@ -133,7 +133,7 @@ func (m *Manager) adminState() (adminSnapshot, error) {
 	defer m.mu.Unlock()
 	s := adminSnapshot{m.generation, m.local, m.nonce, m.displayKey, m.spec.Kind}
 	if !m.ready || m.link == nil || m.spec.Protocol != "meshtastic" || m.local == 0 {
-		return s, errors.New("Meshtastic not synchronized")
+		return s, errNotSynchronized
 	}
 	if m.mta.pending {
 		return s, errors.New("a committed settings write is waiting for the radio to reboot; try again after it reconnects")
@@ -647,7 +647,7 @@ func (m *Manager) MeshtasticIdentity() (local uint32, model, firmware string, si
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.ready || m.spec.Protocol != "meshtastic" || m.local == 0 {
-		return 0, "", "", false, errors.New("Meshtastic not synchronized")
+		return 0, "", "", false, errNotSynchronized
 	}
 	return m.local, m.mta.model, m.mta.firmware, m.spec.Kind == "simulator", nil
 }

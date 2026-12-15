@@ -375,11 +375,11 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 	})
 	mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-			http.Error(w, "Unauthorized", 401)
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+host {
-			http.Error(w, "Invalid origin", 403)
+			http.Error(w, "Invalid origin", http.StatusForbidden)
 			return
 		}
 		e, err := h.Get(r.URL.Query().Get("radio"))
@@ -391,7 +391,7 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
-			http.Error(w, "Invalid host", 403)
+			http.Error(w, "Invalid host", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")

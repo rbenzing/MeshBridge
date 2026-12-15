@@ -27,6 +27,22 @@ jobs:
             exit 1
           }
       - run: go vet ./...
+      # Linux only: it has cgo SQLite, so the SQLite-tagged code is type-checked, and
+      # classify_unix.go is built. A Windows run would report diagnostics.connAccessDenied
+      # as unused because only the Unix errno table uses it.
+      - if: runner.os == 'Linux'
+        name: gofmt
+        run: |
+          unformatted=$(gofmt -l cmd internal)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted" | sed 's/^/::error file=/; s/$/::not gofmt-formatted/'
+            exit 1
+          fi
+      - if: runner.os == 'Linux'
+        name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          "$(go env GOPATH)/bin/staticcheck" ./...
       - if: runner.os == 'Linux'
         run: go test -race ./...
       - run: go build -o meshbridge.exe ./cmd/meshbridge

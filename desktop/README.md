@@ -139,6 +139,9 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
   and the Playwright smoke tests always run axe-core 4.14.1 from the test-only copy in `test/vendor/` (MPL-2.0,
   pinned by sha256; `AXE_CORE` may name another copy of the same file). It is never part of a shipped bundle.
 - `npm test` in `frontend/` runs the `node --test` unit tests of the pure modules (`src/**/*.test.ts`).
+- `npm run format` in `frontend/` formats the React app, the browser host UI (`internal/webapp/ui`) and
+  `native_smoke.js` with Prettier; the build fails if a file is not formatted. Generated and vendored files are listed
+  in `.prettierignore`.
 - `npm run gallery` in `frontend/` builds the development-only component gallery (`src/gallery/`) into
   `frontend/dist-gallery/`, which the Wails build never embeds. It renders every design-system component of
   `src/ui/` (docs/ux/04-design-system.md §5) in every state with fixed data.

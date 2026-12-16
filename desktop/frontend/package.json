@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
-    "gallery": "tsc --noEmit && node build.mjs --gallery"
+    "gallery": "tsc --noEmit && node build.mjs --gallery",
+    "format": "prettier --write . ../native_smoke.js ../../internal/webapp/ui --ignore-path ../../.prettierignore",
+    "format:check": "prettier --check . ../native_smoke.js ../../internal/webapp/ui --ignore-path ../../.prettierignore"
   },
   "dependencies": {
     "maplibre-gl": "6.22.0",
@@ -19,6 +21,7 @@
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
     "esbuild": "0.25.12",
+    "prettier": "3.10.3",
     "typescript": "5.7.3"
   },
   "allowScripts": {

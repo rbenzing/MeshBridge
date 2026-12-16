@@ -27,6 +27,7 @@ try {
   try {
     if (Test-Path package-lock.json) { Invoke-Checked { npm ci --no-audit --no-fund } }
     else { Invoke-Checked { npm install --no-audit --no-fund } }
+    Invoke-Checked { npm run format:check }
     Invoke-Checked { npm run build }
     Invoke-Checked { npm test }
   } finally { Pop-Location }

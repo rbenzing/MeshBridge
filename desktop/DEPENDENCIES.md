@@ -3,7 +3,8 @@
 All versions are pinned exactly in `frontend/package.json` and locked in `frontend/package-lock.json`;
 `npm audit` reports 0 vulnerabilities (evidence logs). Every licence below is permissive and GPL-3.0-compatible
 (MIT, ISC, BSD-2-Clause, BSD-3-Clause; `@maplibre/mlt` is dual MIT OR Apache-2.0, and Apache-2.0 is GPL-3.0-compatible).
-Build-only tools: TypeScript 5.7.3 (Apache-2.0), esbuild 0.25.12 (MIT; its install script is denied).
+Build-only tools: TypeScript 5.7.3 (Apache-2.0), esbuild 0.25.12 (MIT; its install script is denied), Prettier 3.10.3
+(MIT; formats and checks the sources only).
 
 Vendored, not installed: the icon path data in `frontend/src/ui/icons.ts` is a generated subset of Lucide
 (lucide-static 1.90.0, ISC with MIT for Feather-derived icons; licence, provenance and the extraction script in

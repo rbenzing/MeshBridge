@@ -1,7 +1,53 @@
-.mb-info-button{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--color-text-secondary);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-standard),color var(--dur-fast) var(--ease-standard)}
-.mb-info-button:hover,.mb-info-button[aria-expanded=true]{background:var(--color-bg-hover);color:var(--color-text)}
+.mb-info-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+.mb-info-button:hover,
+.mb-info-button[aria-expanded='true'] {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
 /* Doubled class: .mb-floating resets the popover box and may load after this file. */
-.mb-info-popover.mb-floating{display:grid;gap:6px;max-width:min(360px,calc(100vw - 16px));padding:10px 12px;border-radius:var(--radius-md);background:var(--color-bg-raised);color:var(--color-text);box-shadow:var(--shadow-popover);font-size:var(--text-sm);line-height:var(--leading-normal);white-space:normal;overflow-wrap:anywhere;user-select:text;z-index:var(--z-tooltip)}
-.mb-info-popover.mb-floating[hidden]{display:none}
-.mb-info-popover p{margin:0}
-@media (forced-colors:active){.mb-info-button{border-color:ButtonBorder}.mb-info-popover.mb-floating{border:1px solid CanvasText}}
+.mb-info-popover.mb-floating {
+  display: grid;
+  gap: 6px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+  z-index: var(--z-tooltip);
+}
+.mb-info-popover.mb-floating[hidden] {
+  display: none;
+}
+.mb-info-popover p {
+  margin: 0;
+}
+@media (forced-colors: active) {
+  .mb-info-button {
+    border-color: ButtonBorder;
+  }
+  .mb-info-popover.mb-floating {
+    border: 1px solid CanvasText;
+  }
+}

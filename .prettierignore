@@ -1,0 +1,18 @@
+# Prettier formats the frontend sources only (`npm run format` in desktop/frontend); docs and evidence stay as written.
+*.md
+/docs/
+/desktop/evidence/
+
+# Generated or vendored: each has its own generator or upstream, and some are compared byte for byte.
+node_modules/
+/desktop/build/
+/desktop/frontend/dist/
+/desktop/frontend/dist-gallery/
+/desktop/frontend/wailsjs/
+/desktop/frontend/package-lock.json
+/desktop/frontend/src/config/catalog/meshtastic-sections.json
+/desktop/frontend/src/ui/icons.ts
+/internal/webapp/ui/observe.js
+/internal/webapp/ui/observe.css
+/internal/webapp/ui/maplibre-gl-worker.js
+/test/vendor/

@@ -1,82 +1,133 @@
 // Characterisation tests with the exact server texts (internal/session, internal/protocol, internal/transport).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isUnverified,isStale,needsKey,plainRefusal,writeOutcome,errorField,remoteError,bleProblem,remoteTimeoutSeconds} from './errors.ts';
+import {
+  isUnverified,
+  isStale,
+  needsKey,
+  plainRefusal,
+  writeOutcome,
+  errorField,
+  remoteError,
+  bleProblem,
+  remoteTimeoutSeconds,
+} from './errors.ts';
 
-test('isUnverified matches the session error and its wrapped forms only',()=>{
- assert.equal(isUnverified('written, unverified'),true); // internal/session/meshtastic_settings.go ErrUnverified
- assert.equal(isUnverified('config.position: written, unverified: radio did not reconnect'),true);
- assert.equal(isUnverified('Verified config.position'),false);
- assert.equal(isUnverified(''),false);
+test('isUnverified matches the session error and its wrapped forms only', () => {
+  assert.equal(isUnverified('written, unverified'), true); // internal/session/meshtastic_settings.go ErrUnverified
+  assert.equal(isUnverified('config.position: written, unverified: radio did not reconnect'), true);
+  assert.equal(isUnverified('Verified config.position'), false);
+  assert.equal(isUnverified(''), false);
 });
 
-test('needsKey matches both one-byte-key refusals',()=>{
- assert.equal(needsKey('enabling this channel with its stored key would make it unencrypted (one-byte key 0); set an explicit settings.psk (allowSecrets)'),true);
- assert.equal(needsKey('enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)'),true);
- assert.equal(needsKey('settings.psk must be exactly 0, 1, 16, 32 bytes (got 3)'),false);
+test('needsKey matches both one-byte-key refusals', () => {
+  assert.equal(
+    needsKey(
+      'enabling this channel with its stored key would make it unencrypted (one-byte key 0); set an explicit settings.psk (allowSecrets)',
+    ),
+    true,
+  );
+  assert.equal(
+    needsKey(
+      'enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)',
+    ),
+    true,
+  );
+  assert.equal(needsKey('settings.psk must be exactly 0, 1, 16, 32 bytes (got 3)'), false);
 });
 
-test('remoteError marks timeouts as unknown outcomes and passes other errors through',()=>{
- const e='no response from remote node before timeout'; // internal/protocol/meshcore/remote.go
- assert.equal(remoteError(e),`No response from remote node (timed out). The outcome is unknown; refresh before retrying. (${e})`);
- for(const t of ['context deadline exceeded','request timed out','Timeout'])assert.match(remoteError(t),/^No response from remote node/);
- assert.equal(remoteError('remote node rejected the login'),'remote node rejected the login');
- assert.equal(remoteTimeoutSeconds,160);
+test('remoteError marks timeouts as unknown outcomes and passes other errors through', () => {
+  const e = 'no response from remote node before timeout'; // internal/protocol/meshcore/remote.go
+  assert.equal(
+    remoteError(e),
+    `No response from remote node (timed out). The outcome is unknown; refresh before retrying. (${e})`,
+  );
+  for (const t of ['context deadline exceeded', 'request timed out', 'Timeout'])
+    assert.match(remoteError(t), /^No response from remote node/);
+  assert.equal(remoteError('remote node rejected the login'), 'remote node rejected the login');
+  assert.equal(remoteTimeoutSeconds, 160);
 });
 
-test('bleProblem classifies every internal/transport Bluetooth error',()=>{
- const cases:[string,string][]=[
-  ['Bluetooth pairing required or authentication failed; pair the radio in the operating system Bluetooth settings (enter the PIN there) and connect again','Pairing required'],
-  ['radio does not expose the expected firmware GATT profile','Firmware profile mismatch'],
-  ['GATT service not found','Firmware profile mismatch'],
-  ['GATT characteristic not found','Firmware profile mismatch'],
-  ['Bluetooth link lost','Bluetooth link lost'],
-  ['payload exceeds the Bluetooth write bound','Payload too large'],
-  ['radio sent a GATT value larger than the firmware frame bound; link closed','Payload too large'],
-  ['Bluetooth scan ended by the operating system (adapter off or unavailable): device not ready','Bluetooth adapter off or unavailable'],
-  ['Bluetooth operation timed out; outcome unknown and not retried; link closed','Bluetooth operation timed out'],
-  ['native Bluetooth is not supported on this operating system','Native Bluetooth unsupported'],
- ];
- for(const [error,title] of cases)assert.equal(bleProblem(error)?.title,title,error);
- assert.equal(bleProblem(undefined),undefined);
- assert.equal(bleProblem(''),undefined);
- assert.equal(bleProblem('serial port busy'),undefined);
+test('bleProblem classifies every internal/transport Bluetooth error', () => {
+  const cases: [string, string][] = [
+    [
+      'Bluetooth pairing required or authentication failed; pair the radio in the operating system Bluetooth settings (enter the PIN there) and connect again',
+      'Pairing required',
+    ],
+    ['radio does not expose the expected firmware GATT profile', 'Firmware profile mismatch'],
+    ['GATT service not found', 'Firmware profile mismatch'],
+    ['GATT characteristic not found', 'Firmware profile mismatch'],
+    ['Bluetooth link lost', 'Bluetooth link lost'],
+    ['payload exceeds the Bluetooth write bound', 'Payload too large'],
+    ['radio sent a GATT value larger than the firmware frame bound; link closed', 'Payload too large'],
+    [
+      'Bluetooth scan ended by the operating system (adapter off or unavailable): device not ready',
+      'Bluetooth adapter off or unavailable',
+    ],
+    ['Bluetooth operation timed out; outcome unknown and not retried; link closed', 'Bluetooth operation timed out'],
+    ['native Bluetooth is not supported on this operating system', 'Native Bluetooth unsupported'],
+  ];
+  for (const [error, title] of cases) assert.equal(bleProblem(error)?.title, title, error);
+  assert.equal(bleProblem(undefined), undefined);
+  assert.equal(bleProblem(''), undefined);
+  assert.equal(bleProblem('serial port busy'), undefined);
 });
 
-test('isStale matches the three refusals that ask for a fresh read',()=>{
- // internal/session/meshtastic_settings.go: expected value, revision and identity checks; nothing was written.
- for(const e of ['hop_limit changed since it was read; refresh before editing','settings changed or radio reconnected; refresh before editing','radio identity changed; refresh before editing'])
-  assert.equal(isStale(e),true,e);
- assert.equal(isStale('hop_limit must be 1–7'),false);
+test('isStale matches the three refusals that ask for a fresh read', () => {
+  // internal/session/meshtastic_settings.go: expected value, revision and identity checks; nothing was written.
+  for (const e of [
+    'hop_limit changed since it was read; refresh before editing',
+    'settings changed or radio reconnected; refresh before editing',
+    'radio identity changed; refresh before editing',
+  ])
+    assert.equal(isStale(e), true, e);
+  assert.equal(isStale('hop_limit must be 1–7'), false);
 });
 
-test('writeOutcome: unverified before stale before needs-key; anything else is refused',()=>{
- assert.equal(writeOutcome('written, unverified: readback failed: link closed'),'unverified');
- assert.equal(writeOutcome('written, unverified: radio rebooting/unreachable (timeout); read the settings after the radio reconnects and do not retry blindly'),'unverified');
- assert.equal(writeOutcome('settings changed or radio reconnected; refresh before editing'),'stale');
- assert.equal(writeOutcome('enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)'),'needs-key');
- assert.equal(writeOutcome('hop_limit must be 1–7'),'refused');
- assert.equal(writeOutcome('expected current value of hop_limit required'),'refused');
+test('writeOutcome: unverified before stale before needs-key; anything else is refused', () => {
+  assert.equal(writeOutcome('written, unverified: readback failed: link closed'), 'unverified');
+  assert.equal(
+    writeOutcome(
+      'written, unverified: radio rebooting/unreachable (timeout); read the settings after the radio reconnects and do not retry blindly',
+    ),
+    'unverified',
+  );
+  assert.equal(writeOutcome('settings changed or radio reconnected; refresh before editing'), 'stale');
+  assert.equal(
+    writeOutcome(
+      'enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)',
+    ),
+    'needs-key',
+  );
+  assert.equal(writeOutcome('hop_limit must be 1–7'), 'refused');
+  assert.equal(writeOutcome('expected current value of hop_limit required'), 'refused');
 });
 
-test('errorField finds the field a server message starts with, preferring the longest path',()=>{
- const paths=['settings.psk','settings.name','hop_limit','hop'];
- assert.equal(errorField('hop_limit must be 1–7',paths),'hop_limit');
- assert.equal(errorField('settings.psk must be exactly 0, 1, 16, 32 bytes (got 3)',paths),'settings.psk');
- assert.equal(errorField('hop_limit: whole numbers only',paths),'hop_limit');
- assert.equal(errorField('hop_limit changed since it was read; refresh before editing',paths),'hop_limit');
- assert.equal(errorField('settings changed or radio reconnected; refresh before editing',paths),undefined);
- assert.equal(errorField('expected current value of hop_limit required',paths),undefined);
- assert.equal(errorField('hop_limits must be set',paths),undefined);
+test('errorField finds the field a server message starts with, preferring the longest path', () => {
+  const paths = ['settings.psk', 'settings.name', 'hop_limit', 'hop'];
+  assert.equal(errorField('hop_limit must be 1–7', paths), 'hop_limit');
+  assert.equal(errorField('settings.psk must be exactly 0, 1, 16, 32 bytes (got 3)', paths), 'settings.psk');
+  assert.equal(errorField('hop_limit: whole numbers only', paths), 'hop_limit');
+  assert.equal(errorField('hop_limit changed since it was read; refresh before editing', paths), 'hop_limit');
+  assert.equal(errorField('settings changed or radio reconnected; refresh before editing', paths), undefined);
+  assert.equal(errorField('expected current value of hop_limit required', paths), undefined);
+  assert.equal(errorField('hop_limits must be set', paths), undefined);
 });
 
-test('plainRefusal words the two refusals that name raw fields and keeps every other text',()=>{
- const public1='enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)';
- const none='enabling this channel with its stored key would make it unencrypted (one-byte key 0); set an explicit settings.psk (allowSecrets)';
- assert.match(plainRefusal(public1),/publicly known default key\. Set a key of your own/);
- assert.match(plainRefusal(none),/leave it unencrypted\. Set a key of your own/);
- for(const e of [public1,none])assert.ok(!/settings\.psk|allowSecrets/.test(plainRefusal(e)),e);
- assert.match(plainRefusal('hop_limit changed since it was read; refresh before editing'),/changed on the radio after you read it/);
- assert.ok(!plainRefusal('settings changed or radio reconnected; refresh before editing').includes('refresh before editing'));
- assert.equal(plainRefusal('radio identity changed'),'radio identity changed');
+test('plainRefusal words the two refusals that name raw fields and keeps every other text', () => {
+  const public1 =
+    'enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)';
+  const none =
+    'enabling this channel with its stored key would make it unencrypted (one-byte key 0); set an explicit settings.psk (allowSecrets)';
+  assert.match(plainRefusal(public1), /publicly known default key\. Set a key of your own/);
+  assert.match(plainRefusal(none), /leave it unencrypted\. Set a key of your own/);
+  for (const e of [public1, none]) assert.ok(!/settings\.psk|allowSecrets/.test(plainRefusal(e)), e);
+  assert.match(
+    plainRefusal('hop_limit changed since it was read; refresh before editing'),
+    /changed on the radio after you read it/,
+  );
+  assert.ok(
+    !plainRefusal('settings changed or radio reconnected; refresh before editing').includes('refresh before editing'),
+  );
+  assert.equal(plainRefusal('radio identity changed'), 'radio identity changed');
 });

@@ -3,583 +3,1219 @@
 // through the real React UI, the real Wails binding and the real Go core, against
 // isolated simulator radios. Only the OS prompt windows are scripted (see smoke_enabled.go).
 (async () => {
- const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
- let current = 'start';
- const step = name => { current = name; window.runtime.EventsEmit('meshbridge:native-smoke-step', name); };
- const wait = async (name, fn, ms=15000) => {
-  const until = Date.now()+ms;
-  while (Date.now()<until) { const value=await fn();if(value)return value;await sleep(100); }
-  throw new Error('Timeout: '+name);
- };
- const visible = e => e.getClientRects().length>0 && !e.closest('[hidden]');
- const button = (name,root=document) => [...root.querySelectorAll('button')].find(e=>visible(e)&&e.textContent.trim()===name&&!e.disabled&&!e.closest('fieldset:disabled'));
- // Let React commit the busy state before the next lookup, so no click lands on a stale enabled button.
- const click = async (name,root=document) => {(await wait('button '+name,()=>button(name,root))).click();await sleep(150);};
- const field = (name,root=document) => [...root.querySelectorAll('label')].find(e=>visible(e)&&e.firstChild?.textContent.trim()===name)?.querySelector('input,textarea,select');
- const check = (name,root=document) => [...root.querySelectorAll('label.check')].find(e=>visible(e)&&e.textContent.trim()===name)?.querySelector('input');
- const fill = async (name,value,root=document) => {
-  const e=await wait('field '+name,()=>{const f=field(name,root);return f&&!f.disabled&&!f.closest('fieldset:disabled')&&f});
-  const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto,'value').set.call(e,String(value));
-  e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));
-  await sleep(80);
- };
- const setCheck = async (name,value,root=document) => {
-  const e=await wait('checkbox '+name,()=>{const f=check(name,root);return f&&!f.disabled&&!f.closest('fieldset:disabled')&&f});
-  if(e.checked!==value)e.click();
-  await wait('checkbox state '+name,()=>check(name,root)?.checked===value);
- };
- // Configuration page (S5b): settings are .mb-row rows driven by their label; edits are drafts that are reviewed in a
- // dialog and applied from there. These helpers speak only what a user sees: tabs, row labels, the review dialog.
- const cfgRow = label => [...document.querySelectorAll('.mb-row')].find(r=>visible(r)&&r.querySelector('.mb-row__label')?.textContent.trim()===label);
- const cfgControl = label => { const l=cfgRow(label)?.querySelector('label.mb-row__label'); return l&&document.getElementById(l.htmlFor); };
- const cfgTab = async name => { const t=await wait('tab '+name,()=>[...document.querySelectorAll('[role=tab]')].find(e=>visible(e)&&e.textContent.trim().startsWith(name))); t.click(); await wait('tab selected '+name,()=>t.getAttribute('aria-selected')==='true'); };
- const cfgSet = async (label,value) => {
-  const e=await wait('row '+label,()=>{const c=cfgControl(label);return c&&c.getAttribute('aria-disabled')!=='true'&&!c.disabled&&c});
-  if(e.getAttribute('role')==='switch'){ if((e.getAttribute('aria-checked')==='true')!==value)e.click(); }
-  else{
-   const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
-   Object.getOwnPropertyDescriptor(proto,'value').set.call(e,String(value));
-   e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));
-  }
-  await sleep(100);
- };
- const cfgValue = label => cfgControl(label)?.value;
- const byAria = (name,root=document) => [...root.querySelectorAll('button')].find(e=>visible(e)&&e.getAttribute('aria-label')===name&&!e.disabled);
- const reviewDialog = () => [...document.querySelectorAll('dialog[open]')].find(visible);
- // Opens the review of every unsent change; returns the dialog.
- const openReview = async () => { await click('Review and apply…'); return wait('review dialog',()=>reviewDialog()); };
- const applyButton = dlg => [...dlg.querySelectorAll('button')].find(e=>visible(e)&&/^Apply \d+ changes?$/.test(e.textContent.trim()));
- // Acknowledges what the review asks for (restarts, conflicts), applies, and waits for the dialog to finish with every unit
- // verified. Returns the review's text from before it was applied.
- const applyAll = async (ms=30000) => {
-  const dlg=await openReview(),text=dlg.textContent;
-  for(const c of dlg.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();
-  await sleep(150);(await wait('Apply enabled',()=>{const b=applyButton(dlg);return b&&!b.getAttribute('aria-disabled')&&!b.disabled&&b})).click();
-  await wait('review finished',()=>dlg.textContent.includes('Verified')&&!applyButton(dlg),ms);
-  await click('Close',dlg);await wait('review closed',()=>!reviewDialog());
-  return text;
- };
- const cfgReady = () => wait('configuration loaded',()=>cfgValue('Long name'),30000);
- const closeSlideOut = async () => { await click('Close',document.querySelector('.mb-slideout'));await wait('slide-out closed',()=>!document.querySelector('.mb-slideout')); };
- const section = title => [...document.querySelectorAll('section')].find(e=>visible(e)&&e.querySelector('h1,h2,h3')?.textContent.trim()===title);
- const contains = (title, str) => section(title)?.textContent.includes(str);
- const waitIn = (title, str) => wait(`${title}: ${str}`, ()=>contains(title, str));
- // The app-wide alert (errors from any page's action) sits above the pages.
- const alertText = () => document.querySelector('.shell-content>p.error[role=alert]')?.textContent||'';
- const scripted = name => window.go.main.SmokeControl[name]();
- const consoleText = () => document.querySelector('[aria-label="Radio console"]')?.textContent||'';
- // Sidebar pages (S4a shell); a page keeps its state while another is shown.
- const page = name => click(name, document.querySelector('nav[aria-label="Pages"]'));
- // The radio switcher (docs/ux/03 §4.1): the selected radio is named on its button; the list opens on a click.
- const activeRadio = () => document.querySelector('.shell-switcher-trigger .shell-switcher-name')?.textContent;
- const radioOptions = () => [...document.querySelectorAll('.shell-switcher-option')].map(o=>o.dataset.radio);
- const openSwitcher = async () => { document.querySelector('.shell-switcher-trigger').click(); await wait('radio list',()=>document.querySelector('[role=listbox][aria-label="Radio sessions"]')); };
- const closeSwitcher = async () => { document.querySelector('[role=dialog][aria-label="Switch radio"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await wait('radio list closed',()=>!document.querySelector('[aria-label="Radio sessions"]')); };
- const radio = async id => { await openSwitcher(); const o=document.querySelector(`.shell-switcher-option[data-radio="${id}"]`); if(!o)throw Error('radio not listed: '+id); o.click(); await wait('radio '+id,()=>activeRadio()===id); };
- const passphrase = 'native-smoke-passphrase-0123';
- const errors=[];const record=e=>errors.push(String(e.message||e.reason||e));
- window.addEventListener('error',record);window.addEventListener('unhandledrejection',record);
- // A person using this window changes what the script sees. The script's own events are never trusted, so a trusted one is
- // real input: a failure names it (what was clicked or that a key was pressed, not which key).
- const outside=[];const recordInput=e=>{if(e.isTrusted&&outside.length<20)outside.push(`${e.type==='keydown'?'key press':`click on "${e.target.closest?.('button,a,label,input,select')?.textContent.trim().slice(0,40)??''}"`} in "${current}"`);};
- window.addEventListener('pointerdown',recordInput,true);window.addEventListener('keydown',recordInput,true);
- try {
-  await wait('native binding',()=>{const d=window.go?.main?.Desktop;return d?.Request&&d.Confirm&&d.OpenBackup&&d.GetPreferences&&d.SetPreferences&&d.SetCloseGuard&&window.go.main.SmokeControl?.DeclineNext&&window.runtime?.EventsEmit&&window.runtime.Quit;});
-  step('version');
-  const version=JSON.parse(await window.go.main.Desktop.Request('version','default','')).version;
-  await wait('version render',()=>document.querySelector('.shell-status')?.textContent.includes('v'+version)&&document.querySelector('.shell-brand')?.textContent.trim()==='MeshBridge');
-
-  step('preferences, window theme and close guard');
-  const desktop=window.go.main.Desktop;
-  if(!['dark','light'].includes(document.documentElement.dataset.theme))throw Error('Theme not applied before the app rendered');
-  if(await desktop.GetPreferences()!=='{}')throw Error('Fresh preferences are not empty: '+await desktop.GetPreferences());
-  await desktop.SetPreferences(JSON.stringify({version:1,theme:'light',experienceLevel:'advanced',lastRadio:'default',lastByRadio:{default:{page:'overview',tab:''}}}));
-  const savedPrefs=JSON.parse(await desktop.GetPreferences());
-  if(savedPrefs.theme!=='light'||savedPrefs.experienceLevel!=='advanced'||'window' in savedPrefs)throw Error('Preferences round trip: '+JSON.stringify(savedPrefs));
-  for(const bad of [{version:1,window:{x:0,y:0,width:900,height:700,maximised:false}},{version:1,theme:'blue'},{version:1,secret:'x'}]){
-   let refused=false;try{await desktop.SetPreferences(JSON.stringify(bad));}catch{refused=true;}
-   if(!refused)throw Error('Invalid preferences accepted: '+JSON.stringify(bad));
-  }
-  // Restore what the renderer loaded ('{}', the defaults): its own saves build on that copy, not on this direct write.
-  await desktop.SetPreferences(JSON.stringify({version:1}));
-  // A guarded quit asks first; answering No keeps the window (and this script) running.
-  const guard='Native smoke: 1 unsaved change will be lost.';
-  await desktop.SetCloseGuard(guard);await scripted('DeclineNext');window.runtime.Quit();
-  const asked=guard+'\n\nQuit anyway?';let prompt='';
-  for(const until=Date.now()+15000;Date.now()<until&&(prompt=await window.go.main.SmokeControl.LastPrompt())!==asked;)await sleep(100);
-  if(prompt!==asked)throw Error('Close guard prompt: '+prompt);
-  await desktop.SetCloseGuard('');
-
-  step('theme from the command palette');
-  // Chosen the way a user does (Ctrl+K, search, Enter); the restart check reads the theme this saves.
-  const command = async (query,label) => {
-   document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));
-   const input=await wait('command palette',()=>document.querySelector('[role=combobox][aria-label="Search commands, pages and settings"]'));
-   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,query);input.dispatchEvent(new Event('input',{bubbles:true}));
-   await wait('command '+label,()=>document.getElementById(input.getAttribute('aria-activedescendant')??'')?.textContent.includes(label));
-   input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-   await wait('command palette closed',()=>!document.querySelector('[role=combobox][aria-label="Search commands, pages and settings"]'));
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let current = 'start';
+  const step = (name) => {
+    current = name;
+    window.runtime.EventsEmit('meshbridge:native-smoke-step', name);
   };
-  const storedTheme = async () => JSON.parse(await desktop.GetPreferences()).theme;
-  await command('dark theme','Use the dark theme');
-  await wait('dark theme applied and saved',async()=>document.documentElement.dataset.theme==='dark'&&await storedTheme()==='dark');
-  await command('system theme','Use the system theme');
-  await wait('system theme saved',async()=>await storedTheme()==='system');
+  const wait = async (name, fn, ms = 15000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      const value = await fn();
+      if (value) return value;
+      await sleep(100);
+    }
+    throw new Error('Timeout: ' + name);
+  };
+  const visible = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
+  const button = (name, root = document) =>
+    [...root.querySelectorAll('button')].find(
+      (e) => visible(e) && e.textContent.trim() === name && !e.disabled && !e.closest('fieldset:disabled'),
+    );
+  // Let React commit the busy state before the next lookup, so no click lands on a stale enabled button.
+  const click = async (name, root = document) => {
+    (await wait('button ' + name, () => button(name, root))).click();
+    await sleep(150);
+  };
+  const field = (name, root = document) =>
+    [...root.querySelectorAll('label')]
+      .find((e) => visible(e) && e.firstChild?.textContent.trim() === name)
+      ?.querySelector('input,textarea,select');
+  const check = (name, root = document) =>
+    [...root.querySelectorAll('label.check')]
+      .find((e) => visible(e) && e.textContent.trim() === name)
+      ?.querySelector('input');
+  const fill = async (name, value, root = document) => {
+    const e = await wait('field ' + name, () => {
+      const f = field(name, root);
+      return f && !f.disabled && !f.closest('fieldset:disabled') && f;
+    });
+    const proto =
+      e.tagName === 'SELECT'
+        ? HTMLSelectElement.prototype
+        : e.tagName === 'TEXTAREA'
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, String(value));
+    e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    await sleep(80);
+  };
+  const setCheck = async (name, value, root = document) => {
+    const e = await wait('checkbox ' + name, () => {
+      const f = check(name, root);
+      return f && !f.disabled && !f.closest('fieldset:disabled') && f;
+    });
+    if (e.checked !== value) e.click();
+    await wait('checkbox state ' + name, () => check(name, root)?.checked === value);
+  };
+  // Configuration page (S5b): settings are .mb-row rows driven by their label; edits are drafts that are reviewed in a
+  // dialog and applied from there. These helpers speak only what a user sees: tabs, row labels, the review dialog.
+  const cfgRow = (label) =>
+    [...document.querySelectorAll('.mb-row')].find(
+      (r) => visible(r) && r.querySelector('.mb-row__label')?.textContent.trim() === label,
+    );
+  const cfgControl = (label) => {
+    const l = cfgRow(label)?.querySelector('label.mb-row__label');
+    return l && document.getElementById(l.htmlFor);
+  };
+  const cfgTab = async (name) => {
+    const t = await wait('tab ' + name, () =>
+      [...document.querySelectorAll('[role=tab]')].find((e) => visible(e) && e.textContent.trim().startsWith(name)),
+    );
+    t.click();
+    await wait('tab selected ' + name, () => t.getAttribute('aria-selected') === 'true');
+  };
+  const cfgSet = async (label, value) => {
+    const e = await wait('row ' + label, () => {
+      const c = cfgControl(label);
+      return c && c.getAttribute('aria-disabled') !== 'true' && !c.disabled && c;
+    });
+    if (e.getAttribute('role') === 'switch') {
+      if ((e.getAttribute('aria-checked') === 'true') !== value) e.click();
+    } else {
+      const proto = e.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, String(value));
+      e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    }
+    await sleep(100);
+  };
+  const cfgValue = (label) => cfgControl(label)?.value;
+  const byAria = (name, root = document) =>
+    [...root.querySelectorAll('button')].find(
+      (e) => visible(e) && e.getAttribute('aria-label') === name && !e.disabled,
+    );
+  const reviewDialog = () => [...document.querySelectorAll('dialog[open]')].find(visible);
+  // Opens the review of every unsent change; returns the dialog.
+  const openReview = async () => {
+    await click('Review and apply…');
+    return wait('review dialog', () => reviewDialog());
+  };
+  const applyButton = (dlg) =>
+    [...dlg.querySelectorAll('button')].find((e) => visible(e) && /^Apply \d+ changes?$/.test(e.textContent.trim()));
+  // Acknowledges what the review asks for (restarts, conflicts), applies, and waits for the dialog to finish with every unit
+  // verified. Returns the review's text from before it was applied.
+  const applyAll = async (ms = 30000) => {
+    const dlg = await openReview(),
+      text = dlg.textContent;
+    for (const c of dlg.querySelectorAll('input[type=checkbox]')) if (!c.checked) c.click();
+    await sleep(150);
+    (
+      await wait('Apply enabled', () => {
+        const b = applyButton(dlg);
+        return b && !b.getAttribute('aria-disabled') && !b.disabled && b;
+      })
+    ).click();
+    await wait('review finished', () => dlg.textContent.includes('Verified') && !applyButton(dlg), ms);
+    await click('Close', dlg);
+    await wait('review closed', () => !reviewDialog());
+    return text;
+  };
+  const cfgReady = () => wait('configuration loaded', () => cfgValue('Long name'), 30000);
+  const closeSlideOut = async () => {
+    await click('Close', document.querySelector('.mb-slideout'));
+    await wait('slide-out closed', () => !document.querySelector('.mb-slideout'));
+  };
+  const section = (title) =>
+    [...document.querySelectorAll('section')].find(
+      (e) => visible(e) && e.querySelector('h1,h2,h3')?.textContent.trim() === title,
+    );
+  const contains = (title, str) => section(title)?.textContent.includes(str);
+  const waitIn = (title, str) => wait(`${title}: ${str}`, () => contains(title, str));
+  // The app-wide alert (errors from any page's action) sits above the pages.
+  const alertText = () => document.querySelector('.shell-content>p.error[role=alert]')?.textContent || '';
+  const scripted = (name) => window.go.main.SmokeControl[name]();
+  const consoleText = () => document.querySelector('[aria-label="Radio console"]')?.textContent || '';
+  // Sidebar pages (S4a shell); a page keeps its state while another is shown.
+  const page = (name) => click(name, document.querySelector('nav[aria-label="Pages"]'));
+  // The radio switcher (docs/ux/03 §4.1): the selected radio is named on its button; the list opens on a click.
+  const activeRadio = () => document.querySelector('.shell-switcher-trigger .shell-switcher-name')?.textContent;
+  const radioOptions = () => [...document.querySelectorAll('.shell-switcher-option')].map((o) => o.dataset.radio);
+  const openSwitcher = async () => {
+    document.querySelector('.shell-switcher-trigger').click();
+    await wait('radio list', () => document.querySelector('[role=listbox][aria-label="Radio sessions"]'));
+  };
+  const closeSwitcher = async () => {
+    document
+      .querySelector('[role=dialog][aria-label="Switch radio"]')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait('radio list closed', () => !document.querySelector('[aria-label="Radio sessions"]'));
+  };
+  const radio = async (id) => {
+    await openSwitcher();
+    const o = document.querySelector(`.shell-switcher-option[data-radio="${id}"]`);
+    if (!o) throw Error('radio not listed: ' + id);
+    o.click();
+    await wait('radio ' + id, () => activeRadio() === id);
+  };
+  const passphrase = 'native-smoke-passphrase-0123';
+  const errors = [];
+  const record = (e) => errors.push(String(e.message || e.reason || e));
+  window.addEventListener('error', record);
+  window.addEventListener('unhandledrejection', record);
+  // A person using this window changes what the script sees. The script's own events are never trusted, so a trusted one is
+  // real input: a failure names it (what was clicked or that a key was pressed, not which key).
+  const outside = [];
+  const recordInput = (e) => {
+    if (e.isTrusted && outside.length < 20)
+      outside.push(
+        `${e.type === 'keydown' ? 'key press' : `click on "${e.target.closest?.('button,a,label,input,select')?.textContent.trim().slice(0, 40) ?? ''}"`} in "${current}"`,
+      );
+  };
+  window.addEventListener('pointerdown', recordInput, true);
+  window.addEventListener('keydown', recordInput, true);
+  try {
+    await wait('native binding', () => {
+      const d = window.go?.main?.Desktop;
+      return (
+        d?.Request &&
+        d.Confirm &&
+        d.OpenBackup &&
+        d.GetPreferences &&
+        d.SetPreferences &&
+        d.SetCloseGuard &&
+        window.go.main.SmokeControl?.DeclineNext &&
+        window.runtime?.EventsEmit &&
+        window.runtime.Quit
+      );
+    });
+    step('version');
+    const version = JSON.parse(await window.go.main.Desktop.Request('version', 'default', '')).version;
+    await wait(
+      'version render',
+      () =>
+        document.querySelector('.shell-status')?.textContent.includes('v' + version) &&
+        document.querySelector('.shell-brand')?.textContent.trim() === 'MeshBridge',
+    );
 
-  step('raw console');
-  await click('Connect');await wait('connected',()=>document.querySelector('#status')?.textContent==='Connected');
-  await page('Diagnostics');await fill('Input','native-raw-smoke');await click('Send');
-  await wait('raw echo',()=>consoleText().includes('[RX] native-raw-smoke'));
-  await setCheck('Hex view',true);await wait('hex view',()=>consoleText().includes('[RX] 6e61746976652d7261772d736d6f6b65'));
-  await setCheck('Hex view',false);await wait('text view',()=>consoleText().includes('[RX] native-raw-smoke'));
+    step('preferences, window theme and close guard');
+    const desktop = window.go.main.Desktop;
+    if (!['dark', 'light'].includes(document.documentElement.dataset.theme))
+      throw Error('Theme not applied before the app rendered');
+    if ((await desktop.GetPreferences()) !== '{}')
+      throw Error('Fresh preferences are not empty: ' + (await desktop.GetPreferences()));
+    await desktop.SetPreferences(
+      JSON.stringify({
+        version: 1,
+        theme: 'light',
+        experienceLevel: 'advanced',
+        lastRadio: 'default',
+        lastByRadio: { default: { page: 'overview', tab: '' } },
+      }),
+    );
+    const savedPrefs = JSON.parse(await desktop.GetPreferences());
+    if (savedPrefs.theme !== 'light' || savedPrefs.experienceLevel !== 'advanced' || 'window' in savedPrefs)
+      throw Error('Preferences round trip: ' + JSON.stringify(savedPrefs));
+    for (const bad of [
+      { version: 1, window: { x: 0, y: 0, width: 900, height: 700, maximised: false } },
+      { version: 1, theme: 'blue' },
+      { version: 1, secret: 'x' },
+    ]) {
+      let refused = false;
+      try {
+        await desktop.SetPreferences(JSON.stringify(bad));
+      } catch {
+        refused = true;
+      }
+      if (!refused) throw Error('Invalid preferences accepted: ' + JSON.stringify(bad));
+    }
+    // Restore what the renderer loaded ('{}', the defaults): its own saves build on that copy, not on this direct write.
+    await desktop.SetPreferences(JSON.stringify({ version: 1 }));
+    // A guarded quit asks first; answering No keeps the window (and this script) running.
+    const guard = 'Native smoke: 1 unsaved change will be lost.';
+    await desktop.SetCloseGuard(guard);
+    await scripted('DeclineNext');
+    window.runtime.Quit();
+    const asked = guard + '\n\nQuit anyway?';
+    let prompt = '';
+    for (
+      const until = Date.now() + 15000;
+      Date.now() < until && (prompt = await window.go.main.SmokeControl.LastPrompt()) !== asked;
+    )
+      await sleep(100);
+    if (prompt !== asked) throw Error('Close guard prompt: ' + prompt);
+    await desktop.SetCloseGuard('');
 
-  step('console export via native save dialog');
-  await click('Export log');await waitIn('Raw console','Console log exported');
-  await scripted('ReuseNext');await click('Export log');await wait('overwrite refused',()=>alertText().includes('choose a new export file'));
-  await scripted('CancelNext');await click('Export log');await waitIn('Raw console','Export cancelled');
+    step('theme from the command palette');
+    // Chosen the way a user does (Ctrl+K, search, Enter); the restart check reads the theme this saves.
+    const command = async (query, label) => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      const input = await wait('command palette', () =>
+        document.querySelector('[role=combobox][aria-label="Search commands, pages and settings"]'),
+      );
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, query);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait('command ' + label, () =>
+        document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent.includes(label),
+      );
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await wait(
+        'command palette closed',
+        () => !document.querySelector('[role=combobox][aria-label="Search commands, pages and settings"]'),
+      );
+    };
+    const storedTheme = async () => JSON.parse(await desktop.GetPreferences()).theme;
+    await command('dark theme', 'Use the dark theme');
+    await wait(
+      'dark theme applied and saved',
+      async () => document.documentElement.dataset.theme === 'dark' && (await storedTheme()) === 'dark',
+    );
+    await command('system theme', 'Use the system theme');
+    await wait('system theme saved', async () => (await storedTheme()) === 'system');
 
-  step('second radio and profile');
-  await page('Radios');await fill('New radio ID','second');await click('Add radio');
-  await wait('second radio',()=>activeRadio()==='second');
-  await wait('isolated console',()=>document.querySelector('[aria-label="Radio console"]')&&!consoleText().includes('native-raw-smoke'));
-  await fill('Protocol','meshtastic');await fill('Address','smoke-mt');await setCheck('Auto reconnect',true);
-  await fill('Profile name','native-smoke-profile');await click('Save profile');
-  await wait('profile saved',()=>field('Saved profile')?.value==='native-smoke-profile');
+    step('raw console');
+    await click('Connect');
+    await wait('connected', () => document.querySelector('#status')?.textContent === 'Connected');
+    await page('Diagnostics');
+    await fill('Input', 'native-raw-smoke');
+    await click('Send');
+    await wait('raw echo', () => consoleText().includes('[RX] native-raw-smoke'));
+    await setCheck('Hex view', true);
+    await wait('hex view', () => consoleText().includes('[RX] 6e61746976652d7261772d736d6f6b65'));
+    await setCheck('Hex view', false);
+    await wait('text view', () => consoleText().includes('[RX] native-raw-smoke'));
 
-  step('meshtastic chat');
-  await click('Connect');await page('Messages');
-  await waitIn('Meshtastic chat','Synchronized');
-  await waitIn('Meshtastic chat','Demo peer');
-  await fill('Message','native-chat-smoke',section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
-  await waitIn('Meshtastic chat','Echo: native-chat-smoke');
-  // Delivery outcomes from the simulator's routing: destination ACK, implicit relay ACK (unconfirmed), routing failure.
-  for (const [dest,text,cls] of [['87654321','acknowledged by destination','status-delivered'],['0d15ea5e','relayed (implicit acknowledgment; delivery unconfirmed)','status-unconfirmed'],['0badc0de','routing failed: MAX_RETRANSMIT','status-failed']]) {
-   await fill('Destination',dest,section('Meshtastic chat'));await fill('Message','dlv-'+dest,section('Meshtastic chat'));await click('Send',section('Meshtastic chat'));
-   await wait('delivery '+dest,()=>[...section('Meshtastic chat').querySelectorAll('[role=listitem]')].some(r=>r.textContent.includes('dlv-'+dest)&&r.querySelector('.'+cls)?.textContent===text),30000);
+    step('console export via native save dialog');
+    await click('Export log');
+    await waitIn('Raw console', 'Console log exported');
+    await scripted('ReuseNext');
+    await click('Export log');
+    await wait('overwrite refused', () => alertText().includes('choose a new export file'));
+    await scripted('CancelNext');
+    await click('Export log');
+    await waitIn('Raw console', 'Export cancelled');
+
+    step('second radio and profile');
+    await page('Radios');
+    await fill('New radio ID', 'second');
+    await click('Add radio');
+    await wait('second radio', () => activeRadio() === 'second');
+    await wait(
+      'isolated console',
+      () => document.querySelector('[aria-label="Radio console"]') && !consoleText().includes('native-raw-smoke'),
+    );
+    await fill('Protocol', 'meshtastic');
+    await fill('Address', 'smoke-mt');
+    await setCheck('Auto reconnect', true);
+    await fill('Profile name', 'native-smoke-profile');
+    await click('Save profile');
+    await wait('profile saved', () => field('Saved profile')?.value === 'native-smoke-profile');
+
+    step('meshtastic chat');
+    await click('Connect');
+    await page('Messages');
+    await waitIn('Meshtastic chat', 'Synchronized');
+    await waitIn('Meshtastic chat', 'Demo peer');
+    await fill('Message', 'native-chat-smoke', section('Meshtastic chat'));
+    await click('Send', section('Meshtastic chat'));
+    await waitIn('Meshtastic chat', 'Echo: native-chat-smoke');
+    // Delivery outcomes from the simulator's routing: destination ACK, implicit relay ACK (unconfirmed), routing failure.
+    for (const [dest, text, cls] of [
+      ['87654321', 'acknowledged by destination', 'status-delivered'],
+      ['0d15ea5e', 'relayed (implicit acknowledgment; delivery unconfirmed)', 'status-unconfirmed'],
+      ['0badc0de', 'routing failed: MAX_RETRANSMIT', 'status-failed'],
+    ]) {
+      await fill('Destination', dest, section('Meshtastic chat'));
+      await fill('Message', 'dlv-' + dest, section('Meshtastic chat'));
+      await click('Send', section('Meshtastic chat'));
+      await wait(
+        'delivery ' + dest,
+        () =>
+          [...section('Meshtastic chat').querySelectorAll('[role=listitem]')].some(
+            (r) => r.textContent.includes('dlv-' + dest) && r.querySelector('.' + cls)?.textContent === text,
+          ),
+        30000,
+      );
+    }
+    await fill('Destination', 'ffffffff', section('Meshtastic chat'));
+
+    step('history, search and export');
+    const history = 'Persistent chat & outbox';
+    await waitIn(history, 'Echo: native-chat-smoke');
+    await fill('Search', 'no-such-message-text');
+    await wait('search filters', () => !contains(history, 'Echo: native-chat-smoke'));
+    await fill('Search', '');
+    await waitIn(history, 'Echo: native-chat-smoke');
+    await click('Mark page read');
+    await waitIn(history, '0 unread in this radio session');
+    await click('Export page JSON');
+    await waitIn(history, 'History page exported');
+
+    step('offline outbox and explicit release');
+    await page('Radios');
+    await click('Disconnect');
+    await page('Messages');
+    await waitIn(history, 'offline / not synchronized');
+    await fill('Message', 'native-offline-draft', section(history));
+    await click('Save to outbox', section(history));
+    await waitIn(history, 'native-offline-draft');
+    await page('Radios');
+    await click('Connect');
+    await page('Messages');
+    await waitIn(history, 'connected and synchronized');
+    await scripted('DeclineNext');
+    await click('Release to radio');
+    await sleep(600);
+    if (contains(history, 'Echo: native-offline-draft') || !button('Release to radio'))
+      throw Error('Declined release still transmitted');
+    await click('Release to radio');
+    await waitIn(history, 'Echo: native-offline-draft');
+
+    step('meshtastic settings: direct channel write and secrets');
+    await page('Configuration');
+    await cfgReady();
+    // Channels are a list; a slot opens in a slide-out with the same rows as every other panel.
+    await cfgTab('Channels');
+    await wait('channel list', () =>
+      document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('Primary'),
+    );
+    // Direct write: rename the primary channel (firmware saves channels without a reboot).
+    await click('Edit', document.querySelector('[aria-label="Channel slots"] li:nth-child(1)'));
+    await cfgSet('Name', 'smoke-ch');
+    let review = await applyAll(),
+      dlg;
+    if (/restart/i.test(review)) throw Error('Direct channel write asked for a restart: ' + review);
+    if (!review.includes('smoke-ch')) throw Error('Review did not list the new name: ' + review);
+    await closeSlideOut();
+    // Enabling an empty slot is a role-only change: no secret opt-in, nothing secret is sent (empty key = primary key).
+    await wait('channel list', () =>
+      document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch'),
+    );
+    await click('Edit', document.querySelector('[aria-label="Channel slots"] li:nth-child(2)'));
+    const roleOptions = [...(await wait('role', () => cfgControl('Role'))).options].map((o) => o.value);
+    if (!roleOptions.includes('SECONDARY') || !roleOptions.includes('DISABLED'))
+      throw Error('Channel role select options: ' + roleOptions);
+    await cfgSet('Name', 'smoke-ch1');
+    await cfgSet('Role', 'SECONDARY');
+    review = await applyAll();
+    if (/secret|\bKey\b/.test(review)) throw Error('Role-only enable involved a key: ' + review);
+    await closeSlideOut();
+    // A slot whose stored key is one byte (public default) is refused on enable until an explicit key is supplied.
+    await wait('channel list', () =>
+      document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch1'),
+    );
+    await click('Edit', document.querySelector('[aria-label="Channel slots"] li:nth-child(3)'));
+    await cfgSet('Role', 'SECONDARY');
+    await click('Change…', cfgRow('Key'));
+    await wait('key field', () => cfgControl('Key'));
+    await cfgSet('Key', 'AQ==');
+    review = await applyAll();
+    if (review.includes('AQ==')) throw Error('Written secret shown in the review: ' + review);
+    if (!review.includes('Changed (not shown)')) throw Error('Secret change not marked in the review: ' + review);
+    await cfgSet('Role', 'DISABLED');
+    await applyAll();
+    await cfgSet('Role', 'SECONDARY');
+    // The radio refuses this enable before anything is written: the review is not offered and the panel says why, in words.
+    await click('Review and apply…');
+    await wait('one-byte key refused', () => document.body.textContent.includes('publicly known default key'), 60000);
+    await wait('key needed shown on the panel', () => document.body.textContent.includes('A key is needed'));
+    if (/settings\.psk|allowSecrets/.test(document.body.textContent))
+      throw Error('Raw field text shown for the key refusal');
+    if (reviewDialog()) throw Error('A review was offered for a refused section');
+    await click('Change…', cfgRow('Key'));
+    await wait('key field', () => cfgControl('Key'));
+    await cfgSet('Key', 'AAEC'); // client-side length check (3 bytes): nothing is sent
+    await wait('length refused', () => cfgRow('Key')?.textContent.includes('Must be exactly'));
+    await cfgSet('Key', 'AAECAwQFBgcICQoLDA0ODw==');
+    review = await applyAll(60000);
+    if (review.includes('AAECAwQFBgcICQoLDA0ODw')) throw Error('Written secret shown in the review: ' + review);
+    if (!review.includes('Changed (not shown)')) throw Error('Secret write not marked in the review');
+    await closeSlideOut();
+    await wait('channel list', () =>
+      document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('Slot 2'),
+    );
+    await wait('slot 2 in use', () =>
+      [...document.querySelectorAll('[aria-label="Channel slots"] li')][2]?.textContent.includes('Secondary'),
+    );
+
+    step('meshtastic settings: stale value refused');
+    await cfgTab('Radio');
+    // Enum options come from the field metadata: policy-excluded presets are not offered.
+    const presets = [...(await wait('modem preset', () => cfgControl('Modem preset'))).options].map((o) => o.value);
+    if (!presets.includes('MEDIUM_FAST') || presets.some((v) => /^(LITE|NARROW)_/.test(v)))
+      throw Error('modem_preset options: ' + presets);
+    // Bounds are checked client-side: the row says so and the review refuses to apply.
+    await cfgSet('Hop limit', 9);
+    await wait('bound shown', () => cfgRow('Hop limit')?.textContent.includes('Must be 1–7'));
+    dlg = await openReview();
+    if (!dlg.textContent.includes('must be 1–7'))
+      throw Error('Out-of-bounds value not refused in the review: ' + dlg.textContent);
+    if (applyButton(dlg) && !applyButton(dlg).getAttribute('aria-disabled') && !applyButton(dlg).disabled)
+      throw Error('Apply was offered for an invalid value');
+    await click('Cancel', dlg);
+    const lora = JSON.parse(
+      await window.go.main.Desktop.Request('meshtastic/section?section=config.lora', 'second', ''),
+    );
+    const hop = lora.fields.find((f) => f.path === 'hop_limit').value;
+    // Another client changes the same setting after it was read here.
+    await cfgSet('Hop limit', hop === 6 ? 7 : 6);
+    await window.go.main.Desktop.Request(
+      'meshtastic/section/set',
+      'second',
+      JSON.stringify({
+        local: lora.local,
+        section: 'config.lora',
+        revision: lora.revision,
+        expected: { hop_limit: hop },
+        changes: { hop_limit: hop === 4 ? 5 : 4 },
+        confirm: true,
+      }),
+    );
+    dlg = await openReview();
+    for (const c of dlg.querySelectorAll('input[type=checkbox]')) if (!c.checked) c.click();
+    await sleep(150);
+    applyButton(dlg).click();
+    await wait(
+      'stale refused',
+      () => dlg.textContent.includes('changed on the radio after you read it') && dlg.textContent.includes('Failed'),
+      60000,
+    );
+    if (/refresh before editing|hop_limit/.test(dlg.textContent))
+      throw Error('Raw refusal text shown in the review: ' + dlg.textContent);
+    await click('Close', dlg);
+    await wait('review closed', () => !reviewDialog());
+    await wait('stale shown on the panel', () => document.body.textContent.includes('Changed on the radio'));
+    await click('Read again');
+    await wait('panel read again', () => !document.body.textContent.includes('Changed on the radio'));
+    await click('Discard');
+
+    step('meshtastic settings: rebooting writes');
+    await cfgTab('Position');
+    await cfgSet('Share position every', 900);
+    review = await applyAll(120000);
+    if (!/restart/i.test(review)) throw Error('Rebooting write did not say the radio restarts: ' + review);
+    await cfgTab('General');
+    await cfgSet('Long name', 'Smoke Owner');
+    review = await applyAll(120000);
+    if (!/restart/i.test(review)) throw Error('Owner write did not say the radio restarts: ' + review);
+
+    step('meshtastic settings: written, unverified (radio held down after reboot)');
+    await cfgTab('Position');
+    await cfgSet('Share position every', 1200);
+    await window.go.main.SmokeControl.HoldMeshtasticSimulator('smoke-mt');
+    dlg = await openReview();
+    for (const c of dlg.querySelectorAll('input[type=checkbox]')) if (!c.checked) c.click();
+    await sleep(150);
+    applyButton(dlg).click();
+    await wait('write shown as a job', () =>
+      document.querySelector('.shell-jobs')?.textContent.includes('Writing config.position (second)'),
+    );
+    await wait('progress', () => dlg.textContent.includes('Waiting for the radio to restart'));
+    await click('Continue in background', dlg);
+    if (!button('Diagnostics', document.querySelector('nav[aria-label="Pages"]')))
+      throw Error('UI blocked during a rebooting write');
+    const heldAt = Date.now();
+    let lastNote = 0;
+    await wait(
+      'written, unverified',
+      () => {
+        if (Date.now() - lastNote > 10000) {
+          lastNote = Date.now();
+          const s = current;
+          step(
+            `written, unverified: ${Math.round((Date.now() - heldAt) / 1000)} s jobs=[${document.querySelector('.shell-jobs')?.textContent}] footer=[${document.querySelector('.cfg-footer__summary')?.textContent}] banners=[${[...document.querySelectorAll('.mb-banner')].map((b) => b.textContent.slice(0, 70)).join(' | ')}]`,
+          );
+          current = s;
+        }
+        return [...document.querySelectorAll('[role=alert],[role=status]')].some(
+          (e) => visible(e) && e.textContent.includes('Written, unverified'),
+        );
+      },
+      150000,
+    );
+    if (document.body.textContent.includes('Verified config.position'))
+      throw Error('Unverified write rendered as success');
+    if (!(await window.go.main.SmokeControl.ReleaseMeshtasticSimulator())) throw Error('Simulator hold never engaged');
+    await wait('reconnected after hold', () => document.querySelector('#status')?.textContent === 'Connected', 60000);
+    // The warning stays until a read works; the radio can still be synchronizing, so ask again as a user would.
+    await wait(
+      'panel read again',
+      async () => {
+        button('Read again')?.click();
+        await sleep(1000);
+        return !document.body.textContent.includes('Written, unverified');
+      },
+      60000,
+    );
+    await click('Discard');
+
+    step('settings search and settings in the command palette');
+    await command('hop_limit', 'Hop limit');
+    await wait(
+      'setting opened and focused',
+      () => {
+        const c = cfgControl('Hop limit');
+        return !!c && document.activeElement === c;
+      },
+      30000,
+    );
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    const search = await wait('search focused', () => {
+      const e = document.activeElement;
+      return e?.getAttribute('aria-label') === 'Search settings' && e;
+    });
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'telemetry');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(
+      'search result in Modules',
+      () =>
+        document.querySelector('nav[aria-label=Modules] [aria-current]')?.textContent.startsWith('Telemetry') &&
+        document.querySelectorAll('.mb-row').length > 0 &&
+        !cfgRow('Hop limit'),
+      30000,
+    );
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait('search cleared', () => search.value === '');
+    if (document.querySelector('.cfg-footer__summary')?.textContent !== 'No unsaved changes')
+      throw Error('Searching changed a setting');
+
+    step('meshtastic full backup and restore');
+    const mtb = 'Full Meshtastic settings backup';
+    await fill('Full backup passphrase (16–1024 bytes)', passphrase);
+    await click('Export full backup');
+    await waitIn(mtb, 'Full Meshtastic backup exported');
+    await cfgTab('Radio');
+    await cfgSet('Hop limit', 2);
+    review = await applyAll();
+    if (/restart/i.test(review)) throw Error('Hop limit write asked for a restart: ' + review);
+    await click('Open full backup…');
+    await waitIn(mtb, 'Backup loaded');
+    await fill('Full backup passphrase (16–1024 bytes)', passphrase);
+    await click('Preview full restore');
+    await wait('full preview', () => contains(mtb, 'Review the differences') && contains(mtb, 'hop_limit: 2 →'), 60000);
+    await wait('skipped secret listed', () =>
+      section(mtb)?.querySelector('[aria-label="Skipped fields"]')?.textContent.includes('settings.psk'),
+    );
+    await click('Restore config.lora');
+    await wait('restored', () => contains(mtb, 'Verified config.lora'), 60000);
+    await click('Export reported settings (redacted)');
+    await waitIn('Configuration report', 'Configuration report exported');
+
+    step('meshcore radio');
+    await page('Radios');
+    await fill('New radio ID', 'third');
+    await click('Add radio');
+    await wait('third radio', () => activeRadio() === 'third');
+    await fill('Protocol', 'meshcore');
+    await click('Connect');
+    await page('Messages');
+    await waitIn('MeshCore companion', 'Synchronized');
+    await waitIn('MeshCore companion', 'Demo peer');
+    await fill('Message', 'native-core-smoke', section('MeshCore companion'));
+    await click('Send', section('MeshCore companion'));
+    await waitIn('MeshCore companion', 'Demo channel reply');
+
+    step('meshcore device administration');
+    await page('Configuration');
+    const device = 'Device administration';
+    await click('Read device');
+    await wait('device read', () => field('Advertised name')?.value === 'Demo local');
+    await fill('Advertised name', 'Native smoke core');
+    await click('Rename and verify');
+    await waitIn(device, 'Native smoke core · radio clock');
+    await click('Sync clock');
+    await waitIn(device, 'Native smoke core · radio clock');
+    await wait('clock done', () => button('Sync clock'));
+    await fill('Advertised latitude', '12.5');
+    await fill('Advertised longitude', '-45.25');
+    await click('Set advertised position');
+    await wait(
+      'position verified',
+      () => field('Advertised latitude')?.value === '12.5' && button('Set advertised position'),
+    );
+    await fill('TX power (dBm)', 14);
+    await click('Apply power and verify');
+    await wait('power verified', () => field('TX power (dBm)')?.value === '14' && button('Apply power and verify'));
+    await setCheck('Manually approve contacts', true);
+    await click('Apply policy and verify');
+    await wait(
+      'policy verified',
+      () => check('Manually approve contacts')?.checked && button('Apply policy and verify'),
+    );
+
+    step('meshcore contact approval');
+    const contacts = 'Contact administration';
+    await click('Refresh saved and pending contacts');
+    await waitIn(contacts, 'Demo pending');
+    await click('Approve', section(contacts));
+    await wait(
+      'approved',
+      () =>
+        section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo pending') &&
+        !section(contacts).querySelector('[aria-label="Pending contacts"]')?.textContent.includes('Demo pending') &&
+        section(contacts).textContent.includes('No pending contacts'),
+    );
+    await scripted('DeclineNext');
+    await click('Remove', section(contacts));
+    await sleep(600);
+    if (!section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo peer'))
+      throw Error('Declined removal changed contacts');
+
+    step('meshcore channel administration');
+    const channels = 'MeshCore channel administration';
+    await fill('Slot', 2);
+    await click('Read slot');
+    await waitIn(channels, 'Slot 2:');
+    await fill('Name', 'smoke-slot', section(channels));
+    await fill('New 16-byte key (hex)', '00112233445566778899aabbccddeeff');
+    await click('Write and verify');
+    await waitIn(channels, 'Verified slot 2: smoke-slot');
+
+    step('meshcore local administration');
+    await waitIn('MeshCore local administration', 'Companion protocol v14');
+    const coreIdentity = JSON.parse(await window.go.main.Desktop.Request('state', 'third', '')).meshcore.self.key;
+    const direct = async (route, body) =>
+      JSON.parse(await window.go.main.Desktop.Request(route, 'third', JSON.stringify(body)));
+    await click('Read tuning');
+    await waitIn('Tuning', 'Tuning read');
+    await fill('Airtime factor (milli-units; 0–9000)', 2000);
+    await click('Apply tuning and verify');
+    await waitIn('Tuning', 'Verified tuning');
+    // Stale value: another client changes tuning after this UI read it; the UI's expected value must be refused.
+    await click('Read tuning');
+    await waitIn('Tuning', 'Tuning read');
+    const readTuning = await direct('meshcore/tuning');
+    await direct('meshcore/tuning/set', {
+      identity: coreIdentity,
+      expected: readTuning,
+      tuning: { ...readTuning, airtimeFactorMilli: 3000 },
+      confirm: true,
+    });
+    await fill('Airtime factor (milli-units; 0–9000)', 2500);
+    await click('Apply tuning and verify');
+    await wait('stale tuning refused', () => alertText().includes('tuning parameters changed; refresh before editing'));
+    await click('Read tuning');
+    await wait('tuning reread', () => field('Airtime factor (milli-units; 0–9000)')?.value === '3000');
+    await click('Read auto-add');
+    await waitIn('Automatic contact add', 'Auto-add configuration read');
+    await setCheck('Auto-add repeaters', true);
+    await fill('Max hops (0–64; v10+)', 3);
+    await click('Apply auto-add and verify');
+    await waitIn('Automatic contact add', 'Verified auto-add configuration');
+    await click('Read custom variables');
+    await waitIn('Custom sensor variables', 'Custom variables read');
+    await fill('Variable gps', 1);
+    await click('Set gps and verify');
+    await waitIn('Custom sensor variables', 'Verified gps');
+    await click('Read radio options');
+    await waitIn('Radio options', 'Radio options read');
+    await fill('Path hash mode (v10+)', 1);
+    await click('Apply path hash mode and verify');
+    await waitIn('Radio options', 'Verified radio option');
+    await setCheck('Client repeat (v9+)', true);
+    await click('Apply client repeat and verify');
+    await wait('client repeat refused on a disallowed frequency', () =>
+      alertText().includes('current frequency is not an allowed client repeat frequency'),
+    );
+    await click('Read diagnostics');
+    await wait('diagnostics', () =>
+      section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'),
+    );
+    await click('Read self telemetry');
+    await wait('self telemetry', () =>
+      section('Self telemetry')?.querySelector('[aria-label="Self telemetry"]')?.textContent.includes('21.5'),
+    );
+    await click('Send advert (zero-hop)');
+    await waitIn('Send advertisement', 'Advert sent (zero-hop)');
+    await click('Export this radio’s advert card');
+    await waitIn('Send advertisement', 'This radio’s advert card exported');
+    await fill('Saved contact', '22'.repeat(32));
+    await click('Read contact');
+    await waitIn('Contact detail', 'Demo peer');
+    await click('Reset path');
+    await waitIn('Contact detail', 'Path reset verified');
+    await click('Share contact');
+    await waitIn('Contact detail', 'Contact advert re-sent zero-hop');
+    await click('Export advert card');
+    await waitIn('Contact detail', 'Contact advert card exported');
+    await waitIn('Remote administration', 'No saved repeater, room server or sensor contacts');
+
+    step('meshcore encrypted backup and restore');
+    const backup = 'Encrypted local settings backup';
+    await fill('Backup passphrase (16–1024 bytes)', passphrase);
+    await setCheck('Include all channel slots and secrets', true);
+    await click('Export encrypted backup');
+    await waitIn(backup, 'Encrypted backup exported');
+    await click('Read device');
+    await wait('device reread', () => field('Advertised name')?.value === 'Native smoke core');
+    await fill('Advertised name', 'Changed before restore');
+    await click('Rename and verify');
+    await waitIn(device, 'Changed before restore · radio clock');
+    await click('Read tuning');
+    await waitIn('Tuning', 'Tuning read');
+    await fill('Airtime factor (milli-units; 0–9000)', 4000);
+    await click('Apply tuning and verify');
+    await waitIn('Tuning', 'Verified tuning');
+    await click('Open encrypted backup…');
+    await waitIn(backup, 'Encrypted backup loaded');
+    await fill('Backup passphrase (16–1024 bytes)', passphrase);
+    await click('Preview restore');
+    await waitIn(backup, 'Review differences before restoring.');
+    await wait(
+      'not-restorable list',
+      () => section(backup)?.textContent.includes('Not restorable from a backup') && button('Restore tuning'),
+    );
+    await click('Restore name');
+    await waitIn(backup, 'Verified name');
+    await click('Preview restore');
+    await waitIn(backup, 'Review differences before restoring.');
+    await click('Restore tuning');
+    await waitIn(backup, 'Verified tuning');
+
+    step('meshcore remote administration (simulated remote nodes)');
+    const remote = 'Remote administration',
+      node = (b) => b.repeat(32);
+    await radio('remote');
+    await page('Configuration');
+    await wait(
+      'remote nodes',
+      () => field('Remote node') && [...field('Remote node').options].some((o) => o.value === node('44')),
+      30000,
+    );
+    await fill('Remote node', node('44'));
+    await waitIn(remote, 'Disabled: login required');
+    await fill('Remote password (max 15 UTF-8 bytes)', 'é'.repeat(8));
+    await wait(
+      'over-long password refused',
+      () => contains(remote, 'Password exceeds 15 UTF-8 bytes') && !button('Log in', section(remote)),
+    );
+    await fill('Remote password (max 15 UTF-8 bytes)', 'wrong-password');
+    await click('Log in', section(remote));
+    if (field('Remote password (max 15 UTF-8 bytes)')?.value) throw Error('Password input not cleared after submit');
+    await wait('bad password', () => contains(remote, 'remote node rejected the login'), 60000);
+    await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');
+    await click('Log in', section(remote));
+    await wait('admin login', () => contains(remote, 'Logged in to Sim repeater as admin'), 60000);
+    if (document.body.textContent.includes('sim-admin')) throw Error('Password echoed in the UI');
+    await click('Request status', section(remote));
+    await wait(
+      'status',
+      () =>
+        contains(remote, 'Status received') &&
+        section(remote).querySelector('[aria-label="Remote status"]')?.textContent.includes('batteryMV'),
+      60000,
+    );
+    await click('Request telemetry', section(remote));
+    await wait(
+      'telemetry',
+      () =>
+        contains(remote, 'Telemetry received') &&
+        section(remote).querySelector('[aria-label="Remote telemetry"]')?.textContent.includes('Channel 1'),
+      60000,
+    );
+    // Strand-risk setting: native strand-risk confirmation, then the deferred effect is shown.
+    await fill('Setting', 'radio');
+    await waitIn(remote, 'carries a strand risk');
+    await click('Get value', section(remote));
+    await wait(
+      'radio read',
+      () => [...section(remote).querySelectorAll('[role=status]')].some((e) => e.textContent.startsWith('radio = ')),
+      60000,
+    );
+    await fill('New value for radio (freq MHz,bw kHz,sf,cr)', '915.0,250,11,5', section(remote));
+    await click('Set and verify', section(remote));
+    await wait(
+      'radio set with pending note',
+      () => contains(remote, 'Verified radio =') && contains(remote, 'Pending:'),
+      60000,
+    );
+    if (!(await window.go.main.SmokeControl.LastPrompt()).includes('STRAND RISK'))
+      throw Error('Strand-risk set without its confirmation');
+    // Remote password: sent once, cleared on submit, never echoed.
+    await fill('Password to set', 'read-only');
+    await fill('New remote password', 'smoke-ro-pass');
+    await click('Set remote password', section(remote));
+    if (field('New remote password')?.value) throw Error('Remote password input not cleared');
+    await wait('password set', () => contains(remote, 'The read-only password was set (not shown).'), 60000);
+    if (document.body.textContent.includes('smoke-ro-pass')) throw Error('Remote password echoed');
+    await fill('Setting', 'advert.interval');
+    await click('Get value', section(remote));
+    await wait('remote get', () => contains(remote, 'advert.interval = 120'), 60000);
+    await fill('New value for advert.interval', 240);
+    await click('Set and verify', section(remote));
+    await wait('remote set', () => contains(remote, 'Verified advert.interval = 240'), 60000);
+    // Stale remote value: changed elsewhere after this UI read it.
+    await click('Get value', section(remote));
+    await wait(
+      'remote reread',
+      () =>
+        [...section(remote).querySelectorAll('[role=status]')].some((e) => e.textContent === 'advert.interval = 240'),
+      60000,
+    );
+    await window.go.main.Desktop.Request(
+      'meshcore/remote/set',
+      'remote',
+      JSON.stringify({
+        identity: JSON.parse(await window.go.main.Desktop.Request('state', 'remote', '')).meshcore.self.key,
+        key: node('44'),
+        name: 'advert.interval',
+        expected: '240',
+        value: '200',
+        confirm: true,
+      }),
+    );
+    await fill('New value for advert.interval', 180);
+    await click('Set and verify', section(remote));
+    await wait(
+      'stale remote value refused',
+      () => contains(remote, 'remote setting changed; refresh before editing'),
+      60000,
+    );
+    await wait('session listed', () =>
+      section(remote).querySelector('[aria-label="Remote sessions"]')?.textContent.includes('Sim repeater'),
+    );
+    await click('Log out', section(remote));
+    await wait('logout', () => contains(remote, 'Logged out') && contains(remote, 'Disabled: login required'), 60000);
+    // Local administration over the same browser-BLE lease (blocked by a core deadlock before def9efe).
+    await click('Read diagnostics');
+    await wait(
+      'lease diagnostics',
+      () =>
+        section('Diagnostics (read only)')
+          ?.querySelector('[aria-label="Diagnostics"]')
+          ?.textContent.includes('Battery'),
+      30000,
+    );
+    await click('Read tuning');
+    await waitIn('Tuning', 'Tuning read');
+    await fill('Remote node', node('77'));
+    await waitIn(remote, 'Disabled: login required');
+    await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');
+    await click('Log in', section(remote));
+    await wait('legacy reason', () => contains(remote, 'Disabled: legacy login reply; remote CLI disabled'), 60000);
+    // Silent node: the request times out; the rest of the UI stays usable and the result is never success.
+    await fill('Remote node', node('88'));
+    await waitIn(remote, 'Disabled: login required');
+    await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');
+    await click('Log in', section(remote));
+    await wait('progress', () => section(remote).querySelector('progress[aria-label="Remote operation progress"]'));
+    if (!button('Export reported settings (redacted)')) throw Error('Rest of the UI blocked during a remote operation');
+    await wait('no response', () => contains(remote, 'No response from remote node (timed out)'), 120000);
+    if (contains(remote, 'Logged in to Sim silent')) throw Error('Timeout rendered as success');
+
+    step('observations: real simulator data with telemetry gaps (radio obs)');
+    // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
+    await page('Radios');
+    await fill('New radio ID', 'obs');
+    await click('Add radio');
+    await wait('obs radio', () => activeRadio() === 'obs');
+    await fill('Protocol', 'meshtastic');
+    await fill('Address', 'smoke-obs');
+    const connected = () =>
+      wait('obs connected', () => document.querySelector('#status')?.textContent === 'Connected', 20000);
+    const offline = () =>
+      wait('obs disconnected', () => document.querySelector('#status')?.textContent !== 'Connected', 20000);
+    for (const pause of [2500, 2500, 15000, 0]) {
+      await click('Connect');
+      await connected();
+      if (!pause) break;
+      await sleep(pause);
+      await click('Disconnect');
+      await offline();
+    }
+    const bridge = async (route, r = 'obs') => JSON.parse(await window.go.main.Desktop.Request(route, r, ''));
+    const until = async (name, fn, ms = 30000) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        const v = await fn();
+        if (v) return v;
+        await sleep(250);
+      }
+      throw new Error('Timeout: ' + name);
+    };
+    await until(
+      'battery samples',
+      async () => (await bridge('observe/telemetry?node=!87654321&metric=device.battery_level')).points?.length >= 4,
+    );
+    const timings = {};
+    const ms = (el) => Number(el?.dataset.renderMs);
+    const obsRoot = () => document.querySelector('.obs-root');
+    const panel = (id) => document.getElementById('panel-' + id);
+    const obsTab = async (name) => {
+      await click(name, obsRoot().querySelector('[role=tablist]'));
+    };
+    const obsField = (name, root) => {
+      const l = [...root.querySelectorAll('label')].find((e) => visible(e) && e.textContent.trim() === name);
+      return l && document.getElementById(l.htmlFor);
+    };
+    const choose = async (name, value, root) => {
+      const e = await wait('field ' + name, () => obsField(name, root));
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, value);
+      if (e.value !== value) throw Error(`${name}: no option ${value}`);
+      e.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(80);
+    };
+    const has = (root, str) => root?.textContent.includes(str);
+    const status = (root, str) => [...root.querySelectorAll('p[role=status]')].find((p) => p.textContent.includes(str));
+    const obsAlert = (root) => [...root.querySelectorAll('p[role=alert]')].map((p) => p.textContent).join(' ');
+    const csp = [];
+    const onCsp = (e) => csp.push(e.blockedURI || e.violatedDirective);
+    document.addEventListener('securitypolicyviolation', onCsp);
+    await page('Nodes & map');
+    await wait('observation views', () => obsRoot());
+    step('observations: map package import through the native open dialog');
+    await obsTab('Privacy & maps');
+    await scripted('PickBrokenMap');
+    await click('Import map package', panel('privacy'));
+    await wait('broken package refused', () => obsAlert(panel('privacy')).includes('invalid PMTiles archive'));
+    await scripted('PickFixtureMap');
+    await click('Import map package', panel('privacy'));
+    await wait('package imported', () => status(panel('privacy'), 'Imported test_fixture_1.pmtiles'));
+    await wait('package listed', () => has(panel('privacy'), 'attribution not provided by package'));
+    // The production /maps/ asset route serves the style and tiles; the style points only at this origin.
+    const pkg = (await bridge('maps/packages', 'default'))[0];
+    const style = await (await fetch(`/maps/style/${pkg.id}`)).json();
+    const tileUrls = Object.values(style.sources)
+      .flatMap((x) => x.tiles ?? [])
+      .map((u) => new URL(u.replaceAll(/[{}]/g, ''), location.href));
+    if (
+      !tileUrls.length ||
+      tileUrls.some((u) => u.origin !== location.origin || !u.pathname.startsWith(`/maps/tile/${pkg.id}/`))
+    )
+      throw Error('style references a non-local tile URL: ' + tileUrls.join(', '));
+    const tile = await fetch(`/maps/tile/${pkg.id}/0/0/0`);
+    const body = new Uint8Array(await tile.arrayBuffer());
+    if (!tile.ok || !body.byteLength) throw Error(`tile route: HTTP ${tile.status}`);
+    // The fixture stores gzip tiles. The WebView must receive decoded tile data, or MapLibre cannot parse any tile.
+    if (body[0] === 0x1f && body[1] === 0x8b) throw Error('tile route delivered gzip-compressed bytes to the WebView');
+    step('observations: offline tiles, nodes and the dateline trail');
+    await obsTab('Map & nodes');
+    const mapPanel = panel('map');
+    await wait('tiles rendered offline', () => mapPanel.querySelector('.obs-map-canvas[data-tiles=rendered]'), 30000);
+    const mapError = [...mapPanel.querySelectorAll('.error')]
+      .map((e) => e.textContent)
+      .find((x) => x.startsWith('Map:'));
+    if (mapError) throw Error('map error shown: ' + mapError);
+    await wait('markers', () => mapPanel.querySelectorAll('.obs-marker').length === 2);
+    if (!mapPanel.querySelector('.obs-marker.obs-imprecise')) throw Error('reduced-precision marker missing');
+    await wait('unplaced node', () =>
+      has(mapPanel.querySelector('[aria-label="Nodes without a reported position"]'), 'Chatty peer'),
+    );
+    timings.nodes = ms(status(mapPanel, 'known to this radio'));
+    await click('Trail for Distant node', mapPanel);
+    const trail = await wait('dateline trail', () => status(mapPanel, 'position(s) in 1 segment(s)'), 30000);
+    timings.trail = ms(trail);
+    timings.trailText = trail.textContent;
+    for (const n of ['Demo peer', 'Distant node']) {
+      const c = mapPanel.querySelector(`input[aria-label="Select ${n}"]`);
+      if (!c.checked) c.click();
+    }
+    await wait('great-circle distance', () => has(mapPanel, 'Great-circle distance Demo peer ↔ Distant node'));
+    step('observations: topology and Meshtastic traceroute');
+    await obsTab('Topology');
+    const topo = panel('topology');
+    await wait('confirmed links', () => topo.querySelectorAll('line.obs-link-confirmed').length === 2);
+    await choose('Destination', '!0d15ea5e', topo);
+    await click('Send traceroute', topo);
+    await wait(
+      'traceroute result',
+      () =>
+        has(
+          topo.querySelector('[aria-label="Traceroute result"]'),
+          'Towards: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node',
+        ),
+      70000,
+    );
+    await wait('unconfirmed hop', () => has(topo, 'unconfirmed hop'));
+    await wait('traceroute history', () => has(topo, 'Earlier traceroutes to Distant node (1)'));
+    timings.topology = ms(status(topo, 'link(s) between'));
+    step('observations: telemetry gaps');
+    await obsTab('Telemetry');
+    const tel = panel('telemetry');
+    await choose('Node', '!87654321', tel);
+    await wait('metrics', () => [...obsField('Metric', tel).options].some((o) => o.value === 'device.battery_level'));
+    await choose('Metric', 'device.battery_level', tel);
+    const gaps = await wait('telemetry gaps', () => status(tel, 'gaps are shown as breaks'));
+    timings.telemetry = ms(gaps);
+    if (!has(tel, 'gap: no samples')) throw Error('telemetry table does not mark the gap');
+    step('observations: export location opt-in');
+    await obsTab('Export');
+    const ex = panel('export');
+    const loc = check('Include location (off by default)', ex);
+    if (!loc || loc.checked) throw Error('location opt-in must default to off');
+    await choose('Data', 'positions', ex);
+    await wait('positions need opt-in', () => has(ex, 'tick "Include location"') && !button('Export', ex));
+    await choose('Format', 'kml', ex);
+    await choose('Data', 'telemetry', ex);
+    await wait('KML telemetry refused', () => has(ex, 'KML export supports nodes, positions and links'));
+    await choose('Format', 'geojson', ex);
+    await choose('Data', 'nodes', ex);
+    await click('Export', ex);
+    await wait('export without location', () => status(ex, 'Exported meshbridge-nodes-obs-'));
+    await setCheck('Include location (off by default)', true, ex);
+    await click('Export', ex);
+    await wait('export with location', () =>
+      [...ex.querySelectorAll('p[role=status]')].some(
+        (p) => p.textContent.startsWith('Exported') && scripted('LastPrompt'),
+      ),
+    );
+    step('observations: retention and delete');
+    await obsTab('Privacy & maps');
+    const priv = panel('privacy');
+    for (const [n, v] of [
+      ['Positions (days)', 45],
+      ['Telemetry (days)', 46],
+      ['Links (days)', 47],
+      ['Max rows per table', 150000],
+    ]) {
+      const e = obsField(n, priv);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, String(v));
+      e.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    await click('Save retention', priv);
+    await wait('retention applied', () =>
+      status(priv, 'Retention applied: positions 45 d, telemetry 46 d, links 47 d, at most 150000 rows per table'),
+    );
+    await choose('Node', '!0d15ea5e', priv);
+    await click('Delete this node’s history', priv);
+    await wait(
+      'node history deleted',
+      () => status(priv, 'row(s)') && /Deleted [1-9]\d* row\(s\)/.test(status(priv, 'row(s)').textContent),
+    );
+    step('observations: radio separation and MeshCore trace');
+    await radio('third');
+    await page('Nodes & map');
+    await wait(
+      'MeshCore nodes only',
+      () =>
+        obsRoot() &&
+        has(obsRoot(), 'Observations for radio "third" only') &&
+        has(panel('map'), 'Demo peer') &&
+        !has(panel('map'), 'Distant node'),
+      20000,
+    );
+    await obsTab('Topology');
+    await wait('MeshCore trace note', () =>
+      has(panel('topology'), 'Only saved repeaters with a stored path can be traced'),
+    );
+    await radio('remote');
+    await page('Nodes & map');
+    await wait('remote radio', () => obsRoot() && has(obsRoot(), 'Observations for radio "remote" only'), 20000);
+    await obsTab('Topology');
+    const rt = panel('topology');
+    await wait(
+      'route paths',
+      () =>
+        rt.querySelectorAll('line.obs-link-path').length > 0 &&
+        !rt.querySelector('line.obs-link-confirmed') &&
+        has(rt, 'path, not adjacency'),
+      20000,
+    );
+    timings.routePaths = ms(status(rt, 'link(s) between'));
+    const repeater = [...obsField('Destination', rt).options].find(
+      (o) => o.textContent.startsWith('Sim repeater') && o.textContent.includes('repeater with stored path'),
+    );
+    if (!repeater) throw Error('Sim repeater is not offered as a traceable destination');
+    await choose('Destination', repeater.value, rt);
+    await click('Send traceroute', rt);
+    await wait(
+      'MeshCore trace result',
+      () =>
+        has(
+          rt.querySelector('[aria-label="Traceroute result"]'),
+          'Towards: This radio → hash:ab (repeater hash) (6 dB) → Sim repeater (4.5 dB)',
+        ),
+      30000,
+    );
+    if (!has(rt, 'identified only by a hash prefix')) throw Error('hash-prefix hops are not explained');
+    document.removeEventListener('securitypolicyviolation', onCsp);
+    const offsite = performance
+      .getEntriesByType('resource')
+      .map((e) => e.name)
+      .filter((u) => !u.startsWith(location.origin + '/'));
+    if (csp.length || offsite.length) throw Error(`external or blocked requests: ${[...csp, ...offsite].join(', ')}`);
+    window.runtime.EventsEmit(
+      'meshbridge:native-smoke-step',
+      'observe render timings (ms, real simulator data): ' + JSON.stringify(timings),
+    );
+    step('remove radio with native confirmation');
+    await page('Radios');
+    await fill('New radio ID', 'fourth');
+    await click('Add radio');
+    await wait('fourth radio', () => activeRadio() === 'fourth');
+    step('native Bluetooth scan controls (no device required)');
+    const conn = 'Connection & profiles';
+    await fill('Transport', 'ble-native');
+    await wait(
+      'firmware picker',
+      () => field('Firmware') && ![...field('Firmware').options].some((o) => o.value === 'raw'),
+    );
+    if (button('Connect')) throw Error('Connect enabled without a selected Bluetooth radio');
+    await fill('Scan duration (seconds)', 30);
+    await click('Scan for radios');
+    // With the adapter off the OS ends the scan within milliseconds, so settle before choosing the path.
+    await wait('scan running or failed', () => contains(conn, 'Scanning…') || contains(conn, 'Scan failed'));
+    await sleep(1500);
+    const scanState = contains(conn, 'Scanning…') ? 'running' : 'failed';
+    if (scanState === 'running') {
+      await wait('scan progress', () => section(conn).querySelector('progress[aria-label="Scan progress"]'));
+      await click('Cancel scan');
+      await waitIn(conn, 'Scan cancelled');
+      const list = section(conn).querySelector('[aria-label="Bluetooth scan results"]');
+      if (!list && !contains(conn, 'No Meshtastic or MeshCore radios found'))
+        throw Error('Cancelled empty scan did not render its empty state');
+    } else {
+      // No usable adapter on this host: the failure must be classified, not shown as an empty success.
+      await waitIn(conn, 'Scan failed');
+      await waitIn(conn, 'Bluetooth adapter off or unavailable');
+      if (button('Cancel scan')) throw Error('Cancel offered after the scan ended');
+    }
+    await fill('Bluetooth address (identifier)', 'AA:BB:CC:DD:EE:FF');
+    await fill('Firmware', 'meshcore');
+    await fill('Profile name', 'native-ble-profile');
+    await setCheck('Auto reconnect', true);
+    await click('Save profile');
+    await wait('BLE profile saved', () => field('Saved profile')?.value === 'native-ble-profile');
+
+    await scripted('DeclineNext');
+    await click('Remove radio');
+    await sleep(600);
+    if (activeRadio() !== 'fourth') throw Error('Declined removal removed the radio');
+    await click('Remove radio');
+    await wait('radio removed', () => activeRadio() === 'default');
+    await openSwitcher();
+    await wait(
+      'removed radio unlisted',
+      () => radioOptions().includes('default') && !radioOptions().includes('fourth'),
+    );
+    await closeSwitcher();
+
+    step('radio isolation');
+    await radio('default');
+    await wait('raw isolation', () => consoleText().includes('native-raw-smoke'));
+    if (alertText().trim() && !alertText().includes('choose a new export file'))
+      throw Error('Unexpected UI error: ' + alertText());
+    if (errors.length) throw Error(errors.join('; '));
+    window.runtime.EventsEmit('meshbridge:native-smoke-result', 'PASS');
+  } catch (e) {
+    const radios = await window.go?.main?.Desktop?.Request('radios', 'default', '').catch((x) => String(x));
+    const remotePanel = section('Remote administration')?.textContent ?? '(none)';
+    const mtPanel = (section('Meshtastic settings')?.textContent ?? '(none)').slice(-900);
+    const chatPanel = (section('Meshtastic chat')?.textContent ?? '(none)').slice(-900);
+    const shown = document.querySelector('nav[aria-label="Pages"] [aria-current="page"]')?.textContent ?? '(none)';
+    const headings = [...document.querySelectorAll('h1,h2,h3')]
+      .filter(visible)
+      .map((h) => h.textContent.trim())
+      .join(' | ');
+    const content = (document.querySelector('.shell-content')?.innerText ?? '(none)').slice(-1200);
+    window.runtime?.EventsEmit(
+      'meshbridge:native-smoke-result',
+      `step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent ?? '(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; outside input: ${outside.join(', ') || 'none'}; page: ${shown}; status: ${document.querySelector('#status')?.textContent ?? '(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`,
+    );
+  } finally {
+    window.removeEventListener('error', record);
+    window.removeEventListener('unhandledrejection', record);
+    window.removeEventListener('pointerdown', recordInput, true);
+    window.removeEventListener('keydown', recordInput, true);
   }
-  await fill('Destination','ffffffff',section('Meshtastic chat'));
-
-  step('history, search and export');
-  const history='Persistent chat & outbox';
-  await waitIn(history,'Echo: native-chat-smoke');
-  await fill('Search','no-such-message-text');await wait('search filters',()=>!contains(history,'Echo: native-chat-smoke'));
-  await fill('Search','');await waitIn(history,'Echo: native-chat-smoke');
-  await click('Mark page read');await waitIn(history,'0 unread in this radio session');
-  await click('Export page JSON');await waitIn(history,'History page exported');
-
-  step('offline outbox and explicit release');
-  await page('Radios');await click('Disconnect');await page('Messages');await waitIn(history,'offline / not synchronized');
-  await fill('Message','native-offline-draft',section(history));await click('Save to outbox',section(history));
-  await waitIn(history,'native-offline-draft');
-  await page('Radios');await click('Connect');await page('Messages');await waitIn(history,'connected and synchronized');
-  await scripted('DeclineNext');await click('Release to radio');await sleep(600);
-  if(contains(history,'Echo: native-offline-draft')||!button('Release to radio'))throw Error('Declined release still transmitted');
-  await click('Release to radio');await waitIn(history,'Echo: native-offline-draft');
-
-  step('meshtastic settings: direct channel write and secrets');
-  await page('Configuration');await cfgReady();
-  // Channels are a list; a slot opens in a slide-out with the same rows as every other panel.
-  await cfgTab('Channels');
-  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('Primary'));
-  // Direct write: rename the primary channel (firmware saves channels without a reboot).
-  await click('Edit',document.querySelector('[aria-label="Channel slots"] li:nth-child(1)'));
-  await cfgSet('Name','smoke-ch');
-  let review=await applyAll(),dlg;
-  if(/restart/i.test(review))throw Error('Direct channel write asked for a restart: '+review);
-  if(!review.includes('smoke-ch'))throw Error('Review did not list the new name: '+review);
-  await closeSlideOut();
-  // Enabling an empty slot is a role-only change: no secret opt-in, nothing secret is sent (empty key = primary key).
-  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch'));
-  await click('Edit',document.querySelector('[aria-label="Channel slots"] li:nth-child(2)'));
-  const roleOptions=[...(await wait('role',()=>cfgControl('Role'))).options].map(o=>o.value);
-  if(!roleOptions.includes('SECONDARY')||!roleOptions.includes('DISABLED'))throw Error('Channel role select options: '+roleOptions);
-  await cfgSet('Name','smoke-ch1');await cfgSet('Role','SECONDARY');
-  review=await applyAll();
-  if(/secret|\bKey\b/.test(review))throw Error('Role-only enable involved a key: '+review);
-  await closeSlideOut();
-  // A slot whose stored key is one byte (public default) is refused on enable until an explicit key is supplied.
-  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch1'));
-  await click('Edit',document.querySelector('[aria-label="Channel slots"] li:nth-child(3)'));
-  await cfgSet('Role','SECONDARY');
-  await click('Change…',cfgRow('Key'));await wait('key field',()=>cfgControl('Key'));
-  await cfgSet('Key','AQ==');
-  review=await applyAll();
-  if(review.includes('AQ=='))throw Error('Written secret shown in the review: '+review);
-  if(!review.includes('Changed (not shown)'))throw Error('Secret change not marked in the review: '+review);
-  await cfgSet('Role','DISABLED');await applyAll();
-  await cfgSet('Role','SECONDARY');
-  // The radio refuses this enable before anything is written: the review is not offered and the panel says why, in words.
-  await click('Review and apply…');
-  await wait('one-byte key refused',()=>document.body.textContent.includes('publicly known default key'),60000);
-  await wait('key needed shown on the panel',()=>document.body.textContent.includes('A key is needed'));
-  if(/settings\.psk|allowSecrets/.test(document.body.textContent))throw Error('Raw field text shown for the key refusal');
-  if(reviewDialog())throw Error('A review was offered for a refused section');
-  await click('Change…',cfgRow('Key'));await wait('key field',()=>cfgControl('Key'));
-  await cfgSet('Key','AAEC');                // client-side length check (3 bytes): nothing is sent
-  await wait('length refused',()=>cfgRow('Key')?.textContent.includes('Must be exactly'));
-  await cfgSet('Key','AAECAwQFBgcICQoLDA0ODw==');
-  review=await applyAll(60000);
-  if(review.includes('AAECAwQFBgcICQoLDA0ODw'))throw Error('Written secret shown in the review: '+review);
-  if(!review.includes('Changed (not shown)'))throw Error('Secret write not marked in the review');
-  await closeSlideOut();
-  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('Slot 2'));
-  await wait('slot 2 in use',()=>[...document.querySelectorAll('[aria-label="Channel slots"] li')][2]?.textContent.includes('Secondary'));
-
-  step('meshtastic settings: stale value refused');
-  await cfgTab('Radio');
-  // Enum options come from the field metadata: policy-excluded presets are not offered.
-  const presets=[...(await wait('modem preset',()=>cfgControl('Modem preset'))).options].map(o=>o.value);
-  if(!presets.includes('MEDIUM_FAST')||presets.some(v=>/^(LITE|NARROW)_/.test(v)))throw Error('modem_preset options: '+presets);
-  // Bounds are checked client-side: the row says so and the review refuses to apply.
-  await cfgSet('Hop limit',9);
-  await wait('bound shown',()=>cfgRow('Hop limit')?.textContent.includes('Must be 1–7'));
-  dlg=await openReview();
-  if(!dlg.textContent.includes('must be 1–7'))throw Error('Out-of-bounds value not refused in the review: '+dlg.textContent);
-  if(applyButton(dlg)&&!applyButton(dlg).getAttribute('aria-disabled')&&!applyButton(dlg).disabled)throw Error('Apply was offered for an invalid value');
-  await click('Cancel',dlg);
-  const lora=JSON.parse(await window.go.main.Desktop.Request('meshtastic/section?section=config.lora','second',''));
-  const hop=lora.fields.find(f=>f.path==='hop_limit').value;
-  // Another client changes the same setting after it was read here.
-  await cfgSet('Hop limit',hop===6?7:6);
-  await window.go.main.Desktop.Request('meshtastic/section/set','second',JSON.stringify({local:lora.local,section:'config.lora',revision:lora.revision,expected:{hop_limit:hop},changes:{hop_limit:hop===4?5:4},confirm:true}));
-  dlg=await openReview();
-  for(const c of dlg.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();
-  await sleep(150);applyButton(dlg).click();
-  await wait('stale refused',()=>dlg.textContent.includes('changed on the radio after you read it')&&dlg.textContent.includes('Failed'),60000);
-  if(/refresh before editing|hop_limit/.test(dlg.textContent))throw Error('Raw refusal text shown in the review: '+dlg.textContent);
-  await click('Close',dlg);await wait('review closed',()=>!reviewDialog());
-  await wait('stale shown on the panel',()=>document.body.textContent.includes('Changed on the radio'));
-  await click('Read again');await wait('panel read again',()=>!document.body.textContent.includes('Changed on the radio'));
-  await click('Discard');
-
-  step('meshtastic settings: rebooting writes');
-  await cfgTab('Position');
-  await cfgSet('Share position every',900);
-  review=await applyAll(120000);
-  if(!/restart/i.test(review))throw Error('Rebooting write did not say the radio restarts: '+review);
-  await cfgTab('General');
-  await cfgSet('Long name','Smoke Owner');
-  review=await applyAll(120000);
-  if(!/restart/i.test(review))throw Error('Owner write did not say the radio restarts: '+review);
-
-  step('meshtastic settings: written, unverified (radio held down after reboot)');
-  await cfgTab('Position');
-  await cfgSet('Share position every',1200);
-  await window.go.main.SmokeControl.HoldMeshtasticSimulator('smoke-mt');
-  dlg=await openReview();
-  for(const c of dlg.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();
-  await sleep(150);applyButton(dlg).click();
-  await wait('write shown as a job',()=>document.querySelector('.shell-jobs')?.textContent.includes('Writing config.position (second)'));
-  await wait('progress',()=>dlg.textContent.includes('Waiting for the radio to restart'));
-  await click('Continue in background',dlg);
-  if(!button('Diagnostics',document.querySelector('nav[aria-label="Pages"]')))throw Error('UI blocked during a rebooting write');
-  const heldAt=Date.now();let lastNote=0;
-  await wait('written, unverified',()=>{
-   if(Date.now()-lastNote>10000){lastNote=Date.now();const s=current;step(`written, unverified: ${Math.round((Date.now()-heldAt)/1000)} s jobs=[${document.querySelector('.shell-jobs')?.textContent}] footer=[${document.querySelector('.cfg-footer__summary')?.textContent}] banners=[${[...document.querySelectorAll('.mb-banner')].map(b=>b.textContent.slice(0,70)).join(' | ')}]`);current=s;}
-   return [...document.querySelectorAll('[role=alert],[role=status]')].some(e=>visible(e)&&e.textContent.includes('Written, unverified'));
-  },150000);
-  if(document.body.textContent.includes('Verified config.position'))throw Error('Unverified write rendered as success');
-  if(!await window.go.main.SmokeControl.ReleaseMeshtasticSimulator())throw Error('Simulator hold never engaged');
-  await wait('reconnected after hold',()=>document.querySelector('#status')?.textContent==='Connected',60000);
-  // The warning stays until a read works; the radio can still be synchronizing, so ask again as a user would.
-  await wait('panel read again',async()=>{button('Read again')?.click();await sleep(1000);return !document.body.textContent.includes('Written, unverified')},60000);
-  await click('Discard');
-
-  step('settings search and settings in the command palette');
-  await command('hop_limit','Hop limit');
-  await wait('setting opened and focused',()=>{const c=cfgControl('Hop limit');return !!c&&document.activeElement===c},30000);
-  document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true}));
-  const search=await wait('search focused',()=>{const e=document.activeElement;return e?.getAttribute('aria-label')==='Search settings'&&e});
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,'telemetry');search.dispatchEvent(new Event('input',{bubbles:true}));
-  await wait('search result in Modules',()=>document.querySelector('nav[aria-label=Modules] [aria-current]')?.textContent.startsWith('Telemetry')&&document.querySelectorAll('.mb-row').length>0&&!cfgRow('Hop limit'),30000);
-  search.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait('search cleared',()=>search.value==='');
-  if(document.querySelector('.cfg-footer__summary')?.textContent!=='No unsaved changes')throw Error('Searching changed a setting');
-
-  step('meshtastic full backup and restore');
-  const mtb='Full Meshtastic settings backup';
-  await fill('Full backup passphrase (16–1024 bytes)',passphrase);await click('Export full backup');await waitIn(mtb,'Full Meshtastic backup exported');
-  await cfgTab('Radio');await cfgSet('Hop limit',2);
-  review=await applyAll();
-  if(/restart/i.test(review))throw Error('Hop limit write asked for a restart: '+review);
-  await click('Open full backup…');await waitIn(mtb,'Backup loaded');
-  await fill('Full backup passphrase (16–1024 bytes)',passphrase);await click('Preview full restore');
-  await wait('full preview',()=>contains(mtb,'Review the differences')&&contains(mtb,'hop_limit: 2 →'),60000);
-  await wait('skipped secret listed',()=>section(mtb)?.querySelector('[aria-label="Skipped fields"]')?.textContent.includes('settings.psk'));
-  await click('Restore config.lora');await wait('restored',()=>contains(mtb,'Verified config.lora'),60000);
-  await click('Export reported settings (redacted)');await waitIn('Configuration report','Configuration report exported');
-
-  step('meshcore radio');
-  await page('Radios');await fill('New radio ID','third');await click('Add radio');
-  await wait('third radio',()=>activeRadio()==='third');
-  await fill('Protocol','meshcore');await click('Connect');
-  await page('Messages');await waitIn('MeshCore companion','Synchronized');
-  await waitIn('MeshCore companion','Demo peer');
-  await fill('Message','native-core-smoke',section('MeshCore companion'));await click('Send',section('MeshCore companion'));
-  await waitIn('MeshCore companion','Demo channel reply');
-
-  step('meshcore device administration');
-  await page('Configuration');
-  const device='Device administration';
-  await click('Read device');await wait('device read',()=>field('Advertised name')?.value==='Demo local');
-  await fill('Advertised name','Native smoke core');await click('Rename and verify');
-  await waitIn(device,'Native smoke core · radio clock');
-  await click('Sync clock');await waitIn(device,'Native smoke core · radio clock');await wait('clock done',()=>button('Sync clock'));
-  await fill('Advertised latitude','12.5');await fill('Advertised longitude','-45.25');await click('Set advertised position');
-  await wait('position verified',()=>field('Advertised latitude')?.value==='12.5'&&button('Set advertised position'));
-  await fill('TX power (dBm)',14);await click('Apply power and verify');
-  await wait('power verified',()=>field('TX power (dBm)')?.value==='14'&&button('Apply power and verify'));
-  await setCheck('Manually approve contacts',true);await click('Apply policy and verify');
-  await wait('policy verified',()=>check('Manually approve contacts')?.checked&&button('Apply policy and verify'));
-
-  step('meshcore contact approval');
-  const contacts='Contact administration';
-  await click('Refresh saved and pending contacts');await waitIn(contacts,'Demo pending');
-  await click('Approve',section(contacts));
-  await wait('approved',()=>section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo pending')&&!section(contacts).querySelector('[aria-label="Pending contacts"]')?.textContent.includes('Demo pending')&&section(contacts).textContent.includes('No pending contacts'));
-  await scripted('DeclineNext');await click('Remove',section(contacts));await sleep(600);
-  if(!section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo peer'))throw Error('Declined removal changed contacts');
-
-  step('meshcore channel administration');
-  const channels='MeshCore channel administration';
-  await fill('Slot',2);await click('Read slot');await waitIn(channels,'Slot 2:');
-  await fill('Name','smoke-slot',section(channels));await fill('New 16-byte key (hex)','00112233445566778899aabbccddeeff');
-  await click('Write and verify');await waitIn(channels,'Verified slot 2: smoke-slot');
-
-  step('meshcore local administration');
-  await waitIn('MeshCore local administration','Companion protocol v14');
-  const coreIdentity=JSON.parse(await window.go.main.Desktop.Request('state','third','')).meshcore.self.key;
-  const direct=async(route,body)=>JSON.parse(await window.go.main.Desktop.Request(route,'third',JSON.stringify(body)));
-  await click('Read tuning');await waitIn('Tuning','Tuning read');
-  await fill('Airtime factor (milli-units; 0–9000)',2000);await click('Apply tuning and verify');await waitIn('Tuning','Verified tuning');
-  // Stale value: another client changes tuning after this UI read it; the UI's expected value must be refused.
-  await click('Read tuning');await waitIn('Tuning','Tuning read');
-  const readTuning=await direct('meshcore/tuning');
-  await direct('meshcore/tuning/set',{identity:coreIdentity,expected:readTuning,tuning:{...readTuning,airtimeFactorMilli:3000},confirm:true});
-  await fill('Airtime factor (milli-units; 0–9000)',2500);await click('Apply tuning and verify');
-  await wait('stale tuning refused',()=>alertText().includes('tuning parameters changed; refresh before editing'));
-  await click('Read tuning');await wait('tuning reread',()=>field('Airtime factor (milli-units; 0–9000)')?.value==='3000');
-  await click('Read auto-add');await waitIn('Automatic contact add','Auto-add configuration read');
-  await setCheck('Auto-add repeaters',true);await fill('Max hops (0–64; v10+)',3);await click('Apply auto-add and verify');
-  await waitIn('Automatic contact add','Verified auto-add configuration');
-  await click('Read custom variables');await waitIn('Custom sensor variables','Custom variables read');
-  await fill('Variable gps',1);await click('Set gps and verify');await waitIn('Custom sensor variables','Verified gps');
-  await click('Read radio options');await waitIn('Radio options','Radio options read');
-  await fill('Path hash mode (v10+)',1);await click('Apply path hash mode and verify');await waitIn('Radio options','Verified radio option');
-  await setCheck('Client repeat (v9+)',true);await click('Apply client repeat and verify');
-  await wait('client repeat refused on a disallowed frequency',()=>alertText().includes('current frequency is not an allowed client repeat frequency'));
-  await click('Read diagnostics');await wait('diagnostics',()=>section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'));
-  await click('Read self telemetry');await wait('self telemetry',()=>section('Self telemetry')?.querySelector('[aria-label="Self telemetry"]')?.textContent.includes('21.5'));
-  await click('Send advert (zero-hop)');await waitIn('Send advertisement','Advert sent (zero-hop)');
-  await click('Export this radio’s advert card');await waitIn('Send advertisement','This radio’s advert card exported');
-  await fill('Saved contact','22'.repeat(32));await click('Read contact');await waitIn('Contact detail','Demo peer');
-  await click('Reset path');await waitIn('Contact detail','Path reset verified');
-  await click('Share contact');await waitIn('Contact detail','Contact advert re-sent zero-hop');
-  await click('Export advert card');await waitIn('Contact detail','Contact advert card exported');
-  await waitIn('Remote administration','No saved repeater, room server or sensor contacts');
-
-  step('meshcore encrypted backup and restore');
-  const backup='Encrypted local settings backup';
-  await fill('Backup passphrase (16–1024 bytes)',passphrase);
-  await setCheck('Include all channel slots and secrets',true);
-  await click('Export encrypted backup');await waitIn(backup,'Encrypted backup exported');
-  await click('Read device');await wait('device reread',()=>field('Advertised name')?.value==='Native smoke core');
-  await fill('Advertised name','Changed before restore');await click('Rename and verify');
-  await waitIn(device,'Changed before restore · radio clock');
-  await click('Read tuning');await waitIn('Tuning','Tuning read');
-  await fill('Airtime factor (milli-units; 0–9000)',4000);await click('Apply tuning and verify');await waitIn('Tuning','Verified tuning');
-  await click('Open encrypted backup…');await waitIn(backup,'Encrypted backup loaded');
-  await fill('Backup passphrase (16–1024 bytes)',passphrase);await click('Preview restore');
-  await waitIn(backup,'Review differences before restoring.');
-  await wait('not-restorable list',()=>section(backup)?.textContent.includes('Not restorable from a backup')&&button('Restore tuning'));
-  await click('Restore name');await waitIn(backup,'Verified name');
-  await click('Preview restore');await waitIn(backup,'Review differences before restoring.');
-  await click('Restore tuning');await waitIn(backup,'Verified tuning');
-
-  step('meshcore remote administration (simulated remote nodes)');
-  const remote='Remote administration',node=b=>b.repeat(32);
-  await radio('remote');await page('Configuration');
-  await wait('remote nodes',()=>field('Remote node')&&[...field('Remote node').options].some(o=>o.value===node('44')),30000);
-  await fill('Remote node',node('44'));await waitIn(remote,'Disabled: login required');
-  await fill('Remote password (max 15 UTF-8 bytes)','é'.repeat(8));
-  await wait('over-long password refused',()=>contains(remote,'Password exceeds 15 UTF-8 bytes')&&!button('Log in',section(remote)));
-  await fill('Remote password (max 15 UTF-8 bytes)','wrong-password');await click('Log in',section(remote));
-  if(field('Remote password (max 15 UTF-8 bytes)')?.value)throw Error('Password input not cleared after submit');
-  await wait('bad password',()=>contains(remote,'remote node rejected the login'),60000);
-  await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
-  await wait('admin login',()=>contains(remote,'Logged in to Sim repeater as admin'),60000);
-  if(document.body.textContent.includes('sim-admin'))throw Error('Password echoed in the UI');
-  await click('Request status',section(remote));await wait('status',()=>contains(remote,'Status received')&&section(remote).querySelector('[aria-label="Remote status"]')?.textContent.includes('batteryMV'),60000);
-  await click('Request telemetry',section(remote));await wait('telemetry',()=>contains(remote,'Telemetry received')&&section(remote).querySelector('[aria-label="Remote telemetry"]')?.textContent.includes('Channel 1'),60000);
-  // Strand-risk setting: native strand-risk confirmation, then the deferred effect is shown.
-  await fill('Setting','radio');await waitIn(remote,'carries a strand risk');await click('Get value',section(remote));
-  await wait('radio read',()=>[...section(remote).querySelectorAll('[role=status]')].some(e=>e.textContent.startsWith('radio = ')),60000);
-  await fill('New value for radio (freq MHz,bw kHz,sf,cr)','915.0,250,11,5',section(remote));await click('Set and verify',section(remote));
-  await wait('radio set with pending note',()=>contains(remote,'Verified radio =')&&contains(remote,'Pending:'),60000);
-  if(!(await window.go.main.SmokeControl.LastPrompt()).includes('STRAND RISK'))throw Error('Strand-risk set without its confirmation');
-  // Remote password: sent once, cleared on submit, never echoed.
-  await fill('Password to set','read-only');await fill('New remote password','smoke-ro-pass');await click('Set remote password',section(remote));
-  if(field('New remote password')?.value)throw Error('Remote password input not cleared');
-  await wait('password set',()=>contains(remote,'The read-only password was set (not shown).'),60000);
-  if(document.body.textContent.includes('smoke-ro-pass'))throw Error('Remote password echoed');
-  await fill('Setting','advert.interval');await click('Get value',section(remote));await wait('remote get',()=>contains(remote,'advert.interval = 120'),60000);
-  await fill('New value for advert.interval',240);await click('Set and verify',section(remote));
-  await wait('remote set',()=>contains(remote,'Verified advert.interval = 240'),60000);
-  // Stale remote value: changed elsewhere after this UI read it.
-  await click('Get value',section(remote));await wait('remote reread',()=>[...section(remote).querySelectorAll('[role=status]')].some(e=>e.textContent==='advert.interval = 240'),60000);
-  await window.go.main.Desktop.Request('meshcore/remote/set','remote',JSON.stringify({identity:JSON.parse(await window.go.main.Desktop.Request('state','remote','')).meshcore.self.key,key:node('44'),name:'advert.interval',expected:'240',value:'200',confirm:true}));
-  await fill('New value for advert.interval',180);await click('Set and verify',section(remote));
-  await wait('stale remote value refused',()=>contains(remote,'remote setting changed; refresh before editing'),60000);
-  await wait('session listed',()=>section(remote).querySelector('[aria-label="Remote sessions"]')?.textContent.includes('Sim repeater'));
-  await click('Log out',section(remote));await wait('logout',()=>contains(remote,'Logged out')&&contains(remote,'Disabled: login required'),60000);
-  // Local administration over the same browser-BLE lease (blocked by a core deadlock before def9efe).
-  await click('Read diagnostics');await wait('lease diagnostics',()=>section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'),30000);
-  await click('Read tuning');await waitIn('Tuning','Tuning read');
-  await fill('Remote node',node('77'));await waitIn(remote,'Disabled: login required');
-  await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
-  await wait('legacy reason',()=>contains(remote,'Disabled: legacy login reply; remote CLI disabled'),60000);
-  // Silent node: the request times out; the rest of the UI stays usable and the result is never success.
-  await fill('Remote node',node('88'));await waitIn(remote,'Disabled: login required');
-  await fill('Remote password (max 15 UTF-8 bytes)','sim-admin');await click('Log in',section(remote));
-  await wait('progress',()=>section(remote).querySelector('progress[aria-label="Remote operation progress"]'));
-  if(!button('Export reported settings (redacted)'))throw Error('Rest of the UI blocked during a remote operation');
-  await wait('no response',()=>contains(remote,'No response from remote node (timed out)'),120000);
-  if(contains(remote,'Logged in to Sim silent'))throw Error('Timeout rendered as success');
-
-  step('observations: real simulator data with telemetry gaps (radio obs)');
-  // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
-  await page('Radios');await fill('New radio ID','obs');await click('Add radio');await wait('obs radio',()=>activeRadio()==='obs');
-  await fill('Protocol','meshtastic');await fill('Address','smoke-obs');
-  const connected=()=>wait('obs connected',()=>document.querySelector('#status')?.textContent==='Connected',20000);
-  const offline=()=>wait('obs disconnected',()=>document.querySelector('#status')?.textContent!=='Connected',20000);
-  for(const pause of [2500,2500,15000,0]){await click('Connect');await connected();if(!pause)break;await sleep(pause);await click('Disconnect');await offline();}
-  const bridge=async(route,r='obs')=>JSON.parse(await window.go.main.Desktop.Request(route,r,''));
-  const until=async(name,fn,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v)return v;await sleep(250);}throw new Error('Timeout: '+name);};
-  await until('battery samples',async()=>(await bridge('observe/telemetry?node=!87654321&metric=device.battery_level')).points?.length>=4);
-  const timings={};const ms=el=>Number(el?.dataset.renderMs);
-  const obsRoot=()=>document.querySelector('.obs-root');const panel=id=>document.getElementById('panel-'+id);
-  const obsTab=async name=>{await click(name,obsRoot().querySelector('[role=tablist]'));};
-  const obsField=(name,root)=>{const l=[...root.querySelectorAll('label')].find(e=>visible(e)&&e.textContent.trim()===name);return l&&document.getElementById(l.htmlFor);};
-  const choose=async(name,value,root)=>{const e=await wait('field '+name,()=>obsField(name,root));Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,value);if(e.value!==value)throw Error(`${name}: no option ${value}`);e.dispatchEvent(new Event('change',{bubbles:true}));await sleep(80);};
-  const has=(root,str)=>root?.textContent.includes(str);
-  const status=(root,str)=>[...root.querySelectorAll('p[role=status]')].find(p=>p.textContent.includes(str));
-  const obsAlert=root=>[...root.querySelectorAll('p[role=alert]')].map(p=>p.textContent).join(' ');
-  const csp=[];const onCsp=e=>csp.push(e.blockedURI||e.violatedDirective);document.addEventListener('securitypolicyviolation',onCsp);
-  await page('Nodes & map');await wait('observation views',()=>obsRoot());
-  step('observations: map package import through the native open dialog');
-  await obsTab('Privacy & maps');
-  await scripted('PickBrokenMap');await click('Import map package',panel('privacy'));
-  await wait('broken package refused',()=>obsAlert(panel('privacy')).includes('invalid PMTiles archive'));
-  await scripted('PickFixtureMap');await click('Import map package',panel('privacy'));
-  await wait('package imported',()=>status(panel('privacy'),'Imported test_fixture_1.pmtiles'));
-  await wait('package listed',()=>has(panel('privacy'),'attribution not provided by package'));
-  // The production /maps/ asset route serves the style and tiles; the style points only at this origin.
-  const pkg=(await bridge('maps/packages','default'))[0];
-  const style=await (await fetch(`/maps/style/${pkg.id}`)).json();
-  const tileUrls=Object.values(style.sources).flatMap(x=>x.tiles??[]).map(u=>new URL(u.replaceAll(/[{}]/g,''),location.href));
-  if(!tileUrls.length||tileUrls.some(u=>u.origin!==location.origin||!u.pathname.startsWith(`/maps/tile/${pkg.id}/`)))throw Error('style references a non-local tile URL: '+tileUrls.join(', '));
-  const tile=await fetch(`/maps/tile/${pkg.id}/0/0/0`);const body=new Uint8Array(await tile.arrayBuffer());if(!tile.ok||!body.byteLength)throw Error(`tile route: HTTP ${tile.status}`);
-  // The fixture stores gzip tiles. The WebView must receive decoded tile data, or MapLibre cannot parse any tile.
-  if(body[0]===0x1f&&body[1]===0x8b)throw Error('tile route delivered gzip-compressed bytes to the WebView');
-  step('observations: offline tiles, nodes and the dateline trail');
-  await obsTab('Map & nodes');const mapPanel=panel('map');
-  await wait('tiles rendered offline',()=>mapPanel.querySelector('.obs-map-canvas[data-tiles=rendered]'),30000);
-  const mapError=[...mapPanel.querySelectorAll('.error')].map(e=>e.textContent).find(x=>x.startsWith('Map:'));if(mapError)throw Error('map error shown: '+mapError);
-  await wait('markers',()=>mapPanel.querySelectorAll('.obs-marker').length===2);
-  if(!mapPanel.querySelector('.obs-marker.obs-imprecise'))throw Error('reduced-precision marker missing');
-  await wait('unplaced node',()=>has(mapPanel.querySelector('[aria-label="Nodes without a reported position"]'),'Chatty peer'));
-  timings.nodes=ms(status(mapPanel,'known to this radio'));
-  await click('Trail for Distant node',mapPanel);
-  const trail=await wait('dateline trail',()=>status(mapPanel,'position(s) in 1 segment(s)'),30000);timings.trail=ms(trail);timings.trailText=trail.textContent;
-  for(const n of ['Demo peer','Distant node']){const c=mapPanel.querySelector(`input[aria-label="Select ${n}"]`);if(!c.checked)c.click();}
-  await wait('great-circle distance',()=>has(mapPanel,'Great-circle distance Demo peer ↔ Distant node'));
-  step('observations: topology and Meshtastic traceroute');
-  await obsTab('Topology');const topo=panel('topology');
-  await wait('confirmed links',()=>topo.querySelectorAll('line.obs-link-confirmed').length===2);
-  await choose('Destination','!0d15ea5e',topo);await click('Send traceroute',topo);
-  await wait('traceroute result',()=>has(topo.querySelector('[aria-label="Traceroute result"]'),'Towards: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node'),70000);
-  await wait('unconfirmed hop',()=>has(topo,'unconfirmed hop'));
-  await wait('traceroute history',()=>has(topo,'Earlier traceroutes to Distant node (1)'));
-  timings.topology=ms(status(topo,'link(s) between'));
-  step('observations: telemetry gaps');
-  await obsTab('Telemetry');const tel=panel('telemetry');
-  await choose('Node','!87654321',tel);await wait('metrics',()=>[...obsField('Metric',tel).options].some(o=>o.value==='device.battery_level'));
-  await choose('Metric','device.battery_level',tel);
-  const gaps=await wait('telemetry gaps',()=>status(tel,'gaps are shown as breaks'));timings.telemetry=ms(gaps);
-  if(!has(tel,'gap: no samples'))throw Error('telemetry table does not mark the gap');
-  step('observations: export location opt-in');
-  await obsTab('Export');const ex=panel('export');const loc=check('Include location (off by default)',ex);
-  if(!loc||loc.checked)throw Error('location opt-in must default to off');
-  await choose('Data','positions',ex);await wait('positions need opt-in',()=>has(ex,'tick "Include location"')&&!button('Export',ex));
-  await choose('Format','kml',ex);await choose('Data','telemetry',ex);await wait('KML telemetry refused',()=>has(ex,'KML export supports nodes, positions and links'));
-  await choose('Format','geojson',ex);await choose('Data','nodes',ex);
-  await click('Export',ex);await wait('export without location',()=>status(ex,'Exported meshbridge-nodes-obs-'));
-  await setCheck('Include location (off by default)',true,ex);
-  await click('Export',ex);await wait('export with location',()=>[...ex.querySelectorAll('p[role=status]')].some(p=>p.textContent.startsWith('Exported')&&scripted('LastPrompt')));
-  step('observations: retention and delete');
-  await obsTab('Privacy & maps');const priv=panel('privacy');
-  for(const [n,v] of [['Positions (days)',45],['Telemetry (days)',46],['Links (days)',47],['Max rows per table',150000]]){const e=obsField(n,priv);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,String(v));e.dispatchEvent(new Event('input',{bubbles:true}));}
-  await click('Save retention',priv);await wait('retention applied',()=>status(priv,'Retention applied: positions 45 d, telemetry 46 d, links 47 d, at most 150000 rows per table'));
-  await choose('Node','!0d15ea5e',priv);await click('Delete this node’s history',priv);
-  await wait('node history deleted',()=>status(priv,'row(s)')&&/Deleted [1-9]\d* row\(s\)/.test(status(priv,'row(s)').textContent));
-  step('observations: radio separation and MeshCore trace');
-  await radio('third');await page('Nodes & map');
-  await wait('MeshCore nodes only',()=>obsRoot()&&has(obsRoot(),'Observations for radio "third" only')&&has(panel('map'),'Demo peer')&&!has(panel('map'),'Distant node'),20000);
-  await obsTab('Topology');await wait('MeshCore trace note',()=>has(panel('topology'),'Only saved repeaters with a stored path can be traced'));
-  await radio('remote');await page('Nodes & map');
-  await wait('remote radio',()=>obsRoot()&&has(obsRoot(),'Observations for radio "remote" only'),20000);
-  await obsTab('Topology');const rt=panel('topology');
-  await wait('route paths',()=>rt.querySelectorAll('line.obs-link-path').length>0&&!rt.querySelector('line.obs-link-confirmed')&&has(rt,'path, not adjacency'),20000);
-  timings.routePaths=ms(status(rt,'link(s) between'));
-  const repeater=[...obsField('Destination',rt).options].find(o=>o.textContent.startsWith('Sim repeater')&&o.textContent.includes('repeater with stored path'));
-  if(!repeater)throw Error('Sim repeater is not offered as a traceable destination');
-  await choose('Destination',repeater.value,rt);await click('Send traceroute',rt);
-  await wait('MeshCore trace result',()=>has(rt.querySelector('[aria-label="Traceroute result"]'),'Towards: This radio → hash:ab (repeater hash) (6 dB) → Sim repeater (4.5 dB)'),30000);
-  if(!has(rt,'identified only by a hash prefix'))throw Error('hash-prefix hops are not explained');
-  document.removeEventListener('securitypolicyviolation',onCsp);
-  const offsite=performance.getEntriesByType('resource').map(e=>e.name).filter(u=>!u.startsWith(location.origin+'/'));
-  if(csp.length||offsite.length)throw Error(`external or blocked requests: ${[...csp,...offsite].join(', ')}`);
-  window.runtime.EventsEmit('meshbridge:native-smoke-step','observe render timings (ms, real simulator data): '+JSON.stringify(timings));
-  step('remove radio with native confirmation');
-  await page('Radios');await fill('New radio ID','fourth');await click('Add radio');
-  await wait('fourth radio',()=>activeRadio()==='fourth');
-  step('native Bluetooth scan controls (no device required)');
-  const conn='Connection & profiles';
-  await fill('Transport','ble-native');
-  await wait('firmware picker',()=>field('Firmware')&&![...field('Firmware').options].some(o=>o.value==='raw'));
-  if(button('Connect'))throw Error('Connect enabled without a selected Bluetooth radio');
-  await fill('Scan duration (seconds)',30);await click('Scan for radios');
-  // With the adapter off the OS ends the scan within milliseconds, so settle before choosing the path.
-  await wait('scan running or failed',()=>contains(conn,'Scanning…')||contains(conn,'Scan failed'));await sleep(1500);
-  const scanState=contains(conn,'Scanning…')?'running':'failed';
-  if(scanState==='running'){
-   await wait('scan progress',()=>section(conn).querySelector('progress[aria-label="Scan progress"]'));
-   await click('Cancel scan');await waitIn(conn,'Scan cancelled');
-   const list=section(conn).querySelector('[aria-label="Bluetooth scan results"]');
-   if(!list&&!contains(conn,'No Meshtastic or MeshCore radios found'))throw Error('Cancelled empty scan did not render its empty state');
-  } else {
-   // No usable adapter on this host: the failure must be classified, not shown as an empty success.
-   await waitIn(conn,'Scan failed');await waitIn(conn,'Bluetooth adapter off or unavailable');
-   if(button('Cancel scan'))throw Error('Cancel offered after the scan ended');
-  }
-  await fill('Bluetooth address (identifier)','AA:BB:CC:DD:EE:FF');await fill('Firmware','meshcore');
-  await fill('Profile name','native-ble-profile');await setCheck('Auto reconnect',true);await click('Save profile');
-  await wait('BLE profile saved',()=>field('Saved profile')?.value==='native-ble-profile');
-
-  await scripted('DeclineNext');await click('Remove radio');await sleep(600);
-  if(activeRadio()!=='fourth')throw Error('Declined removal removed the radio');
-  await click('Remove radio');await wait('radio removed',()=>activeRadio()==='default');
-  await openSwitcher();await wait('removed radio unlisted',()=>radioOptions().includes('default')&&!radioOptions().includes('fourth'));await closeSwitcher();
-
-  step('radio isolation');
-  await radio('default');await wait('raw isolation',()=>consoleText().includes('native-raw-smoke'));
-  if(alertText().trim()&&!alertText().includes('choose a new export file'))throw Error('Unexpected UI error: '+alertText());
-  if(errors.length)throw Error(errors.join('; '));
-  window.runtime.EventsEmit('meshbridge:native-smoke-result','PASS');
- } catch(e) {
-  const radios=await window.go?.main?.Desktop?.Request('radios','default','').catch(x=>String(x));
-  const remotePanel=section('Remote administration')?.textContent??'(none)';const mtPanel=(section('Meshtastic settings')?.textContent??'(none)').slice(-900);const chatPanel=(section('Meshtastic chat')?.textContent??'(none)').slice(-900);
-  const shown=document.querySelector('nav[aria-label="Pages"] [aria-current="page"]')?.textContent??'(none)';const headings=[...document.querySelectorAll('h1,h2,h3')].filter(visible).map(h=>h.textContent.trim()).join(' | ');const content=(document.querySelector('.shell-content')?.innerText??'(none)').slice(-1200);
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; outside input: ${outside.join(', ')||'none'}; page: ${shown}; status: ${document.querySelector('#status')?.textContent??'(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`);
- } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);window.removeEventListener('pointerdown',recordInput,true);window.removeEventListener('keydown',recordInput,true);}
 })();

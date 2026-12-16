@@ -2,54 +2,111 @@
 // baseline read, never from user input, and secrets are sent only when edited in this draft.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mtUnit,sectionOfUnit,sectionRoute,baselineOf,planBody,setBody,clientErrors} from './meshtastic.ts';
-import {newDraft,withEdit,withSecret} from '../../state/drafts.ts';
-import type {MtSection,MtPlan} from '../../bridge/types.ts';
+import { mtUnit, sectionOfUnit, sectionRoute, baselineOf, planBody, setBody, clientErrors } from './meshtastic.ts';
+import { newDraft, withEdit, withSecret } from '../../state/drafts.ts';
+import type { MtSection, MtPlan } from '../../bridge/types.ts';
 
-const read:MtSection={local:7,revision:'rev-1',section:'channel.1',unknownFields:false,fields:[
- {path:'settings.name',type:'string',access:'editable',maxBytes:11,value:'old'},
- {path:'role',type:'enum',access:'editable',options:[{name:'DISABLED',number:0,allowed:true},{name:'SECONDARY',number:2,allowed:true}],value:'DISABLED'},
- {path:'settings.psk',type:'bytes',access:'editable',secret:true,lengths:[0,1,16,32],redacted:true,set:true,value:null},
- {path:'settings.id',type:'fixed32',access:'read-only',value:9},
-]};
-const plan=(reboot:boolean):MtPlan=>({section:'channel.1',strategy:reboot?'transaction':'direct',reboot,reason:'r',requiresConfirmReboot:reboot,autoReconnect:true});
-
-test('unit ids and read routes',()=>{
- assert.equal(mtUnit('config.lora'),'mt:config.lora');assert.equal(sectionOfUnit('mt:channel.3'),'channel.3');assert.equal(sectionOfUnit('mc:rf'),undefined);
- assert.equal(sectionRoute('config.lora'),'meshtastic/section?section=config.lora');
- assert.equal(sectionRoute('channel.1',true),'meshtastic/section?section=channel.1&secrets=1');
+const read: MtSection = {
+  local: 7,
+  revision: 'rev-1',
+  section: 'channel.1',
+  unknownFields: false,
+  fields: [
+    { path: 'settings.name', type: 'string', access: 'editable', maxBytes: 11, value: 'old' },
+    {
+      path: 'role',
+      type: 'enum',
+      access: 'editable',
+      options: [
+        { name: 'DISABLED', number: 0, allowed: true },
+        { name: 'SECONDARY', number: 2, allowed: true },
+      ],
+      value: 'DISABLED',
+    },
+    {
+      path: 'settings.psk',
+      type: 'bytes',
+      access: 'editable',
+      secret: true,
+      lengths: [0, 1, 16, 32],
+      redacted: true,
+      set: true,
+      value: null,
+    },
+    { path: 'settings.id', type: 'fixed32', access: 'read-only', value: 9 },
+  ],
+};
+const plan = (reboot: boolean): MtPlan => ({
+  section: 'channel.1',
+  strategy: reboot ? 'transaction' : 'direct',
+  reboot,
+  reason: 'r',
+  requiresConfirmReboot: reboot,
+  autoReconnect: true,
 });
 
-test('the baseline holds every read value with the revision and local node',()=>{
- const b=baselineOf(read,1234);
- assert.deepEqual(b,{values:{'settings.name':'old',role:'DISABLED','settings.psk':null,'settings.id':9},revision:'rev-1',local:7,readAt:1234});
+test('unit ids and read routes', () => {
+  assert.equal(mtUnit('config.lora'), 'mt:config.lora');
+  assert.equal(sectionOfUnit('mt:channel.3'), 'channel.3');
+  assert.equal(sectionOfUnit('mc:rf'), undefined);
+  assert.equal(sectionRoute('config.lora'), 'meshtastic/section?section=config.lora');
+  assert.equal(sectionRoute('channel.1', true), 'meshtastic/section?section=channel.1&secrets=1');
 });
 
-test('plan and set bodies: changed non-secret fields with their read values; confirm flags only on set',()=>{
- const d=withEdit(withEdit(newDraft(baselineOf(read)),'settings.name','smoke'),'role','SECONDARY');
- const p=planBody(read,d);
- assert.deepEqual(p,{local:7,section:'channel.1',changes:{'settings.name':'smoke',role:'SECONDARY'},expected:{'settings.name':'old',role:'DISABLED'},allowSecrets:false});
- assert.deepEqual(setBody(read,d,plan(true)),{...p,revision:'rev-1',confirm:true,confirmReboot:true});
- assert.equal(setBody(read,d,plan(false)).confirmReboot,false);
+test('the baseline holds every read value with the revision and local node', () => {
+  const b = baselineOf(read, 1234);
+  assert.deepEqual(b, {
+    values: { 'settings.name': 'old', role: 'DISABLED', 'settings.psk': null, 'settings.id': 9 },
+    revision: 'rev-1',
+    local: 7,
+    readAt: 1234,
+  });
 });
 
-test('a secret is sent only when edited, never with an expected value, and opts in with allowSecrets',()=>{
- const d=withSecret(withEdit(newDraft(baselineOf(read)),'settings.name','smoke'),'settings.psk','AQ==');
- const p=planBody(read,d);
- assert.deepEqual(p.changes,{'settings.name':'smoke','settings.psk':'AQ=='});
- assert.deepEqual(p.expected,{'settings.name':'old'});
- assert.equal(p.allowSecrets,true);
- assert.equal(planBody(read,withSecret(newDraft(baselineOf(read)),'settings.psk','')).allowSecrets,false,'an empty secret is not a change');
+test('plan and set bodies: changed non-secret fields with their read values; confirm flags only on set', () => {
+  const d = withEdit(withEdit(newDraft(baselineOf(read)), 'settings.name', 'smoke'), 'role', 'SECONDARY');
+  const p = planBody(read, d);
+  assert.deepEqual(p, {
+    local: 7,
+    section: 'channel.1',
+    changes: { 'settings.name': 'smoke', role: 'SECONDARY' },
+    expected: { 'settings.name': 'old', role: 'DISABLED' },
+    allowSecrets: false,
+  });
+  assert.deepEqual(setBody(read, d, plan(true)), { ...p, revision: 'rev-1', confirm: true, confirmReboot: true });
+  assert.equal(setBody(read, d, plan(false)).confirmReboot, false);
 });
 
-test('an edit of a field that is not editable is a programming error, not a silent drop',()=>{
- assert.throws(()=>planBody(read,withEdit(newDraft(baselineOf(read)),'settings.id',10)),/settings.id is not editable/);
- assert.throws(()=>planBody(read,withEdit(newDraft(baselineOf(read)),'nope',1)),/nope is not a field of channel.1/);
+test('a secret is sent only when edited, never with an expected value, and opts in with allowSecrets', () => {
+  const d = withSecret(withEdit(newDraft(baselineOf(read)), 'settings.name', 'smoke'), 'settings.psk', 'AQ==');
+  const p = planBody(read, d);
+  assert.deepEqual(p.changes, { 'settings.name': 'smoke', 'settings.psk': 'AQ==' });
+  assert.deepEqual(p.expected, { 'settings.name': 'old' });
+  assert.equal(p.allowSecrets, true);
+  assert.equal(
+    planBody(read, withSecret(newDraft(baselineOf(read)), 'settings.psk', '')).allowSecrets,
+    false,
+    'an empty secret is not a change',
+  );
 });
 
-test('client errors cover edited values and secrets, keyed by field path',()=>{
- let d=withEdit(newDraft(baselineOf(read)),'settings.name','x'.repeat(12));
- d=withSecret(d,'settings.psk','AQI=');
- assert.deepEqual(clientErrors(read,d),{'settings.name':'settings.name must be up to 11 bytes (got 12)','settings.psk':'settings.psk must be exactly 0, 1, 16, 32 bytes (got 2)'});
- assert.deepEqual(clientErrors(read,withEdit(newDraft(baselineOf(read)),'settings.name','ok')),{});
+test('an edit of a field that is not editable is a programming error, not a silent drop', () => {
+  assert.throws(
+    () => planBody(read, withEdit(newDraft(baselineOf(read)), 'settings.id', 10)),
+    /settings.id is not editable/,
+  );
+  assert.throws(
+    () => planBody(read, withEdit(newDraft(baselineOf(read)), 'nope', 1)),
+    /nope is not a field of channel.1/,
+  );
+});
+
+test('client errors cover edited values and secrets, keyed by field path', () => {
+  let d = withEdit(newDraft(baselineOf(read)), 'settings.name', 'x'.repeat(12));
+  d = withSecret(d, 'settings.psk', 'AQI=');
+  assert.deepEqual(clientErrors(read, d), {
+    'settings.name': 'settings.name must be up to 11 bytes (got 12)',
+    'settings.psk': 'settings.psk must be exactly 0, 1, 16, 32 bytes (got 2)',
+  });
+  assert.deepEqual(clientErrors(read, withEdit(newDraft(baselineOf(read)), 'settings.name', 'ok')), {});
 });

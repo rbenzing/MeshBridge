@@ -526,5 +526,12 @@ is success) and `bridge/errors.ts` (`isStale`, `writeOutcome`, `errorField`); `c
 completeness test against `config/catalog/meshtastic-sections.json`, which Go's `TestSectionsFixture` keeps equal to
 `meshtastic.Sections()`. `ReviewDialog` gains conflicts with their acknowledgement and shows a secret's read state.
 The server plan's `reason` is not shown (it names raw field paths); the restart text is built from `rebootFields`.
-S5b: the Meshtastic Configuration pages on this engine replace `MeshtasticAdmin`, with the smoke settings flows
-rewritten to the review dialog. S5c: settings search, the palette's Settings group and the Modules tab.
+S5b (0.6.26): the Meshtastic Configuration page on this engine replaces `MeshtasticAdmin`: `config/MeshtasticConfiguration`
+(tabs, footer, review and apply), `config/MtPanel` (one write unit: reads a section, rows from the catalog, edits as
+drafts), `config/FieldControl` (editor chosen from the field metadata), `config/ChannelsTab` (slot list, slide-out),
+`config/rows` (pure row helpers) and `config/catalog/layout` (tab, panel and title data); `state/sections` keeps the
+last read of each section for the review, and `state/writes` the running write and its notices per radio (the page is
+rebuilt on a radio switch). The reviewed draft is what is written; `afterApply` keeps edits made meanwhile unsent. Stored secrets are never revealed (the old "reveal secrets on the next read"
+is gone); a key row says Set or Not set and "Change…" takes a new value for the write. The native smoke settings flows
+drive the review dialog, and the native "REBOOTS the radio" confirmation is no longer required. S5c: settings search,
+the palette's Settings group and the Modules master-detail polish.

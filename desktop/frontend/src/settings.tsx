@@ -1,8 +1,9 @@
 import React,{useState,useRef} from 'react';
-import {api,save,ask,openBackup,channelRoles,notRestorable,repeatOrderWarning,Protocol,State,Core,CoreChannel,DeviceSettings,DevicePolicy,RFSettings,ContactAdmin,RestorePreview} from './api';
+import {api,save,ask,openBackup,notRestorable,repeatOrderWarning,Protocol,State,Core,CoreChannel,DeviceSettings,DevicePolicy,RFSettings,ContactAdmin,RestorePreview} from './api';
 import {Run,Field,Check,Records,Item,Status} from './ui';
 import {CoreAdmin,RemoteAdmin} from './meshcore';
-import {MeshtasticAdmin} from './meshtastic';
+import {MtBackupPanel} from './meshtastic';
+import {MeshtasticConfiguration} from './config/MeshtasticConfiguration';
 
 type Props={radio:string;run:Run;busy:boolean};
 
@@ -14,7 +15,7 @@ export function SettingsView({radio,state,protocol,run,busy}:Props&{state?:State
  if(protocol!=='meshtastic')meshtasticSeen.current=false;else if(ready)meshtasticSeen.current=true;
  return <>
   {/* Meshtastic stays mounted while a rebooting write waits for the radio to come back (not ready meanwhile). */}
-  {protocol==='meshtastic'&&state&&(ready||state.connected||meshtasticSeen.current)?<MeshtasticSettings radio={radio} state={state} run={run} busy={busy}/>
+  {protocol==='meshtastic'&&state&&(ready||state.connected||meshtasticSeen.current)?<MeshtasticSettings radio={radio}/>
    :ready&&core?<CoreSettings radio={radio} core={core} run={run} busy={busy}/>
    :<section><h2>Radio settings</h2><p>Connect and synchronize a Meshtastic or MeshCore radio to read or change its settings.</p></section>}
   <ReportPanel radio={radio} ready={ready} run={run} busy={busy}/>
@@ -31,16 +32,11 @@ function ReportPanel({radio,ready,run,busy}:Props&{ready:boolean}){
  </section>;
 }
 
-function MeshtasticSettings({radio,state,run,busy}:Props&{state:State}){
- const d=state.display;
+/** Meshtastic: the Configuration page (tabs, drafts, review) and the full backup beneath it. */
+function MeshtasticSettings({radio}:{radio:string}){
  return <>
-  <section aria-labelledby="mt-channels-title"><h2 id="mt-channels-title">Channel configuration (read only)</h2>
-   <Records label="Meshtastic channels">{(state.channels??[]).map(c=><Item key={c.index}>{c.index} · {channelRoles[c.role]??`role ${c.role}`} · {c.name||'(default / unnamed)'} · {c.keyMode} · uplink {String(c.uplink)} · downlink {String(c.downlink)}</Item>)}</Records>
-   <p>Received configuration sections: {(state.configSections??[]).map(c=>`${c.kind}:${c.field}`).join(', ')}</p>
-   <h3>OLED diagnostics (reported settings)</h3>
-   <p>{d?`OLED type ${d.oled} · timeout ${d.screenOnSeconds}s (0 = firmware default) · carousel ${d.carouselSeconds}s · flipped ${d.flip} · mode ${d.mode} · motion wake ${d.wakeOnMotion}`:'No display settings reported'}</p>
-  </section>
-  <MeshtasticAdmin key={'mt-admin'+radio} radio={radio} run={run} busy={busy}/>
+  <MeshtasticConfiguration key={'mt-config'+radio} radio={radio}/>
+  <MtBackupPanel key={'mt-backup'+radio} radio={radio}/>
  </>;
 }
 

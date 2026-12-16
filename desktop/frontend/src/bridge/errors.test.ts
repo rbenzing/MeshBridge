@@ -1,7 +1,7 @@
 // Characterisation tests with the exact server texts (internal/session, internal/protocol, internal/transport).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isUnverified,isStale,needsKey,writeOutcome,errorField,remoteError,bleProblem,remoteTimeoutSeconds} from './errors.ts';
+import {isUnverified,isStale,needsKey,plainRefusal,writeOutcome,errorField,remoteError,bleProblem,remoteTimeoutSeconds} from './errors.ts';
 
 test('isUnverified matches the session error and its wrapped forms only',()=>{
  assert.equal(isUnverified('written, unverified'),true); // internal/session/meshtastic_settings.go ErrUnverified
@@ -68,4 +68,15 @@ test('errorField finds the field a server message starts with, preferring the lo
  assert.equal(errorField('settings changed or radio reconnected; refresh before editing',paths),undefined);
  assert.equal(errorField('expected current value of hop_limit required',paths),undefined);
  assert.equal(errorField('hop_limits must be set',paths),undefined);
+});
+
+test('plainRefusal words the two refusals that name raw fields and keeps every other text',()=>{
+ const public1='enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)';
+ const none='enabling this channel with its stored key would make it unencrypted (one-byte key 0); set an explicit settings.psk (allowSecrets)';
+ assert.match(plainRefusal(public1),/publicly known default key\. Set a key of your own/);
+ assert.match(plainRefusal(none),/leave it unencrypted\. Set a key of your own/);
+ for(const e of [public1,none])assert.ok(!/settings\.psk|allowSecrets/.test(plainRefusal(e)),e);
+ assert.match(plainRefusal('hop_limit changed since it was read; refresh before editing'),/changed on the radio after you read it/);
+ assert.ok(!plainRefusal('settings changed or radio reconnected; refresh before editing').includes('refresh before editing'));
+ assert.equal(plainRefusal('radio identity changed'),'radio identity changed');
 });

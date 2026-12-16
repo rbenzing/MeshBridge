@@ -29,6 +29,39 @@
   if(e.checked!==value)e.click();
   await wait('checkbox state '+name,()=>check(name,root)?.checked===value);
  };
+ // Configuration page (S5b): settings are .mb-row rows driven by their label; edits are drafts that are reviewed in a
+ // dialog and applied from there. These helpers speak only what a user sees: tabs, row labels, the review dialog.
+ const cfgRow = label => [...document.querySelectorAll('.mb-row')].find(r=>visible(r)&&r.querySelector('.mb-row__label')?.textContent.trim()===label);
+ const cfgControl = label => { const l=cfgRow(label)?.querySelector('label.mb-row__label'); return l&&document.getElementById(l.htmlFor); };
+ const cfgTab = async name => { const t=await wait('tab '+name,()=>[...document.querySelectorAll('[role=tab]')].find(e=>visible(e)&&e.textContent.trim().startsWith(name))); t.click(); await wait('tab selected '+name,()=>t.getAttribute('aria-selected')==='true'); };
+ const cfgSet = async (label,value) => {
+  const e=await wait('row '+label,()=>{const c=cfgControl(label);return c&&c.getAttribute('aria-disabled')!=='true'&&!c.disabled&&c});
+  if(e.getAttribute('role')==='switch'){ if((e.getAttribute('aria-checked')==='true')!==value)e.click(); }
+  else{
+   const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+   Object.getOwnPropertyDescriptor(proto,'value').set.call(e,String(value));
+   e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));
+  }
+  await sleep(100);
+ };
+ const cfgValue = label => cfgControl(label)?.value;
+ const byAria = (name,root=document) => [...root.querySelectorAll('button')].find(e=>visible(e)&&e.getAttribute('aria-label')===name&&!e.disabled);
+ const reviewDialog = () => [...document.querySelectorAll('dialog[open]')].find(visible);
+ // Opens the review of every unsent change; returns the dialog.
+ const openReview = async () => { await click('Review and apply…'); return wait('review dialog',()=>reviewDialog()); };
+ const applyButton = dlg => [...dlg.querySelectorAll('button')].find(e=>visible(e)&&/^Apply \d+ changes?$/.test(e.textContent.trim()));
+ // Acknowledges what the review asks for (restarts, conflicts), applies, and waits for the dialog to finish with every unit
+ // verified. Returns the review's text from before it was applied.
+ const applyAll = async (ms=30000) => {
+  const dlg=await openReview(),text=dlg.textContent;
+  for(const c of dlg.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();
+  await sleep(150);(await wait('Apply enabled',()=>{const b=applyButton(dlg);return b&&!b.getAttribute('aria-disabled')&&!b.disabled&&b})).click();
+  await wait('review finished',()=>dlg.textContent.includes('Verified')&&!applyButton(dlg),ms);
+  await click('Close',dlg);await wait('review closed',()=>!reviewDialog());
+  return text;
+ };
+ const cfgReady = () => wait('configuration loaded',()=>cfgValue('Long name'),30000);
+ const closeSlideOut = async () => { await click('Close',document.querySelector('.mb-slideout'));await wait('slide-out closed',()=>!document.querySelector('.mb-slideout')); };
  const section = title => [...document.querySelectorAll('section')].find(e=>visible(e)&&e.querySelector('h1,h2,h3')?.textContent.trim()===title);
  const contains = (title, str) => section(title)?.textContent.includes(str);
  const waitIn = (title, str) => wait(`${title}: ${str}`, ()=>contains(title, str));
@@ -141,90 +174,120 @@
   await click('Release to radio');await waitIn(history,'Echo: native-offline-draft');
 
   step('meshtastic settings: direct channel write and secrets');
-  await page('Configuration');
-  const mts='Meshtastic settings',lastPrompt=()=>window.go.main.SmokeControl.LastPrompt();
-  await waitIn('Channel configuration (read only)','Primary');
+  await page('Configuration');await cfgReady();
+  // Channels are a list; a slot opens in a slide-out with the same rows as every other panel.
+  await cfgTab('Channels');
+  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('Primary'));
   // Direct write: rename the primary channel (firmware saves channels without a reboot).
-  await fill('Settings section','channel.0');await click('Read channel.0');await waitIn(mts,'Section read');
-  await fill('settings.name','smoke-ch',section(mts));
-  await click('Apply channel.0 and verify');await waitIn(mts,'Verified channel.0 (no reboot)');
-  if((await lastPrompt()).includes('REBOOTS'))throw Error('Direct channel write asked for a reboot');
+  await click('Edit',document.querySelector('[aria-label="Channel slots"] li:nth-child(1)'));
+  await cfgSet('Name','smoke-ch');
+  let review=await applyAll(),dlg;
+  if(/restart/i.test(review))throw Error('Direct channel write asked for a restart: '+review);
+  if(!review.includes('smoke-ch'))throw Error('Review did not list the new name: '+review);
+  await closeSlideOut();
   // Enabling an empty slot is a role-only change: no secret opt-in, nothing secret is sent (empty key = primary key).
-  await fill('Settings section','channel.1');await click('Read channel.1');await waitIn(mts,'Section read');
-  await waitIn(mts,'An empty key on a SECONDARY channel uses the primary channel');
-  const roleOptions=[...field('role',section(mts)).options].map(o=>o.value);
+  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch'));
+  await click('Edit',document.querySelector('[aria-label="Channel slots"] li:nth-child(2)'));
+  const roleOptions=[...(await wait('role',()=>cfgControl('Role'))).options].map(o=>o.value);
   if(!roleOptions.includes('SECONDARY')||!roleOptions.includes('DISABLED'))throw Error('Channel role select options: '+roleOptions);
-  await fill('settings.name','smoke-ch1',section(mts));await fill('role','SECONDARY',section(mts));
-  await click('Apply channel.1 and verify');await waitIn(mts,'Verified channel.1 (no reboot)');
-  if((await lastPrompt()).includes('secret'))throw Error('Role-only enable sent a secret');
+  await cfgSet('Name','smoke-ch1');await cfgSet('Role','SECONDARY');
+  review=await applyAll();
+  if(/secret|\bKey\b/.test(review))throw Error('Role-only enable involved a key: '+review);
+  await closeSlideOut();
   // A slot whose stored key is one byte (public default) is refused on enable until an explicit key is supplied.
-  await fill('Settings section','channel.2');await click('Read channel.2');await waitIn(mts,'Section read');
-  await fill('role','SECONDARY',section(mts));await setCheck('Edit secrets in this write',true,section(mts));
-  await fill('New settings.psk (base64)','AQ==',section(mts));
-  await click('Apply channel.2 and verify');await waitIn(mts,'Verified channel.2 (no reboot)');
-  await fill('role','DISABLED',section(mts));await click('Apply channel.2 and verify');await wait('slot disabled',()=>field('role',section(mts))?.value==='DISABLED'&&contains(mts,'Verified channel.2 (no reboot)'),60000);
-  await fill('role','SECONDARY',section(mts));await click('Apply channel.2 and verify');
-  await wait('one-byte key refused',()=>contains(mts,'publicly known default key')&&button('Set a key for this channel',section(mts)),60000);
-  await click('Set a key for this channel',section(mts));
-  await fill('New settings.psk (base64)','AAEC',section(mts));await click('Apply channel.2 and verify');
-  await waitIn(mts,'settings.psk must be exactly');// client-side length check (3 bytes), nothing sent
-  await fill('New settings.psk (base64)','AAECAwQFBgcICQoLDA0ODw==',section(mts));
-  await click('Apply channel.2 and verify');await wait('channel.2 verified',()=>contains(mts,'Verified channel.2 (no reboot)')&&field('role',section(mts))?.value==='SECONDARY',60000);
-  if(!(await lastPrompt()).includes('secret'))throw Error('Secret write not named in the confirmation');
-  if(section(mts).textContent.includes('AAECAwQFBgcICQoLDA0ODw'))throw Error('Written secret shown after the write');
-  await fill('Settings section','channel.0');await setCheck('Reveal secrets on the next read',true,section(mts));
-  await click('Read channel.0');await waitIn(mts,'secrets revealed');await waitIn(mts,'AQ==');
-  await click('Hide secrets');await wait('secret hidden',()=>!contains(mts,'AQ==')&&contains(mts,'redacted (set)'));
-  await click('Read all channels');await wait('channel list',()=>section('Channels')?.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch'));
-  // Edit channel opens that slot in the editor: section selected, read, focused (no manual Read click).
-  await click('Edit channel 1',section('Channels'));
-  await wait('edit channel opened',()=>field('Settings section')?.value==='channel.1'&&contains(mts,'Section read')&&field('role',section(mts))&&document.activeElement?.id==='mt-sections-title');
+  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('smoke-ch1'));
+  await click('Edit',document.querySelector('[aria-label="Channel slots"] li:nth-child(3)'));
+  await cfgSet('Role','SECONDARY');
+  await click('Change…',cfgRow('Key'));await wait('key field',()=>cfgControl('Key'));
+  await cfgSet('Key','AQ==');
+  review=await applyAll();
+  if(review.includes('AQ=='))throw Error('Written secret shown in the review: '+review);
+  if(!review.includes('Changed (not shown)'))throw Error('Secret change not marked in the review: '+review);
+  await cfgSet('Role','DISABLED');await applyAll();
+  await cfgSet('Role','SECONDARY');
+  // The radio refuses this enable before anything is written: the review is not offered and the panel says why, in words.
+  await click('Review and apply…');
+  await wait('one-byte key refused',()=>document.body.textContent.includes('publicly known default key'),60000);
+  await wait('key needed shown on the panel',()=>document.body.textContent.includes('A key is needed'));
+  if(/settings\.psk|allowSecrets/.test(document.body.textContent))throw Error('Raw field text shown for the key refusal');
+  if(reviewDialog())throw Error('A review was offered for a refused section');
+  await click('Change…',cfgRow('Key'));await wait('key field',()=>cfgControl('Key'));
+  await cfgSet('Key','AAEC');                // client-side length check (3 bytes): nothing is sent
+  await wait('length refused',()=>cfgRow('Key')?.textContent.includes('Must be exactly'));
+  await cfgSet('Key','AAECAwQFBgcICQoLDA0ODw==');
+  review=await applyAll(60000);
+  if(review.includes('AAECAwQFBgcICQoLDA0ODw'))throw Error('Written secret shown in the review: '+review);
+  if(!review.includes('Changed (not shown)'))throw Error('Secret write not marked in the review');
+  await closeSlideOut();
+  await wait('channel list',()=>document.querySelector('[aria-label="Channel slots"]')?.textContent.includes('Slot 2'));
+  await wait('slot 2 in use',()=>[...document.querySelectorAll('[aria-label="Channel slots"] li')][2]?.textContent.includes('Secondary'));
 
   step('meshtastic settings: stale value refused');
-  await fill('Settings section','config.lora');await click('Read config.lora');await waitIn(mts,'Section read');
+  await cfgTab('Radio');
   // Enum options come from the field metadata: policy-excluded presets are not offered.
-  const presets=[...field('modem_preset',section(mts)).options].map(o=>o.value);
+  const presets=[...(await wait('modem preset',()=>cfgControl('Modem preset'))).options].map(o=>o.value);
   if(!presets.includes('MEDIUM_FAST')||presets.some(v=>/^(LITE|NARROW)_/.test(v)))throw Error('modem_preset options: '+presets);
-  // Bounds are checked client-side before anything is sent (the server stays authoritative).
-  const promptsBefore=await lastPrompt();
-  await fill('hop_limit',9,section(mts));await click('Apply config.lora and verify');
-  await waitIn(mts,'hop_limit must be 1–7');await waitIn(mts,'Not sent: fix the highlighted fields');
-  if(await lastPrompt()!==promptsBefore)throw Error('Out-of-bounds value reached the confirmation');
-  await click('Read config.lora');await waitIn(mts,'Section read');
+  // Bounds are checked client-side: the row says so and the review refuses to apply.
+  await cfgSet('Hop limit',9);
+  await wait('bound shown',()=>cfgRow('Hop limit')?.textContent.includes('Must be 1–7'));
+  dlg=await openReview();
+  if(!dlg.textContent.includes('must be 1–7'))throw Error('Out-of-bounds value not refused in the review: '+dlg.textContent);
+  if(applyButton(dlg)&&!applyButton(dlg).getAttribute('aria-disabled')&&!applyButton(dlg).disabled)throw Error('Apply was offered for an invalid value');
+  await click('Cancel',dlg);
   const lora=JSON.parse(await window.go.main.Desktop.Request('meshtastic/section?section=config.lora','second',''));
   const hop=lora.fields.find(f=>f.path==='hop_limit').value;
+  // Another client changes the same setting after it was read here.
+  await cfgSet('Hop limit',hop===6?7:6);
   await window.go.main.Desktop.Request('meshtastic/section/set','second',JSON.stringify({local:lora.local,section:'config.lora',revision:lora.revision,expected:{hop_limit:hop},changes:{hop_limit:hop===4?5:4},confirm:true}));
-  await fill('hop_limit',hop===6?7:6,section(mts));await click('Apply config.lora and verify');
-  await wait('stale refused',()=>contains(mts,'refresh before editing')||contains(mts,'changed since it was read'),60000);
+  dlg=await openReview();
+  for(const c of dlg.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();
+  await sleep(150);applyButton(dlg).click();
+  await wait('stale refused',()=>dlg.textContent.includes('changed on the radio after you read it')&&dlg.textContent.includes('Failed'),60000);
+  if(/refresh before editing|hop_limit/.test(dlg.textContent))throw Error('Raw refusal text shown in the review: '+dlg.textContent);
+  await click('Close',dlg);await wait('review closed',()=>!reviewDialog());
+  await wait('stale shown on the panel',()=>document.body.textContent.includes('Changed on the radio'));
+  await click('Read again');await wait('panel read again',()=>!document.body.textContent.includes('Changed on the radio'));
+  await click('Discard');
 
   step('meshtastic settings: rebooting writes');
-  await fill('Settings section','config.position');await click('Read config.position');await waitIn(mts,'Section read');
-  await fill('position_broadcast_secs',900,section(mts));await click('Apply config.position and verify');
-  await wait('rebooting write verified',()=>contains(mts,'Verified config.position after reboot and reconnect'),120000);
-  if(!(await lastPrompt()).includes('REBOOTS'))throw Error('Rebooting write did not name the reboot');
-  await click('Read owner',section('Owner'));await waitIn('Owner','Section read');
-  await fill('long_name','Smoke Owner',section('Owner'));await click('Apply owner and verify',section('Owner'));
-  await wait('owner verified',()=>contains('Owner','Verified owner after reboot and reconnect'),120000);
+  await cfgTab('Position');
+  await cfgSet('Share position every',900);
+  review=await applyAll(120000);
+  if(!/restart/i.test(review))throw Error('Rebooting write did not say the radio restarts: '+review);
+  await cfgTab('General');
+  await cfgSet('Long name','Smoke Owner');
+  review=await applyAll(120000);
+  if(!/restart/i.test(review))throw Error('Owner write did not say the radio restarts: '+review);
 
   step('meshtastic settings: written, unverified (radio held down after reboot)');
-  await waitIn('Channel configuration (read only)','Primary');
-  await click('Read config.position');await waitIn(mts,'Section read');
-  await fill('position_broadcast_secs',1200,section(mts));
+  await cfgTab('Position');
+  await cfgSet('Share position every',1200);
   await window.go.main.SmokeControl.HoldMeshtasticSimulator('smoke-mt');
-  await click('Apply config.position and verify');
-  await wait('progress',()=>section(mts)?.querySelector('progress[aria-label="Settings write progress"]'));
-  if(!button('Diagnostics',document.querySelector('nav[aria-label="Pages"]')))throw Error('UI blocked during a rebooting write');
+  dlg=await openReview();
+  for(const c of dlg.querySelectorAll('input[type=checkbox]'))if(!c.checked)c.click();
+  await sleep(150);applyButton(dlg).click();
   await wait('write shown as a job',()=>document.querySelector('.shell-jobs')?.textContent.includes('Writing config.position (second)'));
-  await wait('written, unverified',()=>section(mts)?.querySelector('.warning')?.textContent.includes('written, unverified'),150000);
-  if(contains(mts,'Verified config.position'))throw Error('Unverified write rendered as success');
+  await wait('progress',()=>dlg.textContent.includes('Waiting for the radio to restart'));
+  await click('Continue in background',dlg);
+  if(!button('Diagnostics',document.querySelector('nav[aria-label="Pages"]')))throw Error('UI blocked during a rebooting write');
+  const heldAt=Date.now();let lastNote=0;
+  await wait('written, unverified',()=>{
+   if(Date.now()-lastNote>10000){lastNote=Date.now();const s=current;step(`written, unverified: ${Math.round((Date.now()-heldAt)/1000)} s jobs=[${document.querySelector('.shell-jobs')?.textContent}] footer=[${document.querySelector('.cfg-footer__summary')?.textContent}] banners=[${[...document.querySelectorAll('.mb-banner')].map(b=>b.textContent.slice(0,70)).join(' | ')}]`);current=s;}
+   return [...document.querySelectorAll('[role=alert],[role=status]')].some(e=>visible(e)&&e.textContent.includes('Written, unverified'));
+  },150000);
+  if(document.body.textContent.includes('Verified config.position'))throw Error('Unverified write rendered as success');
   if(!await window.go.main.SmokeControl.ReleaseMeshtasticSimulator())throw Error('Simulator hold never engaged');
-  await wait('reconnected after hold',()=>document.querySelector('#status')?.textContent==='Connected'&&contains('Channel configuration (read only)','Primary'),60000);
+  await wait('reconnected after hold',()=>document.querySelector('#status')?.textContent==='Connected',60000);
+  // The warning stays until a read works; the radio can still be synchronizing, so ask again as a user would.
+  await wait('panel read again',async()=>{button('Read again')?.click();await sleep(1000);return !document.body.textContent.includes('Written, unverified')},60000);
+  await click('Discard');
 
   step('meshtastic full backup and restore');
   const mtb='Full Meshtastic settings backup';
   await fill('Full backup passphrase (16–1024 bytes)',passphrase);await click('Export full backup');await waitIn(mtb,'Full Meshtastic backup exported');
-  await fill('Settings section','config.lora');await click('Read config.lora');await waitIn(mts,'Section read');
-  await fill('hop_limit',2,section(mts));await click('Apply config.lora and verify');await waitIn(mts,'Verified config.lora (no reboot)');
+  await cfgTab('Radio');await cfgSet('Hop limit',2);
+  review=await applyAll();
+  if(/restart/i.test(review))throw Error('Hop limit write asked for a restart: '+review);
   await click('Open full backup…');await waitIn(mtb,'Backup loaded');
   await fill('Full backup passphrase (16–1024 bytes)',passphrase);await click('Preview full restore');
   await wait('full preview',()=>contains(mtb,'Review the differences')&&contains(mtb,'hop_limit: 2 →'),60000);

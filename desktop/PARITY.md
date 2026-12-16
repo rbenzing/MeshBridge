@@ -86,11 +86,11 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Raw terminal: send, hex input, append LF, hex view, clear | yes | yes | NS (send, hex view); Code (hex input, LF) |
 | Console log export | browser download | native save dialog, new file only | NS (export, overwrite refused, cancel), NS-Go, UT |
 | Meshtastic chat, nodes with SNR/position/battery/voltage/utilization | yes | yes | NS (echo, "Demo peer" node) |
-| Meshtastic channel configuration (read only) with role names | yes | yes | NS ("Primary") |
-| Meshtastic received configuration sections, OLED diagnostics | yes | yes | Code (rendered with state) |
-| Meshtastic section browser: editors from field metadata (enum select of allowed options, integer bounds with firmware-default and extra values, byte limits and exact PSK lengths, bool); read-only, unsupported and secret fields shown distinctly; secrets revealed only per read and hidden on demand, edited only with a per-write opt-in | yes | yes | NS, PW-host (enum options, client-side bounds refusal, PSK length refusal) |
-| Meshtastic reboot confirmation naming reboot fields, reason and Bluetooth drop; progress during the write; "written, unverified" as a distinct warning; mqtt/serial over Bluetooth refusal shown | yes | yes | NS (reboot, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
-| Meshtastic channels (8 slots, role, name, key) and owner (long/short name, reboot noted) | yes | yes | NS, PW-host |
+| Meshtastic channel list with role names (Channels tab, opens a slot in a slide-out) | yes (section list) | yes (0.6.26) | NS ("Primary", slot rows, Edit) |
+| Meshtastic received configuration sections, OLED diagnostics | yes | no (0.6.26: the Display panel shows the display settings; the received-sections line is gone) | n/a |
+| Meshtastic Configuration page (0.6.26): tabs of panels, rows from the field catalog with editors from field metadata (enum select of allowed options, integer bounds with firmware-default and extra values, byte limits and exact key lengths, bool); read-only and secret fields shown distinctly; drafts across tabs; one reviewed apply. Differs from the browser host, which keeps the section picker and reveals stored secrets per read: the desktop never reveals a stored secret and accepts a new one only for the write being made | section picker | tabs and review | NS (enum options, bounds refusal in the row and the review, key length refusal, secret never shown), PW (a write through the review) |
+| Meshtastic restart named in the review (acknowledgement required), Bluetooth drop and network-change callouts; progress during the write, continue in background; "written, unverified" as a distinct warning that stays on the panel; mqtt/serial over Bluetooth refusal shown | native confirmation text | review dialog | NS (restart, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
+| Meshtastic channels (8 slots, role, name, key) and owner (long/short name, restart noted) | yes | yes | NS (slots 0–2, owner), PW-host |
 | MeshCore companion chat (channel/direct), contacts list | yes | yes | NS (channel); Code (direct) |
 | MeshCore device: read, rename, clock sync | yes | yes | NS, NS-Go |
 | MeshCore advertised position | yes | yes | NS, NS-Go |

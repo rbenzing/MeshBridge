@@ -4,6 +4,7 @@ import type {MtSection,MtPlan} from '../bridge/types.ts';
 import type {ReviewUnit,ReviewImpact} from '../ui/ReviewDialog.tsx';
 import {dirtyPaths,type Draft} from '../state/drafts.ts';
 import {clientErrors} from './units/meshtastic.ts';
+import {withoutPath} from './validate.ts';
 import {catalogSection} from './catalog/types.ts';
 
 /** Plain label and value formatting for a field path of the unit's section (from the field catalog). */
@@ -33,7 +34,7 @@ export function mtReviewUnit({unit,title,section,draft,plan,describe}:MtReviewIn
   return {setting:label,current:format(draft.baseline.values[path]),next:format(draft.edits[path])};
  });
  const errors=clientErrors(section,draft);
- const invalid=Object.entries(errors).map(([path,message])=>({setting:describe(path).label,message}));
+ const invalid=Object.entries(errors).map(([path,message])=>({setting:describe(path).label,message:withoutPath(message,path)}));
  const conflicts=Object.entries(draft.conflicts).map(([path,value])=>({setting:describe(path).label,radio:describe(path).format(value)}));
  const touches=(fields:Record<string,string[]>)=>paths.some(p=>fields[key]?.includes(p));
  const impacts:ReviewImpact[]=[];

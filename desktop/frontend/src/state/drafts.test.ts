@@ -1,7 +1,7 @@
 // Draft rules of docs/ux/05-modes-onboarding-config.md §3.3: dirty tracking, editing back, secrets, rebase.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newDraft,withEdit,withSecret,dirtyPaths,rebase,acknowledgeConflicts,sameValue,draftKey,draftStore,setDraft,updateDraft,draftsFor,unsavedCount} from './drafts.ts';
+import {newDraft,withEdit,withSecret,dirtyPaths,rebase,acknowledgeConflicts,sameValue,draftKey,draftStore,setDraft,updateDraft,draftsFor,unsavedCount,afterApply} from './drafts.ts';
 
 const base=(values:Record<string,unknown>,revision='r1')=>({values,revision,local:7,readAt:1000});
 
@@ -60,4 +60,24 @@ test('the store keys drafts by radio and unit, and counts unsaved fields per rad
  assert.equal(unsavedCount('base'),2);
  setDraft('base','mt:owner',undefined);assert.deepEqual(Object.keys(draftsFor('base')),['mt:config.lora']);
  updateDraft('base','mt:missing',d=>withEdit(d,'x',1));assert.equal('base|mt:missing' in draftStore.get(),false,'updating a missing draft does nothing');
+});
+
+test('after a verified write, what was sent is done and what was entered meanwhile stays unsent',()=>{
+ const read=(values:Record<string,unknown>,revision:string)=>({values,revision,local:1,readAt:0});
+ const sent=withSecret(withEdit(newDraft(read({hop:3,power:20},'r1')),'hop',5),'psk','AAAA');
+ assert.deepEqual(afterApply(sent,sent,read({hop:5,power:20},'r2')),newDraft(read({hop:5,power:20},'r2')));
+ const meanwhile=withSecret(withEdit(withEdit(sent,'hop',6),'power',10),'psk','BBBB');
+ const left=afterApply(meanwhile,sent,read({hop:5,power:20},'r2'));
+ assert.deepEqual(left.edits,{hop:6,power:10});
+ assert.deepEqual(left.secretEdits,{psk:'BBBB'});
+ assert.deepEqual(left.conflicts,{},'the write itself is not a conflict');
+ assert.equal(left.baseline.revision,'r2');
+ const other=afterApply(withEdit(sent,'power',10),sent,read({hop:5,power:30},'r2'));
+ assert.deepEqual(other.conflicts,{power:30},'a change by someone else still is');
+});
+
+test('a draft does not move to another radio that answers under the same session',()=>{
+ const d=withSecret(withEdit(newDraft({values:{hop:3},revision:'r1',local:1,readAt:0}),'hop',5),'psk','AAAA');
+ const next={values:{hop:3},revision:'r9',local:2,readAt:0};
+ assert.deepEqual(rebase(d,next),newDraft(next));
 });

@@ -54,16 +54,17 @@ SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v
 
 def shim(prefs='{}'):return SHIM%json.dumps(prefs)
 
+def themed(page,scheme):
+    # Scan only after the app applied the emulated scheme and opening animations (the 160 ms dialog fade)
+    # ended, or axe measures a half-switched or half-transparent page.
+    page.emulate_media(color_scheme=scheme);expect(page.locator('html')).to_have_attribute('data-theme',scheme)
+    page.wait_for_function("document.getAnimations().every(a=>a.playState!=='running')")
+
 def check_shell_navigation(page,nav,go,trigger,active,sessions):
     """S4b shell on the real backend: breadcrumb, radio switcher by mouse and keyboard, the last page per radio,
     page shortcuts, the command palette, swallowed reload keys and the jobs item in the status bar. Expects the
     "default" radio on Diagnostics and a connected Meshtastic simulator on "second", whose last page is Messages."""
     crumbs=page.get_by_role('navigation',name='Breadcrumb')
-    def themed(scheme):
-        # Scan only after the app applied the emulated scheme and opening animations (the 160 ms dialog fade)
-        # ended, or axe measures a half-switched or half-transparent page.
-        page.emulate_media(color_scheme=scheme);expect(page.locator('html')).to_have_attribute('data-theme',scheme)
-        page.wait_for_function("document.getAnimations().every(a=>a.playState!=='running')")
     current=lambda name:expect(nav.get_by_role('button',name=name,exact=True)).to_have_attribute('aria-current','page')
     expect(crumbs).to_have_text(re.compile(r'^default\s*/\s*Diagnostics$'))
     crumbs.get_by_role('link',name='default').click();current('Radios');expect(crumbs).to_have_count(0)
@@ -83,7 +84,7 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     # Esc closes the list and returns focus; "Add radio…" opens Radios with the ID field focused.
     trigger.click();expect(sessions).to_be_visible()
     for scheme in ('dark','light'):
-        themed(scheme);run_axe(page,f'React desktop UI (radio switcher open, {scheme} theme)')
+        themed(page,scheme);run_axe(page,f'React desktop UI (radio switcher open, {scheme} theme)')
     page.keyboard.press('Escape');expect(sessions).to_have_count(0);expect(trigger).to_be_focused()
     trigger.click();page.get_by_role('button',name='Add radio…').click()
     current('Radios');expect(page.get_by_label('New radio ID')).to_be_focused()
@@ -96,7 +97,7 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     palette=page.get_by_role('dialog',name='Command palette')
     page.keyboard.press('Control+k');expect(palette).to_be_visible()
     for scheme in ('dark','light'):
-        themed(scheme);run_axe(page,f'React desktop UI (command palette, {scheme} theme)')
+        themed(page,scheme);run_axe(page,f'React desktop UI (command palette, {scheme} theme)')
     palette.get_by_role('combobox').fill('configur');page.keyboard.press('Enter')
     expect(palette).to_have_count(0);current('Configuration')
     page.get_by_role('button',name='Search').click();expect(palette).to_be_visible()
@@ -129,7 +130,7 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     jobs.click();popup=page.get_by_role('dialog',name='Jobs')
     expect(popup).to_contain_text('Writing config.lora: done')
     for scheme in ('dark','light'):
-        themed(scheme);run_axe(page,f'React desktop UI (jobs, {scheme} theme)')
+        themed(page,scheme);run_axe(page,f'React desktop UI (jobs, {scheme} theme)')
     page.keyboard.press('Escape');expect(popup).to_have_count(0);expect(jobs).to_be_focused()
     trigger.click();sessions.locator('[data-radio="default"]').click();expect(active).to_have_text('default')
 
@@ -172,6 +173,60 @@ def check_background_apply(page,go,switch_to,bridge):
     expect(page.get_by_text('Any change here restarts the radio')).to_be_visible()
     page.get_by_role('button',name='Discard',exact=True).click();expect(footer).to_have_text('No unsaved changes')
     print('background apply: reviewed values written, later edits kept unsent across a radio switch')
+
+def check_settings_search(page,go,switch_to):
+    """S5c: the settings search (Ctrl+F), the palette's settings and the Modules list, on a connected Meshtastic
+    simulator "second". Nothing is written."""
+    switch_to('second');go('Configuration')
+    footer=page.locator('.cfg-footer__summary');selected=lambda:page.locator('.cfg [role=tab][aria-selected=true]')
+    tab=lambda name:page.get_by_role('tab',name=re.compile('^'+name))
+    tab('General').click()
+    # Ctrl+F works from anywhere on the page; the filter goes to the first tab with a match and counts the others.
+    page.locator('body').press('Control+f');box=page.get_by_role('searchbox',name='Search settings');expect(box).to_be_focused()
+    page.keyboard.type('position');expect(selected()).to_contain_text('Position')  # not General, whose help only mentions it
+    box.fill('hop limit')
+    expect(selected()).to_contain_text('Radio');expect(page.get_by_label('Hop limit',exact=True)).to_be_visible()
+    expect(page.get_by_label('Region',exact=True)).to_have_count(0)
+    expect(tab('Radio')).to_have_accessible_name(re.compile(r'^Radio \d+ match'))
+    expect(page.locator('.cfg').get_by_text(re.compile(r'^\d+ settings? match')).first).to_be_visible()
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI (settings search, {scheme} theme)')
+    # Enter steps through the rows and keeps focus in the field, so no control is changed by it.
+    box.press('Enter');expect(page.locator('.mb-row[data-arrived]')).to_have_count(1);expect(box).to_be_focused()
+    expect(page.locator('.cfg>p[role=status]')).to_contain_text('1 of ')
+    # An advanced setting is found without opening its group.
+    box.fill('sx126x');expect(page.get_by_label('Boosted receive gain',exact=True)).to_be_visible()
+    box.fill('zzzz');expect(page.get_by_text('No settings match',exact=True).first).to_be_visible()
+    box.press('Escape');expect(box).to_have_value('');expect(page.get_by_label('Region',exact=True)).to_be_visible()
+    expect(footer).to_have_text('No unsaved changes')
+    # Palette: a setting by its raw name, from another page, with focus in its control. Settings are not listed until typing.
+    palette=page.get_by_role('dialog',name='Command palette')
+    def open_setting(query,option):
+        go('Messages');page.keyboard.press('Control+k');expect(palette).to_be_visible()
+        expect(palette.get_by_role('group',name='Settings')).to_have_count(0)
+        palette.get_by_role('combobox').fill(query);first=palette.get_by_role('option').first
+        expect(first).to_contain_text(option);page.keyboard.press('Enter');expect(palette).to_have_count(0)
+    open_setting('hop_limit','Configuration › Radio');hop=page.get_by_label('Hop limit',exact=True);expect(hop).to_be_focused()
+    open_setting('sx126x_rx_boosted_gain','Advanced');gain=page.get_by_label('Boosted receive gain',exact=True);expect(gain).to_be_focused()
+    # An unsent advanced change holds its group open; undoing it does not take the row away.
+    gain.press('Space');expect(footer).to_have_text('1 unsaved change')
+    expect(page.get_by_role('button',name='Advanced settings shown because one has unsaved changes')).to_be_visible()
+    gain.press('Space');expect(footer).to_have_text('No unsaved changes');expect(gain).to_be_focused()
+    open_setting('channel name','Channel 0');slide=page.locator('.mb-slideout');expect(slide.get_by_label('Name',exact=True)).to_be_focused()
+    slide.get_by_role('button',name='Close',exact=True).click()
+    # Modules: a list with the settings beside it, a dot for unsent changes and the modules that cannot be edited.
+    open_setting('telemetry','Configuration › Modules › Telemetry')
+    modules=page.get_by_role('navigation',name='Modules');expect(modules.get_by_role('button',name='Telemetry',exact=True)).to_have_attribute('aria-current','true')
+    modules.get_by_role('button',name='Range test',exact=True).click();expect(page.get_by_role('heading',name='Range test')).to_be_visible()
+    modules.get_by_role('button',name='About TAK').click();expect(page.get_by_text('This firmware version does not report these settings').first).to_be_visible();page.keyboard.press('Escape')
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI (Modules, {scheme} theme)')
+    # Ctrl+S opens the review wherever focus is; it never applies.
+    open_setting('hop_limit','Configuration › Radio');hop.fill('6' if hop.input_value()!='6' else '5')
+    page.evaluate('document.activeElement.blur()');page.keyboard.press('Control+s')
+    review=page.get_by_role('dialog',name=re.compile('^Review 1 change'));expect(review).to_be_visible();review.get_by_role('button',name='Cancel').click()
+    page.get_by_role('button',name='Discard',exact=True).click();expect(footer).to_have_text('No unsaved changes')
+    print('settings search, palette settings and Modules list: PASS')
 
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
@@ -385,7 +440,7 @@ with tempfile.TemporaryDirectory() as tmp:
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions)
-            check_background_apply(page,go,switch_to,bridge);switch_to('default')
+            check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.
             for scheme in ('dark','light'):

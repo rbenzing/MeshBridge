@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.27: settings search and the Modules list (UX redesign S5c)
+- **Settings search:** the field at the top of the Meshtastic Configuration page (Ctrl+F) filters the settings of every tab by name, other names, options, help or raw name. Tabs show how many settings match, the page goes to the best match ("position" opens Position), advanced settings are found without opening their group, Enter steps through the matches and Esc clears.
+- **Command palette:** Ctrl+K now finds every Meshtastic setting too, shows where it is, and opens it with the row highlighted and its control focused. Channel settings open channel 0. The best match is always first, so Enter runs it.
+- **Modules:** a list beside the selected module replaces the dropdown. Modules show their settings directly, with a dot for unsaved changes. Four modules MeshBridge does not edit are listed with the reason.
+- **Less noise in the rows:** raw setting names are no longer shown, and the Advanced tag appears only in search results.
+- **Ctrl+S** opens the review from anywhere on the page instead of only while a setting has focus.
+- **Fixes:** an unsaved change to an advanced setting keeps its group open; component buttons (close, clear, show) are no longer stretched by the old button style; the extra gap above panel titles is gone.
+- **Tests:** 137 frontend tests (search, ranking, palette settings, and that every section is either on the page or listed as not editable). The browser suite covers search, palette and Modules by keyboard with accessibility scans in both themes; the native smoke opens a setting from the palette and searches.
+- **Not yet:** MeshCore settings are not searchable, and there is no Standard/Advanced switch.
+- **Gates:** none changed.
+
 ## 0.6.26: Meshtastic configuration pages (UX redesign S5b)
 - **New Configuration page for Meshtastic radios:** settings are in tabs (General, Radio, Channels, Position, Connectivity, Security, Modules) with one line per setting, plain labels and the ⓘ help from 0.6.25. Less common settings sit under "Show N advanced settings" in each panel. The old section picker, "Read config.x" and "Apply config.x and verify" buttons are gone.
 - **Edits are drafts:** change as many settings as you like across tabs and channels; the footer counts them, Discard drops them, and "Review and apply…" (or Ctrl+S on the page) lists each change as Setting, Current, New with what it will do: the radio restarts, Bluetooth disconnects, the radio joins another network, location sharing changes. Nothing is sent before that review. Each section is written and read back in turn; the rest are not sent after a failure.

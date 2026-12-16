@@ -11,21 +11,26 @@ export type Command={id:string;label:string;group:typeof commandGroups[number];
  location?:string;icon?:IconName;advanced?:boolean;shortcut?:string;
  /** Other names and raw identifiers that find it ("hop_limit"). */
  aliases?:string[];
+ /** Help text, matched after everything else. */
+ text?:string;
  /** Listed with the reason and not executable. */
  disabledReason?:string;
  run:()=>void};
 
 /**
  * Command palette (04 §5.21): a modal dialog holding an APG combobox that controls a grouped listbox (role="group"
- * sections labelled by their headings) with aria-activedescendant. Recent items first when the query is empty; at
+ * sections labelled by their headings) with aria-activedescendant. Recent items first when the query is empty, and
+ * settings only once something is typed; the group with the best match comes first, so Enter runs the best match. At
  * most 50 results; disabled commands show their reason and do not run.
  */
 export function CommandPalette({commands,recent=[],onClose}:{commands:Command[];recent?:string[];onClose:()=>void}){
  const id=useId(),input=useRef<HTMLInputElement>(null);
  const [query,setQuery]=useState(''),[active,setActive]=useState(0);
- const results=useMemo(()=>rankCommands(commands,query,recent),[commands,query,recent]);
- // Groups keep the palette's fixed order; options are numbered in the order they are shown.
- const grouped=commandGroups.map(g=>({group:g,items:results.filter(c=>c.group===g)})).filter(g=>g.items.length);
+ const typed=query.trim()!=='';
+ const results=useMemo(()=>rankCommands(typed?commands:commands.filter(c=>c.group!=='Settings'||recent.includes(c.id)),query,recent),[commands,query,recent,typed]);
+ // Options are numbered in the order they are shown.
+ const groups=typed?[...new Set(results.map(c=>c.group))]:commandGroups;
+ const grouped=groups.map(g=>({group:g,items:results.filter(c=>c.group===g)})).filter(g=>g.items.length);
  const flat=grouped.flatMap(g=>g.items);
  useEffect(()=>{setActive(0)},[query]);
  useEffect(()=>{document.getElementById(`${id}-o${active}`)?.scrollIntoView({block:'nearest'})},[active,id]);

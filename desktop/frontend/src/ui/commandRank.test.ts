@@ -22,3 +22,9 @@ test('empty query lists recent items first, then the rest in order; at most the 
  assert.equal(rankCommands(items,'',[],3).length,3);
  assert.deepEqual(rankCommands(items,'me').map(i=>i.id),['messages','mesh','theme','preset']);
 });
+
+test('help text finds an item last, by the start of a word; scattered letters only count in labels',()=>{
+ const list=[{id:'a',label:'Alpha',text:'Limits how far a message travels.'},{id:'b',label:'Travel mode'},{id:'c',label:'Gamma',aliases:['t_r_a_v_e_l']}];
+ assert.deepEqual(rankCommands(list,'travel').map(i=>i.id),['b','a']);
+ assert.deepEqual(rankCommands(list,'ravels').map(i=>i.id),[]);
+});

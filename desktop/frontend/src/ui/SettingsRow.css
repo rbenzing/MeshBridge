@@ -14,7 +14,11 @@
 .mb-row__secret{display:flex;align-items:center;justify-content:flex-end;gap:12px}
 .mb-row__was{justify-self:end;font-size:var(--text-xs);color:var(--color-text-secondary)}
 .mb-row[data-dirty]{box-shadow:inset 3px 0 0 var(--color-warning)}
-.mb-row[data-highlighted]{box-shadow:inset 3px 0 0 var(--color-accent);animation:mb-row-highlight 2s var(--ease-standard)}
+.mb-row[data-highlighted]:not([data-dirty]),.mb-row[data-arrived]{box-shadow:inset 3px 0 0 var(--color-accent)}
+.mb-row[data-highlighted]{animation:mb-row-highlight 2s var(--ease-standard)}
+/* A second animation name, so arriving at a row that is already marked as a match still shows. */
+.mb-row[data-arrived]{animation:mb-row-arrive 2s var(--ease-standard)}
 @keyframes mb-row-highlight{from{background:var(--color-bg-selected)}to{background:transparent}}
-@media (prefers-reduced-motion:reduce){.mb-row[data-highlighted]{animation:none;background:var(--color-bg-selected)}}
+@keyframes mb-row-arrive{from,50%{background:var(--color-bg-selected)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){.mb-row[data-highlighted],.mb-row[data-arrived]{animation:none}.mb-row[data-arrived]{background:var(--color-bg-selected)}}
 @media (forced-colors:active){.mb-row[data-dirty]{border-left:3px solid CanvasText;box-shadow:none}}

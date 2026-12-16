@@ -80,6 +80,10 @@
  const passphrase = 'native-smoke-passphrase-0123';
  const errors=[];const record=e=>errors.push(String(e.message||e.reason||e));
  window.addEventListener('error',record);window.addEventListener('unhandledrejection',record);
+ // A person using this window changes what the script sees. The script's own events are never trusted, so a trusted one is
+ // real input: a failure names it (what was clicked or that a key was pressed, not which key).
+ const outside=[];const recordInput=e=>{if(e.isTrusted&&outside.length<20)outside.push(`${e.type==='keydown'?'key press':`click on "${e.target.closest?.('button,a,label,input,select')?.textContent.trim().slice(0,40)??''}"`} in "${current}"`);};
+ window.addEventListener('pointerdown',recordInput,true);window.addEventListener('keydown',recordInput,true);
  try {
   await wait('native binding',()=>{const d=window.go?.main?.Desktop;return d?.Request&&d.Confirm&&d.OpenBackup&&d.GetPreferences&&d.SetPreferences&&d.SetCloseGuard&&window.go.main.SmokeControl?.DeclineNext&&window.runtime?.EventsEmit&&window.runtime.Quit;});
   step('version');
@@ -281,6 +285,16 @@
   // The warning stays until a read works; the radio can still be synchronizing, so ask again as a user would.
   await wait('panel read again',async()=>{button('Read again')?.click();await sleep(1000);return !document.body.textContent.includes('Written, unverified')},60000);
   await click('Discard');
+
+  step('settings search and settings in the command palette');
+  await command('hop_limit','Hop limit');
+  await wait('setting opened and focused',()=>{const c=cfgControl('Hop limit');return !!c&&document.activeElement===c},30000);
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true}));
+  const search=await wait('search focused',()=>{const e=document.activeElement;return e?.getAttribute('aria-label')==='Search settings'&&e});
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,'telemetry');search.dispatchEvent(new Event('input',{bubbles:true}));
+  await wait('search result in Modules',()=>document.querySelector('nav[aria-label=Modules] [aria-current]')?.textContent.startsWith('Telemetry')&&document.querySelectorAll('.mb-row').length>0&&!cfgRow('Hop limit'),30000);
+  search.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait('search cleared',()=>search.value==='');
+  if(document.querySelector('.cfg-footer__summary')?.textContent!=='No unsaved changes')throw Error('Searching changed a setting');
 
   step('meshtastic full backup and restore');
   const mtb='Full Meshtastic settings backup';
@@ -566,6 +580,6 @@
   const radios=await window.go?.main?.Desktop?.Request('radios','default','').catch(x=>String(x));
   const remotePanel=section('Remote administration')?.textContent??'(none)';const mtPanel=(section('Meshtastic settings')?.textContent??'(none)').slice(-900);const chatPanel=(section('Meshtastic chat')?.textContent??'(none)').slice(-900);
   const shown=document.querySelector('nav[aria-label="Pages"] [aria-current="page"]')?.textContent??'(none)';const headings=[...document.querySelectorAll('h1,h2,h3')].filter(visible).map(h=>h.textContent.trim()).join(' | ');const content=(document.querySelector('.shell-content')?.innerText??'(none)').slice(-1200);
-  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; page: ${shown}; status: ${document.querySelector('#status')?.textContent??'(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`);
- } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);}
+  window.runtime?.EventsEmit('meshbridge:native-smoke-result',`step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent??'(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; outside input: ${outside.join(', ')||'none'}; page: ${shown}; status: ${document.querySelector('#status')?.textContent??'(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`);
+ } finally {window.removeEventListener('error',record);window.removeEventListener('unhandledrejection',record);window.removeEventListener('pointerdown',recordInput,true);window.removeEventListener('keydown',recordInput,true);}
 })();

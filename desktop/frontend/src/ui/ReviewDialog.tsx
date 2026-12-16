@@ -8,7 +8,9 @@ import {Spinner} from './Spinner';
 import {Progress} from './Progress';
 import './ReviewDialog.css';
 
-export type ReviewChange={setting:string;current:string;next:string;
+export type ReviewChange={setting:string;
+ /** For a secret, its read state ("Set" / "Not set"), never the value. */
+ current:string;next:string;
  /** Secret values are never shown: "Changed (not shown)". */
  secret?:boolean};
 export type ReviewImpact={variant:'info'|'warning'|'critical';title:string;body?:string};
@@ -19,6 +21,8 @@ export type ReviewUnit={id:string;title:string;changes:ReviewChange[];impacts?:R
  /** Today's RF prompt: an authorisation acknowledgement is required. */
  rfAuthorisation?:boolean;
  invalid?:{setting:string;message:string}[];
+ /** Settings the radio changed after they were edited (05 §3.3): listed, and replacing them must be acknowledged. */
+ conflicts?:{setting:string;radio:string}[];
  state?:UnitState;message?:string;
  /** While applying a route without progress reports: the bounded wait ("34 s (up to 160 s)"). */
  wait?:{label:string;elapsedSeconds:number;boundSeconds:number}};
@@ -47,7 +51,7 @@ export function ReviewDialog({radio,units,applying=false,onApply,onCancel,onBack
  const cancel=useRef<HTMLButtonElement>(null),uid=useId();
  const changes=units.reduce((n,u)=>n+u.changes.length,0),restarts=units.filter(u=>u.restarts).length;
  const invalid=units.reduce((n,u)=>n+(u.invalid?.length??0),0);
- const needed=units.flatMap(u=>[...(u.restarts?[`${u.id}:restart`]:[]),...(u.rfAuthorisation?[`${u.id}:rf`]:[])]);
+ const needed=units.flatMap(u=>[...(u.restarts?[`${u.id}:restart`]:[]),...(u.rfAuthorisation?[`${u.id}:rf`]:[]),...(u.conflicts?.length?[`${u.id}:conflict`]:[])]);
  const missing=needed.filter(k=>!acks[k]).length;
  const reason=invalid?`Fix ${invalid} setting${invalid===1?'':'s'} before applying.`:missing?`Check the ${missing===1?'acknowledgement':`${missing} acknowledgements`} above first.`:undefined;
  const finished=units.length>0&&units.every(u=>u.state&&u.state!=='pending'&&u.state!=='applying');
@@ -72,14 +76,17 @@ export function ReviewDialog({radio,units,applying=false,onApply,onCancel,onBack
    <table className="mb-review__table">
     <caption className="mb-visually-hidden">{`Changes in ${u.title}`}</caption>
     <thead><tr><th scope="col">Setting</th><th scope="col">Current</th><th scope="col">New</th></tr></thead>
-    <tbody>{u.changes.map(c=><tr key={c.setting}><th scope="row">{c.setting}</th><td>{c.secret?'Set':c.current}</td><td>{c.secret?'Changed (not shown)':c.next}</td></tr>)}</tbody>
+    <tbody>{u.changes.map(c=><tr key={c.setting}><th scope="row">{c.setting}</th><td>{c.current}</td><td>{c.secret?'Changed (not shown)':c.next}</td></tr>)}</tbody>
    </table>
    {u.changes.some(c=>c.secret)&&<Banner inline variant="info" title="This change includes a secret"/>}
+   {u.conflicts?.length?<Banner inline variant="warning" title="Changed on the radio since you edited it">
+    <ul className="mb-review__conflicts">{u.conflicts.map(c=><li key={c.setting}>{c.setting}: now {c.radio}</li>)}</ul></Banner>:null}
    {u.impacts?.map(i=><Banner key={i.title} inline variant={i.variant} title={i.title}>{i.body&&<p>{i.body}</p>}</Banner>)}
    {u.state==='applying'&&u.wait&&<Progress label={u.wait.label} elapsedSeconds={u.wait.elapsedSeconds} boundSeconds={u.wait.boundSeconds}/>}
    {u.message&&<p className="mb-review__message">{u.message}</p>}
    {u.restarts&&ack(`${u.id}:restart`,'I understand the radio will restart and reconnect')}
    {u.rfAuthorisation&&ack(`${u.id}:rf`,'These settings are authorised for my location, board and antenna')}
+   {u.conflicts?.length?ack(`${u.id}:conflict`,'Replace the values changed on the radio with mine'):null}
   </section>})}
  </Dialog>;
 }

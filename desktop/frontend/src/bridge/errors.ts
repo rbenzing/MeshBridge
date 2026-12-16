@@ -5,6 +5,17 @@
 export const isUnverified=(error:string)=>error.includes('written, unverified');
 /** A channel enable refused because its stored key is public or empty; the user must supply a key. */
 export const needsKey=(e:string)=>e.includes('set an explicit settings.psk');
+/** The radio's value, revision or identity changed since the read; nothing was written. Re-read, then rebase. */
+export const isStale=(e:string)=>e.includes('refresh before editing');
+
+/** How a refused or failed settings write ended (05 §3.6). Unverified first: the radio may hold the change. */
+export type WriteOutcome='unverified'|'stale'|'needs-key'|'refused';
+export function writeOutcome(e:string):WriteOutcome{return isUnverified(e)?'unverified':isStale(e)?'stale':needsKey(e)?'needs-key':'refused'}
+
+/** The field a server message is about: Meshtastic messages start with its path ("hop_limit must be 1–7"). */
+export function errorField(e:string,paths:readonly string[]):string|undefined{
+ return [...paths].sort((a,b)=>b.length-a.length).find(p=>e.startsWith(p)&&/^[ :]/.test(e.slice(p.length)));
+}
 
 // Bridge long-route timeout is 160 s plus transport slack (docs/MESHCORE.md "Timeouts").
 export const remoteTimeoutSeconds=160;

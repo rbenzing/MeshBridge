@@ -1,7 +1,7 @@
 // Characterisation tests with the exact server texts (internal/session, internal/protocol, internal/transport).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isUnverified,needsKey,remoteError,bleProblem,remoteTimeoutSeconds} from './errors.ts';
+import {isUnverified,isStale,needsKey,writeOutcome,errorField,remoteError,bleProblem,remoteTimeoutSeconds} from './errors.ts';
 
 test('isUnverified matches the session error and its wrapped forms only',()=>{
  assert.equal(isUnverified('written, unverified'),true); // internal/session/meshtastic_settings.go ErrUnverified
@@ -41,4 +41,31 @@ test('bleProblem classifies every internal/transport Bluetooth error',()=>{
  assert.equal(bleProblem(undefined),undefined);
  assert.equal(bleProblem(''),undefined);
  assert.equal(bleProblem('serial port busy'),undefined);
+});
+
+test('isStale matches the three refusals that ask for a fresh read',()=>{
+ // internal/session/meshtastic_settings.go: expected value, revision and identity checks; nothing was written.
+ for(const e of ['hop_limit changed since it was read; refresh before editing','settings changed or radio reconnected; refresh before editing','radio identity changed; refresh before editing'])
+  assert.equal(isStale(e),true,e);
+ assert.equal(isStale('hop_limit must be 1–7'),false);
+});
+
+test('writeOutcome: unverified before stale before needs-key; anything else is refused',()=>{
+ assert.equal(writeOutcome('written, unverified: readback failed: link closed'),'unverified');
+ assert.equal(writeOutcome('written, unverified: radio rebooting/unreachable (timeout); read the settings after the radio reconnects and do not retry blindly'),'unverified');
+ assert.equal(writeOutcome('settings changed or radio reconnected; refresh before editing'),'stale');
+ assert.equal(writeOutcome('enabling this channel with its stored key would use the publicly known default key #1; set an explicit settings.psk (allowSecrets)'),'needs-key');
+ assert.equal(writeOutcome('hop_limit must be 1–7'),'refused');
+ assert.equal(writeOutcome('expected current value of hop_limit required'),'refused');
+});
+
+test('errorField finds the field a server message starts with, preferring the longest path',()=>{
+ const paths=['settings.psk','settings.name','hop_limit','hop'];
+ assert.equal(errorField('hop_limit must be 1–7',paths),'hop_limit');
+ assert.equal(errorField('settings.psk must be exactly 0, 1, 16, 32 bytes (got 3)',paths),'settings.psk');
+ assert.equal(errorField('hop_limit: whole numbers only',paths),'hop_limit');
+ assert.equal(errorField('hop_limit changed since it was read; refresh before editing',paths),'hop_limit');
+ assert.equal(errorField('settings changed or radio reconnected; refresh before editing',paths),undefined);
+ assert.equal(errorField('expected current value of hop_limit required',paths),undefined);
+ assert.equal(errorField('hop_limits must be set',paths),undefined);
 });

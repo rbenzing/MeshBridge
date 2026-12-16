@@ -6,8 +6,7 @@
 .mb-row__head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .mb-row__label{font-size:var(--text-md);font-weight:var(--weight-medium);color:var(--color-text)}
 .mb-row__path{font-size:var(--text-xs);color:var(--color-text-secondary)}
-.mb-row__description,.mb-row__extended{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
-.mb-row__more{padding:0;border:0;background:none;color:var(--color-accent-text);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.mb-row__reason{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
 .mb-row__control{display:grid;gap:4px;justify-items:stretch;min-width:0}
 .mb-row__control>.mb-switch,.mb-row__control>.mb-segmented{justify-self:end}
 @container (max-width:720px){.mb-row__control>.mb-switch,.mb-row__control>.mb-segmented{justify-self:start}}

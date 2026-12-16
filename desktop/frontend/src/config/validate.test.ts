@@ -53,3 +53,22 @@ test('wire ranges and byte counting',()=>{
  assert.equal(utf8Bytes('é'.repeat(8)),16);
  assert.equal(maxRemotePasswordBytes,15);
 });
+
+test('values: only the listed integers (config.lora bandwidth)',()=>{
+ const bw=field({path:'bandwidth',min:31,max:500,values:[31,62,125,250,500]});
+ assert.equal(boundsText(bw),'one of 31, 62, 125, 250, 500');
+ assert.equal(validateField(bw,125),'');
+ assert.equal(validateField(bw,100),'bandwidth must be one of 31, 62, 125, 250, 500');
+ assert.equal(validateField(bw,600),'bandwidth must be one of 31, 62, 125, 250, 500');
+});
+
+test('repeated fields: whole list of at most maxItems unique elements within the element bounds (config.lora ignore_incoming)',()=>{
+ const ignore=field({path:'ignore_incoming',type:'repeated uint32',min:1,max:4294967294,maxItems:3,unique:true,value:[]});
+ assert.equal(boundsText(ignore),'1–4294967294; up to 3 items; no duplicates');
+ assert.equal(validateField(ignore,[]),'');
+ assert.equal(validateField(ignore,[1,2,3]),'');
+ assert.equal(validateField(ignore,[1,2,3,4]),'ignore_incoming: at most 3 items');
+ assert.equal(validateField(ignore,[5,5]),'ignore_incoming: no duplicates');
+ assert.equal(validateField(ignore,[1,0]),'ignore_incoming must be 1–4294967294');
+ assert.equal(validateField(ignore,[1,2.5]),'ignore_incoming: whole numbers only');
+});

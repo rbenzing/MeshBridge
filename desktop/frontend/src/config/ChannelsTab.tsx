@@ -12,7 +12,7 @@ import {Tag} from '../ui/Tag';
 import {catalogEntry} from './catalog/present';
 import {mtUnit} from './units/meshtastic';
 import type {PanelNotice} from '../state/writes';
-import {MtPanel} from './MtPanel';
+import {MtPanel,type Arrival} from './MtPanel';
 
 const slotCount=8;
 const value=(slot:MtSection,path:string)=>slot.fields.find(f=>f.path===path);
@@ -21,8 +21,11 @@ const value=(slot:MtSection,path:string)=>slot.fields.find(f=>f.path===path);
  * The channel slots as a list, each opening its settings in a slide-out (docs/ux/03 §4.6). The slide-out is the same
  * panel as every other tab, so a slot's edits are drafts like any other and are reviewed and applied from the page.
  */
-export function ChannelsTab({radio,reloadKey,notices,onClearNotice}:{radio:string;reloadKey:number;notices:Record<string,PanelNotice>;onClearNotice:(unit:string)=>void}){
- const [slots,setSlots]=useState<MtSection[]>(),[error,setError]=useState(''),[open,setOpen]=useState<number>();
+export function ChannelsTab({radio,reloadKey,notices,onClearNotice,open,onOpen,filter,arrival}:{radio:string;reloadKey:number;notices:Record<string,PanelNotice>;onClearNotice:(unit:string)=>void;
+ /** The slot shown in the slide-out. */
+ open?:number;onOpen:(slot:number|undefined)=>void;
+ filter?:ReadonlySet<string>;arrival?:Arrival}){
+ const [slots,setSlots]=useState<MtSection[]>(),[error,setError]=useState('');
  const mounted=useMounted();
  const drafts=useStore(draftStore,s=>s);
  const unsaved=draftsFor(radio,drafts);
@@ -46,12 +49,12 @@ export function ChannelsTab({radio,reloadKey,notices,onClearNotice}:{radio:strin
      <span className="cfg-channels__name">{name||'(no name)'}</span>
      <span className="cfg-channels__key">Key {value(slot,'settings.psk')?.set?'set':'not set'}</span>
      {draft&&dirtyPaths(draft).length>0&&<Tag tone="warning">Unsaved</Tag>}
-     <Button size="sm" onClick={()=>setOpen(n)} aria-label={`Edit channel ${n}`}>Edit</Button>
+     <Button size="sm" onClick={()=>onOpen(n)} aria-label={`Edit channel ${n}`}>Edit</Button>
     </li>;
    })}
   </ul>}
-  {open!==undefined&&<SlideOut title={`Channel ${open}`} onClose={()=>setOpen(undefined)} footer={<Button onClick={()=>setOpen(undefined)}>Close</Button>}>
-   <MtPanel radio={radio} section={`channel.${open}`} title="Settings" reloadKey={reloadKey} notice={notices[mtUnit(`channel.${open}`)]} onClearNotice={()=>onClearNotice(mtUnit(`channel.${open}`))}/>
+  {open!==undefined&&<SlideOut title={`Channel ${open}`} key={open} onClose={()=>onOpen(undefined)} footer={<Button onClick={()=>onOpen(undefined)}>Close</Button>}>
+   <MtPanel radio={radio} section={`channel.${open}`} title="Settings" filter={filter} arrival={arrival} reloadKey={reloadKey} notice={notices[mtUnit(`channel.${open}`)]} onClearNotice={()=>onClearNotice(mtUnit(`channel.${open}`))}/>
   </SlideOut>}
  </>;
 }

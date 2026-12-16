@@ -1,10 +1,10 @@
-// Command palette sources (docs/ux/03 §5.1, S4b skeleton): pages, radio sessions and app actions. The Settings
-// group comes with the S5 field catalog.
+// Command palette sources (docs/ux/03 §5.1): pages, radio sessions, app actions and the settings of a Meshtastic radio.
 import type {Command} from '../ui/CommandPalette.tsx';
 import type {IconName} from '../ui/Icon.tsx';
 import type {Radio} from '../bridge/types.ts';
 import type {ThemePreference} from './theme.ts';
 import {radioSummary} from './radios.ts';
+import {orderedSettings,settingLocation} from '../config/search.ts';
 
 type PageInfo={id:string;title:string;icon:IconName;group:'workspace'|'application'};
 export type CommandSources={
@@ -12,6 +12,8 @@ export type CommandSources={
  /** Set while another action runs; switching radio and app actions wait for it. */
  busyReason?:string;
  notifications?:{enabled:boolean};
+ /** Opens a Meshtastic setting by its catalog path. */
+ onSetting:(path:string)=>void;
  onPage:(id:string)=>void;onRadio:(id:string)=>void;onAddRadio:()=>void;onTheme:(t:ThemePreference)=>void;onNotifications:()=>void;
 };
 
@@ -29,5 +31,10 @@ export function buildCommands(s:CommandSources):Command[]{
   {id:'action:notifications',group:'Actions',label:s.notifications?.enabled?'Turn native notifications off':'Turn native notifications on',aliases:['notifications'],
    disabledReason:s.busyReason??(s.notifications?undefined:'Notification settings are not loaded yet'),run:s.onNotifications},
  ];
- return [...goTo,...radios,...actions];
+ const active=s.radios.find(r=>r.id===s.active);
+ // The catalog describes Meshtastic settings; a MeshCore radio has its own forms until its catalog exists.
+ const settings=active?.spec.protocol==='meshtastic'?orderedSettings.map((e):Command=>({id:'setting:'+e.path,group:'Settings',label:e.label,icon:'sliders-horizontal',
+  location:settingLocation(e),advanced:e.level==='advanced',aliases:[e.path,e.path.slice(e.panel.length+1),...(e.aliases??[])],text:e.help,
+  disabledReason:active.ready?undefined:'Connect the radio first',run:()=>s.onSetting(e.path)})):[];
+ return [...goTo,...radios,...actions,...settings];
 }

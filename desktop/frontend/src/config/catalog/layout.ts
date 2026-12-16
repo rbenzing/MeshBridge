@@ -35,6 +35,14 @@ export function tabPanels(tab:MeshtasticTab):string[]{
  return panels.sort((a,b)=>panelOrder.indexOf(a)-panelOrder.indexOf(b));
 }
 
+/** Modules the radio has but MeshBridge does not edit, with the reason in plain words (backend: metadata.go notes). */
+export const notEditable:readonly {section:string;title:string;reason:string}[]=[
+ {section:'module.remote_hardware',title:'Remote hardware',reason:'These settings let other nodes switch pins on this radio’s board. MeshBridge leaves them alone for safety.'},
+ {section:'module.tak',title:'TAK',reason:'This firmware version does not report these settings, so a change could not be checked.'},
+ {section:'config.device_ui',title:'Touchscreen interface',reason:'These settings are for boards with a colour touchscreen, and the radio cannot confirm a change before it restarts.'},
+ {section:'module.traffic_management',title:'Traffic management',reason:'This firmware version does not report these settings, so a change could not be checked.'},
+];
+
 /** The tab a backend section (config.lora, channel.3, …) is shown on. */
 export function tabOfSection(section:string):MeshtasticTab|undefined{
  const panel=catalogSection(section);

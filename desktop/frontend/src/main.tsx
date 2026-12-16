@@ -13,6 +13,7 @@ import {RadioSwitcher} from './app/RadioSwitcher';
 import {JobsStatus} from './app/JobsStatus';
 import {buildCommands} from './app/commands';
 import {rememberPage,pageFor,shortcutFor} from './app/navigation';
+import {openSetting} from './state/settingTarget';
 import {Breadcrumb} from './ui/Breadcrumb';
 import {CommandPalette} from './ui/CommandPalette';
 
@@ -73,7 +74,7 @@ function App({startupError=''}:{startupError?:string}){
  },[paletteOpen,navigate]);
  const selected=radios.find(r=>r.id===active);
  const commands=buildCommands({pages,radios,active,busyReason:busy?busyNote:undefined,notifications:notification,
-  onPage:id=>{if(isPageId(id))navigate(id)},onRadio:id=>switchRadio(id),onAddRadio:addRadio,onTheme:setTheme,onNotifications:toggleNotifications});
+  onPage:id=>{if(isPageId(id))navigate(id)},onSetting:path=>{navigate('configuration');openSetting(active,path)},onRadio:id=>switchRadio(id),onAddRadio:addRadio,onTheme:setTheme,onNotifications:toggleNotifications});
  const info=pageOf(page);
  const crumbs=info.group==='workspace'?[{label:active,onSelect:()=>navigate('radios')},{label:info.title}]:[];
  const switcher=<RadioSwitcher radios={radios} active={active} unread={unread} open={switcherOpen} onOpenChange={setSwitcherOpen} blockedReason={busy?busyNote:undefined}

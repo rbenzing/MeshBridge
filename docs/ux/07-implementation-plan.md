@@ -531,7 +531,12 @@ S5b (0.6.26): the Meshtastic Configuration page on this engine replaces `Meshtas
 drafts), `config/FieldControl` (editor chosen from the field metadata), `config/ChannelsTab` (slot list, slide-out),
 `config/rows` (pure row helpers) and `config/catalog/layout` (tab, panel and title data); `state/sections` keeps the
 last read of each section for the review, and `state/writes` the running write and its notices per radio (the page is
-rebuilt on a radio switch). The reviewed draft is what is written; `afterApply` keeps edits made meanwhile unsent. Stored secrets are never revealed (the old "reveal secrets on the next read"
-is gone); a key row says Set or Not set and "Change…" takes a new value for the write. The native smoke settings flows
-drive the review dialog, and the native "REBOOTS the radio" confirmation is no longer required. S5c: settings search,
-the palette's Settings group and the Modules master-detail polish.
+rebuilt on a radio switch). The reviewed draft is what is written; `afterApply` keeps edits made meanwhile unsent.
+Stored secrets are never revealed (the old "reveal secrets on the next read" is gone); a key row says Set or Not set and "Change…" takes a new value for the write. The native smoke settings flows
+drive the review dialog, and the native "REBOOTS the radio" confirmation is no longer required. S5c (0.6.27):
+`config/search` (matching and ranking over the catalog) drives the page's search and the palette's Settings group;
+`state/settingTarget` carries the palette's choice to the page, and `SettingsRow` gains `arrival` (scroll, 2 s highlight,
+focus). `config/ModulesTab` is the module list; `notEditable` in `config/catalog/layout` is kept complete by a test.
+Deviations: the search opens the tab of the best match rather than the first; Enter visits the Channels tab once, because
+its rows are behind a slot; a panel with only advanced settings shows them without a disclosure; raw field paths are not
+shown, as there is no experience level yet, so the "advanced page" banner (05 §1.3) waits for it as well.

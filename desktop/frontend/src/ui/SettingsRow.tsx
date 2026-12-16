@@ -1,4 +1,4 @@
-import React,{useId,type ReactNode} from 'react';
+import React,{useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {Icon} from './Icon';
 import {Tag} from './Tag';
 import {Button} from './Button';
@@ -21,8 +21,10 @@ export type SettingsRowProps={
  error?:string;
  /** Disabled by a dependency: the control is unavailable and the reason stays visible under the label. */
  disabledReason?:string;
- /** Search match or arrival from a link: highlighted for 2 s. */
+ /** Search match: marked while the search is active. */
  highlighted?:boolean;
+ /** The page was sent to this row: it scrolls into view, is highlighted for 2 s and, with `focus`, its control takes focus. */
+ arrival?:{focus:boolean;onDone:()=>void};
  /** The editable control, bound to the row label and descriptions. */
  control?:(link:ControlLink&{disabledReason?:string})=>ReactNode;
  /** Read-only value, rendered as text (never a disabled input). */
@@ -37,12 +39,21 @@ export type SettingsRowProps={
  * the right with the previous value and the validation message under it, in DOM order (06 §1.3.2). Two columns,
  * one below 720 px.
  */
-export function SettingsRow({label,description,more,rawPath,tags,was,error,disabledReason,highlighted,control,readOnlyValue,secret}:SettingsRowProps){
+export function SettingsRow({label,description,more,rawPath,tags,was,error,disabledReason,highlighted,arrival,control,readOnlyValue,secret}:SettingsRowProps){
  const id=useId(),ids={label:`${id}-l`,desc:`${id}-d`,reason:`${id}-r`,was:`${id}-w`,err:`${id}-e`,control:`${id}-c`};
+ const row=useRef<HTMLDivElement>(null),[arrived,setArrived]=useState(false);
+ useEffect(()=>{
+  if(!arrival)return;
+  row.current?.scrollIntoView({block:'center'});
+  // A read-only row has no control; its info button is the nearest stop.
+  if(arrival.focus)(row.current?.querySelector<HTMLElement>('.mb-row__control :is(input,select,textarea,button)')??row.current?.querySelector('button'))?.focus({preventScroll:true});
+  setArrived(true);arrival.onDone();
+ },[arrival]);
+ useEffect(()=>{if(!arrived)return;const t=setTimeout(()=>setArrived(false),2000);return()=>clearTimeout(t)},[arrived]);
  // The description and help are also the control's accessible description (a hidden copy; the bubble may be closed).
  const help=[description,more].filter(Boolean).join(' ');
  const describedBy=[help?ids.desc:'',disabledReason?ids.reason:'',was!==undefined?ids.was:'',error?ids.err:''].filter(Boolean).join(' ')||undefined;
- return <div className="mb-row" data-dirty={was!==undefined||undefined} data-invalid={error?true:undefined} data-highlighted={highlighted||undefined}>
+ return <div ref={row} className="mb-row" data-arrived={arrived||undefined} data-dirty={was!==undefined||undefined} data-invalid={error?true:undefined} data-highlighted={highlighted||undefined}>
   <div className="mb-row__grid">
    <div className="mb-row__text">
     <div className="mb-row__head">

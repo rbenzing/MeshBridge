@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
 import {meshtasticCatalog} from './meshtastic.ts';
 import {meshtasticTabs} from './types.ts';
-import {panelTitles,panelTitle,tabLabels,tabOfSection,tabPanels} from './layout.ts';
+import {notEditable,panelTitles,panelTitle,tabLabels,tabOfSection,tabPanels} from './layout.ts';
 
 test('every catalog panel has a title and sits on exactly one tab',()=>{
  const tabsOf=new Map<string,Set<string>>();
@@ -29,4 +30,13 @@ test('channel slots map to the channels tab and the Channel title',()=>{
  assert.equal(panelTitle('channel.3'),'Channel');
  assert.equal(tabOfSection('config.lora'),'radio');
  assert.equal(tabOfSection('config.unknown'),undefined);
+});
+
+test('every backend section has settings on the page or is listed as not editable',()=>{
+ const sections:{id:string}[]=createRequire(import.meta.url)('./meshtastic-sections.json');
+ const shown=new Set(meshtasticCatalog.map(e=>e.panel));
+ // The session key section carries no settings; MeshBridge handles the key itself.
+ const missing=sections.map(s=>s.id).filter(id=>!/^channel\.\d$/.test(id)&&!shown.has(id)&&id!=='config.sessionkey');
+ assert.deepEqual(missing.sort(),notEditable.map(n=>n.section).sort());
+ assert.ok(notEditable.every(n=>n.title&&!/v2\.|GPIO|_/.test(n.reason)),'reasons are plain words');
 });

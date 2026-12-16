@@ -27,6 +27,10 @@ export function boundsText(f:MtField){
  * Client-side check of one edited value against its metadata, for immediate feedback only; the server stays
  * authoritative (and enforces cross-field rules on write). Returns an error message or ''.
  */
+/** A validation message without the raw field path in front of it ("hop_limit must be 1–7" -> "must be 1–7"). */
+export const withoutPath=(message:string,path:string)=>message.startsWith(path)?message.slice(path.length).replace(/^[:\s]+/,''):message;
+export const sentence=(text:string)=>text.charAt(0).toUpperCase()+text.slice(1);
+
 export function validateField(f:MtField,v:unknown):string{
  if(Array.isArray(v)){
   // A repeated field is replaced as a whole list; each element meets the element bounds.

@@ -47,7 +47,7 @@ test('secrets are never shown: current is Set or Not set, and the new value is h
 test('invalid values are listed with their labels and Apply stays blocked by the dialog',()=>{
  const d=withEdit(newDraft(baselineOf(lora)),'hop_limit',9);
  const u=mtReviewUnit({unit:'mt:config.lora',title:'LoRa',section:lora,draft:d,describe});
- assert.deepEqual(u.invalid,[{setting:'Hop limit',message:'hop_limit must be 1–7'}]);
+ assert.deepEqual(u.invalid,[{setting:'Hop limit',message:'must be 1–7'}]);
  assert.equal(u.restarts,false,'without a plan (not requested while invalid) nothing is claimed');
 });
 

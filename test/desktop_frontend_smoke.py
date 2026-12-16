@@ -108,12 +108,16 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
         assert page.evaluate("([key,ctrl])=>!document.dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:ctrl,cancelable:true,bubbles:true}))",[key,ctrl]),key
     # A long operation is a job: the status bar names it and its radio while it runs, then lists its outcome.
     go('Configuration')
-    mts=page.locator('section').filter(has=page.get_by_role('heading',name='Meshtastic settings',exact=True))
-    page.evaluate("window.testDelay={'meshtastic/section?section=config.device':1500}")
-    mts.get_by_role('button',name='Read config.device').click()
+    page.get_by_role('tab',name='Radio').click()
+    hop=page.get_by_label('Hop limit',exact=True);expect(hop).to_be_visible()
+    hop.fill('6' if hop.input_value()!='6' else '5')
+    page.evaluate("window.testDelay={'meshtastic/section/set':1500}")
+    page.get_by_role('button',name='Review and apply…').click()
+    review=page.get_by_role('dialog');page.get_by_role('button',name='Apply 1 change').click()
     jobs=page.locator('.shell-jobs')
-    expect(jobs).to_contain_text('Reading config.device (second)')
-    expect(mts).to_contain_text('Section read',timeout=15000)
+    expect(jobs).to_contain_text('Writing config.lora (second)')
+    expect(review).to_contain_text('Verified',timeout=15000)
+    review.get_by_role('button',name='Close').click()
     # Only the content area scrolls (03 §3): a page taller than the window keeps the status bar on screen.
     layout=page.evaluate("""()=>{const c=document.querySelector('.shell-content'),s=document.querySelector('.shell-status');
         return {page:c.scrollHeight-innerHeight,content:c.scrollHeight-c.clientHeight,
@@ -123,11 +127,51 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     page.evaluate("window.testDelay={}")
     expect(jobs).to_contain_text('No jobs running')
     jobs.click();popup=page.get_by_role('dialog',name='Jobs')
-    expect(popup).to_contain_text('Reading config.device: done')
+    expect(popup).to_contain_text('Writing config.lora: done')
     for scheme in ('dark','light'):
         themed(scheme);run_axe(page,f'React desktop UI (jobs, {scheme} theme)')
     page.keyboard.press('Escape');expect(popup).to_have_count(0);expect(jobs).to_be_focused()
     trigger.click();sessions.locator('[data-radio="default"]').click();expect(active).to_have_text('default')
+
+def check_background_apply(page,go,switch_to,bridge):
+    """S5b: what was reviewed is what is written. While two sections are written in the background the same settings are
+    edited again and another radio is selected: the radio gets the reviewed values, the later ones stay unsent, and no
+    second write can start. Expects a connected Meshtastic simulator on "second"."""
+    def stored(section,path):
+        fields=json.loads(bridge(f'meshtastic/section?section={section}','second',''))['fields']
+        return next(f['value'] for f in fields if f['path']==path)
+    switch_to('second');go('Configuration')
+    review=page.get_by_role('button',name='Review and apply…');footer=page.locator('.cfg-footer__summary')
+    def edit_channel(name):
+        page.get_by_role('tab',name='Channels').click()
+        page.get_by_role('button',name='Edit channel 0').click()
+        page.locator('.mb-slideout').get_by_label('Name',exact=True).fill(name)
+        page.locator('.mb-slideout').get_by_role('button',name='Close',exact=True).click()
+    page.get_by_role('tab',name='Radio').click()
+    hop=page.get_by_label('Hop limit',exact=True);expect(hop).to_be_visible()
+    before=int(hop.input_value());reviewed,later=[v for v in (2,3,4) if v!=before][:2]
+    hop.fill(str(reviewed));edit_channel('reviewed')
+    expect(footer).to_have_text('2 unsaved changes')
+    page.evaluate("window.testDelay={'meshtastic/section/set':4000}")
+    review.click();page.get_by_role('button',name='Apply 2 changes').click()
+    page.get_by_role('button',name='Continue in background').click()
+    edit_channel('later')
+    page.get_by_role('tab',name='Radio').click();hop.fill(str(later))
+    expect(review).to_be_disabled()
+    switch_to('default');switch_to('second');go('Configuration')
+    expect(review).to_be_disabled()
+    expect(page.locator('.shell-jobs')).to_contain_text('No jobs running',timeout=20000)
+    page.evaluate("window.testDelay={}")
+    expect(review).to_be_enabled();expect(footer).to_have_text('2 unsaved changes')
+    assert stored('config.lora','hop_limit')==reviewed,stored('config.lora','hop_limit')
+    assert stored('channel.0','settings.name')=='reviewed',stored('channel.0','settings.name')
+    page.get_by_role('tab',name='Radio').click();expect(hop).to_have_value(str(later))
+    # A panel whose firmware section restarts on any change says so; LoRa names the settings that do.
+    expect(page.get_by_text('Any change here restarts the radio')).to_have_count(0)
+    page.get_by_role('tab',name='Position').click()
+    expect(page.get_by_text('Any change here restarts the radio')).to_be_visible()
+    page.get_by_role('button',name='Discard',exact=True).click();expect(footer).to_have_text('No unsaved changes')
+    print('background apply: reviewed values written, later edits kept unsent across a radio switch')
 
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
@@ -341,6 +385,7 @@ with tempfile.TemporaryDirectory() as tmp:
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions)
+            check_background_apply(page,go,switch_to,bridge);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.
             for scheme in ('dark','light'):

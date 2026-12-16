@@ -11,7 +11,7 @@ export type StepResult={id:string;state:Exclude<StepState,'applying'>;outcome?:W
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
-export async function applySequence(steps:ApplyStep[],onState?:(id:string,state:StepState,message?:string)=>void):Promise<StepResult[]>{
+export async function applySequence(steps:ApplyStep[],onState?:(id:string,state:StepState,message?:string,outcome?:WriteOutcome)=>void):Promise<StepResult[]>{
  const results:StepResult[]=[];let stopped=false;
  for(const step of steps){
   if(stopped){results.push({id:step.id,state:'not-sent'});onState?.(step.id,'not-sent');continue}
@@ -19,7 +19,7 @@ export async function applySequence(steps:ApplyStep[],onState?:(id:string,state:
   try{await step.apply();results.push({id:step.id,state:'verified'});onState?.(step.id,'verified')}
   catch(e){
    const message=errorText(e),outcome=writeOutcome(message),state=outcome==='unverified'?'unverified':'failed';
-   results.push({id:step.id,state,outcome,message});onState?.(step.id,state,message);stopped=true;
+   results.push({id:step.id,state,outcome,message});onState?.(step.id,state,message,outcome);stopped=true;
   }
  }
  return results;

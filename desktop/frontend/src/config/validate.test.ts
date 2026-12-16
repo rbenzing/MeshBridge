@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateField,boundsText,intRanges,utf8Bytes,maxRemotePasswordBytes} from './validate.ts';
+import {validateField,boundsText,intRanges,utf8Bytes,maxRemotePasswordBytes,withoutPath,sentence} from './validate.ts';
 import type {MtField} from '../bridge/types.ts';
 
 const field=(f:Partial<MtField>):MtField=>({path:'x',type:'uint32',access:'editable',value:0,...f});
@@ -71,4 +71,12 @@ test('repeated fields: whole list of at most maxItems unique elements within the
  assert.equal(validateField(ignore,[5,5]),'ignore_incoming: no duplicates');
  assert.equal(validateField(ignore,[1,0]),'ignore_incoming must be 1–4294967294');
  assert.equal(validateField(ignore,[1,2.5]),'ignore_incoming: whole numbers only');
+});
+
+test('withoutPath and sentence turn a raw validation message into one for a labelled row',()=>{
+ assert.equal(withoutPath('hop_limit must be 1–7','hop_limit'),'must be 1–7');
+ assert.equal(withoutPath('hop_limit: enter a number','hop_limit'),'enter a number');
+ assert.equal(withoutPath('another text','hop_limit'),'another text');
+ assert.equal(sentence('must be 1–7'),'Must be 1–7');
+ assert.equal(sentence(''),'');
 });

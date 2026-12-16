@@ -12,6 +12,16 @@ export const isStale=(e:string)=>e.includes('refresh before editing');
 export type WriteOutcome='unverified'|'stale'|'needs-key'|'refused';
 export function writeOutcome(e:string):WriteOutcome{return isUnverified(e)?'unverified':isStale(e)?'stale':needsKey(e)?'needs-key':'refused'}
 
+/**
+ * A refusal in words for the person using the app. The server's texts name raw field paths ("settings.psk
+ * (allowSecrets)", "hop_limit changed since it was read"); these two have a plain wording, any other text is kept.
+ */
+export function plainRefusal(e:string):string{
+ if(needsKey(e))return `Enabling this channel with its stored key would ${e.includes('unencrypted')?'leave it unencrypted':'use the publicly known default key'}. Set a key of your own for this channel first.`;
+ if(isStale(e))return 'A setting in this section changed on the radio after you read it. Read it again, then make your change.';
+ return e;
+}
+
 /** The field a server message is about: Meshtastic messages start with its path ("hop_limit must be 1–7"). */
 export function errorField(e:string,paths:readonly string[]):string|undefined{
  return [...paths].sort((a,b)=>b.length-a.length).find(p=>e.startsWith(p)&&/^[ :]/.test(e.slice(p.length)));

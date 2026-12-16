@@ -1,0 +1,17 @@
+/* Configuration page (docs/ux/03 §4.6): tab body, channel list and the unsent-changes footer. */
+.cfg{display:flex;flex-direction:column;gap:var(--space-3)}
+.cfg-body{display:flex;flex-direction:column;gap:var(--space-4);min-width:0}
+.cfg-module{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-md)}
+.cfg-secret{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+.cfg-flags{display:flex;flex-direction:column;gap:var(--space-1)}
+
+.cfg-channels{list-style:none;margin:0;padding:0;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md)}
+.cfg-channels__row{display:grid;grid-template-columns:5rem 8rem minmax(0,1fr) 8rem auto auto;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3);font-size:var(--text-md)}
+.cfg-channels__row+.cfg-channels__row{border-top:1px solid var(--color-border-subtle)}
+.cfg-channels__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cfg-channels__role,.cfg-channels__key{color:var(--color-text-secondary)}
+
+/* The footer stays in view while a long tab scrolls; the negative offset cancels the scroll area's bottom padding. */
+.cfg-footer{position:sticky;bottom:calc(-1 * var(--space-8));display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3);margin-top:var(--space-2);
+ background:var(--color-bg-panel);border-top:1px solid var(--color-border-subtle)}
+.cfg-footer__summary{margin-right:auto;font-size:var(--text-md)}

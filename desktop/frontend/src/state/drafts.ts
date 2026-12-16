@@ -40,6 +40,8 @@ export const dirtyPaths=(d:Draft)=>[...Object.keys(d.edits),...Object.keys(d.sec
  * changed keeps the user's value and records a conflict; one the radio now already holds is dropped.
  */
 export function rebase(d:Draft,next:Baseline):Draft{
+ // Another radio answered under the same session: edits made for the first one must not reach it.
+ if(next.local!==d.baseline.local)return newDraft(next);
  const edits:Record<string,unknown>={},conflicts:Record<string,unknown>={};
  for(const [path,value] of Object.entries(d.edits)){
   const now=next.values[path];
@@ -49,6 +51,17 @@ export function rebase(d:Draft,next:Baseline):Draft{
   else if(path in d.conflicts)conflicts[path]=d.conflicts[path];
  }
  return {baseline:next,edits,secretEdits:d.secretEdits,conflicts};
+}
+
+/**
+ * Moves a draft onto the read-back of its own verified write. What was sent is done; edits and secrets entered while
+ * the write ran stay unsent, and the write itself is not reported as a conflict with them.
+ */
+export function afterApply(current:Draft,sent:Draft,readBack:Baseline):Draft{
+ const moved=rebase(current,readBack);
+ return {...moved,
+  conflicts:Object.fromEntries(Object.entries(moved.conflicts).filter(([path])=>!(path in sent.edits))),
+  secretEdits:Object.fromEntries(Object.entries(moved.secretEdits).filter(([path,value])=>value!==sent.secretEdits[path]))};
 }
 
 export const acknowledgeConflicts=(d:Draft):Draft=>({...d,conflicts:{}});

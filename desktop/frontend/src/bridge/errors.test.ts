@@ -5,6 +5,8 @@ import {
   isUnverified,
   isStale,
   needsKey,
+  coreOutcome,
+  plainCoreRefusal,
   plainRefusal,
   writeOutcome,
   errorField,
@@ -130,4 +132,75 @@ test('plainRefusal words the two refusals that name raw fields and keeps every o
     !plainRefusal('settings changed or radio reconnected; refresh before editing').includes('refresh before editing'),
   );
   assert.equal(plainRefusal('radio identity changed'), 'radio identity changed');
+});
+
+// Texts of internal/protocol/meshcore, verbatim.
+test('coreOutcome: after a MeshCore write may have been sent, only a refusal by the radio reads as not applied', () => {
+  for (const e of [
+    'RF readback mismatch; reconnect and verify',
+    'tuning readback mismatch; refresh before retry',
+    'name readback mismatch',
+    'channel readback mismatch; verify radio settings',
+    'write accepted but readback failed; verify before retry',
+    'channel outcome uncertain; reconnect and verify',
+    'operation outcome uncertain; reconnect and verify',
+    'device operation interrupted; verify before retry',
+    'operation interrupted; refresh before retrying',
+    'channel operation interrupted; read settings before retrying',
+    'MeshCore response timeout; reconnect to avoid mismatched replies',
+    'MeshCore session closed',
+    'modem settings changed unexpectedly; reconnect and verify',
+    'unexpected MeshCore response code 5; reconnect',
+    'invalid tuning parameters response',
+    'invalid custom variables encoding',
+    'invalid allowed repeat frequency range',
+    'radio identity changed; reconnect',
+    'io: read/write on closed pipe',
+    'unexpected EOF',
+    'something new',
+  ])
+    assert.equal(coreOutcome(e), 'unverified', e);
+  for (const e of [
+    'radio rejected RF change',
+    'radio rejected tuning change (illegal argument)',
+    'radio busy; try again',
+    'MeshCore not synchronized',
+    'explicit confirmation required',
+    'invalid or unconfirmed device change',
+    'invalid name edit',
+    'ambiguous RF edit',
+    'RF settings unchanged',
+    'edit modem and power separately',
+    'unsupported band or cross-band change',
+    'power exceeds conservative client or reported device bounds',
+    'advertised coordinates outside geographic bounds',
+    'current frequency is not an allowed client repeat frequency',
+    'client repeat is on and the new frequency is not an allowed repeat frequency; turn client repeat off first',
+    'value is not exactly representable by firmware; choose an adjacent value',
+    'custom variable not reported by firmware',
+    'device policy requires companion protocol v4+',
+    'nonzero 16-byte channel secret required (32 hex characters)',
+    'deletion requires empty name and key; primary channel deletion prohibited',
+    'audit receipt could not be recorded, so nothing was sent to the radio: disk full',
+  ])
+    assert.equal(coreOutcome(e), 'refused', e);
+  for (const e of [
+    'channel changed or session restarted; refresh before editing',
+    'device identity or name changed; refresh before editing',
+    'RF settings changed; refresh before editing',
+  ])
+    assert.equal(coreOutcome(e), 'stale', e);
+});
+
+test('plainCoreRefusal words the refusals a person can act on', () => {
+  assert.match(plainCoreRefusal('unsupported band or cross-band change'), /must stay within 433\.05–434\.79/);
+  assert.match(plainCoreRefusal('current frequency is not an allowed client repeat frequency'), /Repeat options lists/);
+  assert.match(
+    plainCoreRefusal(
+      'client repeat is on and the new frequency is not an allowed repeat frequency; turn client repeat off first',
+    ),
+    /Switch repeating off first/,
+  );
+  assert.match(plainCoreRefusal('tuning parameters changed; refresh before editing'), /changed on the radio/);
+  assert.equal(plainCoreRefusal('radio rejected name change'), 'radio rejected name change');
 });

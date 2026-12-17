@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, message } from '../bridge/api';
-import type { MtField, MtSection } from '../bridge/types';
+import { message } from '../bridge/api';
 import { useMounted } from '../ui';
 import { useStore } from '../state/store';
 import {
@@ -22,17 +21,17 @@ import { Disclosure } from '../ui/Disclosure';
 import { SecretField } from '../ui/SecretField';
 import { SettingsRow } from '../ui/SettingsRow';
 import { Tag } from '../ui/Tag';
-import { baselineOf, mtUnit, sectionRoute } from './units/meshtastic';
 import { describeField } from './catalog/present';
-import { catalogSection, type FieldEntry } from './catalog/types';
-import { panelTitle } from './catalog/layout';
-import { disabledReason, effectiveValue, fieldName, panelEntries } from './rows';
-import { sentence, validateField, withoutPath } from './validate';
+import { catalogSection } from './catalog/types';
+import type { ConfigModel } from './model';
+import { disabledReason, effectiveValue, fieldName, sectionRows, type Row } from './rows';
+import { baselineOf, type SettingsSection } from './section';
+import { sentence, withoutPath } from './validate';
 import { FieldControl } from './FieldControl';
-import { plainRefusal } from '../bridge/errors';
 import type { PanelNotice } from '../state/writes';
 
-export type MtPanelProps = {
+export type SettingsPanelProps = {
+  model: ConfigModel;
   radio: string;
   section: string;
   /** Heading; defaults to the catalog's title for the section. */
@@ -48,16 +47,32 @@ export type MtPanelProps = {
 /** A row the page was sent to, by catalog path. */
 export type Arrival = { path: string; focus: boolean; onDone: () => void };
 
-const randomKey = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes));
+const randomBytes = (count: number) => [...crypto.getRandomValues(new Uint8Array(count))];
+/** The keys a person can type or have generated, as each firmware wants them. */
+const keyEditors = {
+  'base64-key': {
+    placeholder: 'New key (base64)',
+    random: () => btoa(String.fromCharCode(...randomBytes(32))),
+  },
+  'hex-key': {
+    placeholder: 'New key (32 characters, 0–9 and a–f)',
+    random: () =>
+      randomBytes(16)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join(''),
+  },
 };
 
+/** "Client repeat and Path ID size were applied and verified." */
+export const appliedText = (applied: readonly string[] | undefined) =>
+  applied?.length ? `${applied.join(' and ')} ${applied.length === 1 ? 'was' : 'were'} applied and verified. ` : '';
+
 /**
- * One write unit of the Configuration page (docs/ux/03 §4.6): reads a Meshtastic section, shows its catalog rows and
- * keeps the unsent edits in the page's draft store. Nothing is written here; the page reviews and applies drafts.
+ * One write unit of the Configuration page (docs/ux/03 §4.6): reads a section, shows its catalog rows and keeps the
+ * unsent edits in the page's draft store. Nothing is written here; the page reviews and applies drafts.
  */
-export function MtPanel({
+export function SettingsPanel({
+  model,
   radio,
   section,
   title,
@@ -66,10 +81,10 @@ export function MtPanel({
   onClearNotice,
   filter,
   arrival,
-}: MtPanelProps) {
-  const unit = mtUnit(section),
+}: SettingsPanelProps) {
+  const unit = model.unitPrefix + section,
     mounted = useMounted();
-  const [view, setView] = useState<MtSection>(),
+  const [view, setView] = useState<SettingsSection>(),
     [error, setError] = useState(''),
     [advanced, setAdvanced] = useState(false),
     [changingSecret, setChangingSecret] = useState<Record<string, boolean>>({});
@@ -78,12 +93,12 @@ export function MtPanel({
   const load = useCallback(async () => {
     setError('');
     try {
-      const read = await api<MtSection>(sectionRoute(section), radio);
+      const read = await model.read(radio, section);
       if (!mounted.current) return false;
       const baseline = baselineOf(read),
         previous = draftStore.get()[draftKey(radio, unit)];
       setDraft(radio, unit, previous ? rebase(previous, baseline) : newDraft(baseline));
-      rememberSection(radio, read);
+      rememberSection(radio, unit, read);
       setView(read);
       setChangingSecret({});
       return true;
@@ -91,7 +106,7 @@ export function MtPanel({
       if (mounted.current) setError(message(e));
       return false;
     }
-  }, [radio, section, unit, mounted]);
+  }, [model, radio, section, unit, mounted]);
   useEffect(() => {
     void load();
   }, [load, reloadKey]);
@@ -101,7 +116,7 @@ export function MtPanel({
     if (await load()) onClearNotice?.();
   };
 
-  const settings = panelEntries(section),
+  const settings = model.layout.entries(section),
     target = arrival && settings.find((e) => e.path === arrival.path);
   // An unsent change is never hidden (05 §1.3): it holds the advanced group open.
   const unsent =
@@ -117,12 +132,12 @@ export function MtPanel({
   }, [unsent, target]);
   if (filter && !notice && !settings.some((e) => filter.has(e.path))) return null;
 
-  const heading = title ?? panelTitle(section);
+  const heading = title ?? model.layout.panelTitle(section);
   // What the last write left behind and a failed read are both shown above whatever was read before: a radio that has
   // not come back after a restart must not hide "Written, unverified" behind its read error.
   const notes = (
     <>
-      {notice && <PanelBanner notice={notice} onReadAgain={() => void readAgain()} />}
+      {notice && <PanelBanner notice={notice} plain={model.plain} onReadAgain={() => void readAgain()} />}
       {error && (
         <Banner
           variant="error"
@@ -142,27 +157,29 @@ export function MtPanel({
   if (!view || !draft)
     return error || notice ? <Panel title={heading}>{notes}</Panel> : <Panel title={heading} loading />;
 
-  const describe = describeField(section, view.fields);
-  const entries = settings
-    .filter((e) => !filter || filter.has(e.path))
-    .map((entry) => ({ entry, field: view.fields.find((f) => f.path === fieldName(section, entry)) }))
-    .filter((e): e is { entry: FieldEntry; field: MtField } => !!e.field && e.field.access !== 'unsupported');
+  if (view.unavailable)
+    return (
+      <Panel title={heading}>
+        {notes}
+        <p className="muted">{view.unavailable}</p>
+      </Panel>
+    );
+
+  const describe = describeField(model.layout, section, view.fields),
+    errors = model.errors(view, draft);
+  const entries = sectionRows(
+    view,
+    settings.filter((e) => !filter || filter.has(e.path)),
+  );
   const restarts = new Set(view.firmware?.rebootFields ?? []),
     alwaysRestarts = view.firmware?.rebootWithoutTransaction === 'always';
-  const row = ({ entry, field }: { entry: FieldEntry; field: MtField }) => {
+  const row = ({ entry, field }: Row) => {
     const name = field.path,
       changed = name in draft.edits,
       secretText = draft.secretEdits[name] ?? '';
-    const reason = disabledReason(section, entry, draft);
+    const reason = field.unavailable ?? disabledReason(section, entry, draft);
     const value = effectiveValue(draft, name);
-    const problem = field.secret
-      ? secretText
-        ? validateField(field, secretText)
-        : ''
-      : changed
-        ? validateField(field, value)
-        : '';
-    const error = problem && sentence(withoutPath(problem, name));
+    const error = name in errors && sentence(withoutPath(errors[name], name));
     const tags = (
       <>
         {restarts.has(name) && <Tag tone="warning">Restarts radio</Tag>}
@@ -177,11 +194,16 @@ export function MtPanel({
       error: error || undefined,
       disabledReason: reason,
       highlighted: !!filter,
-      arrival: entry === target ? arrival : undefined,
+      // Several rows can share an entry (the custom variables); the first one is the place to arrive at.
+      arrival:
+        entry.path === target?.path && field === entries.find((e) => e.entry.path === entry.path)?.field
+          ? arrival
+          : undefined,
     };
     if (field.access === 'read-only')
       return <SettingsRow {...common} readOnlyValue={describe(name).format(draft.baseline.values[name])} />;
     if (field.secret) {
+      const key = entry.editor === 'base64-key' || entry.editor === 'hex-key' ? keyEditors[entry.editor] : undefined;
       const editing = changingSecret[name] || secretText !== '';
       if (!editing)
         return (
@@ -206,11 +228,11 @@ export function MtPanel({
                 describedBy={link.describedBy}
                 invalid={link.invalid}
                 disabledReason={reason}
-                placeholder={entry.editor === 'base64-key' ? 'New key (base64)' : 'New value'}
+                placeholder={key?.placeholder ?? 'New value'}
                 onChange={(v) => updateDraft(radio, unit, (d) => withSecret(d, name, v))}
               />
-              {entry.editor === 'base64-key' && (
-                <Button size="sm" onClick={() => updateDraft(radio, unit, (d) => withSecret(d, name, randomKey()))}>
+              {key && (
+                <Button size="sm" onClick={() => updateDraft(radio, unit, (d) => withSecret(d, name, key.random()))}>
                   Generate key
                 </Button>
               )}
@@ -262,7 +284,17 @@ export function MtPanel({
   );
 }
 
-function PanelBanner({ notice, onReadAgain }: { notice: PanelNotice; onReadAgain: () => void }) {
+function PanelBanner({
+  notice,
+  plain,
+  onReadAgain,
+}: {
+  notice: PanelNotice;
+  plain: (message: string) => string;
+  onReadAgain: () => void;
+}) {
+  const applied = appliedText(notice.applied),
+    unsent = applied ? `${applied}The rest was not sent. ` : 'Nothing was sent. ';
   const again = (
     <Button size="sm" onClick={onReadAgain}>
       Read again
@@ -271,7 +303,10 @@ function PanelBanner({ notice, onReadAgain }: { notice: PanelNotice; onReadAgain
   if (notice.state === 'unverified')
     return (
       <Banner variant="warning" raised title="Written, unverified" actions={again}>
-        <p>{notice.message}</p>
+        <p>
+          {applied}
+          {notice.message}
+        </p>
         <p>
           The radio may or may not have applied the change. Nothing was retried. Read the settings again before any
           further change.
@@ -281,18 +316,21 @@ function PanelBanner({ notice, onReadAgain }: { notice: PanelNotice; onReadAgain
   if (notice.outcome === 'stale')
     return (
       <Banner variant="error" raised title="Changed on the radio" actions={again}>
-        Nothing was sent. {plainRefusal(notice.message)}
+        {unsent}
+        {plain(notice.message)}
       </Banner>
     );
   if (notice.outcome === 'needs-key')
     return (
       <Banner variant="error" raised title="A key is needed" actions={again}>
-        Nothing was sent. {plainRefusal(notice.message)}
+        {unsent}
+        {plain(notice.message)}
       </Banner>
     );
   return (
-    <Banner variant="error" raised title="Not applied" actions={again}>
-      {notice.message}
+    <Banner variant="error" raised title={applied ? 'Not everything was applied' : 'Not applied'} actions={again}>
+      {applied}
+      {plain(notice.message)}
     </Banner>
   );
 }

@@ -12,13 +12,8 @@ import {
   remoteTimeoutSeconds,
   remoteError,
   advertWarning,
-  repeatOrderWarning,
   Core,
   CoreCapabilities,
-  CoreTuning,
-  AutoAdd,
-  CustomVar,
-  RadioOptions,
   Diagnostics,
   ContactDetail,
   RemoteCapabilities,
@@ -28,7 +23,7 @@ import {
   RemoteTelemetry,
   PasswordKind,
 } from './api';
-import { Run, Field, Check, Records, Item, Status, useMounted, useLongOp } from './ui';
+import { Run, Field, Records, Item, Status, useMounted, useLongOp } from './ui';
 
 type Props = { radio: string; core: Core; run: Run; busy: boolean };
 type Gate = { ok: boolean; reason: string };
@@ -53,7 +48,7 @@ function Disabled({ g }: { g: Gate }) {
   );
 }
 
-/** Capability-gated local MeshCore administration. Every write sends identity, the previously read value and confirm. */
+/** Capability-gated readings and actions of the local MeshCore radio; its settings are on the Configuration page. */
 export function CoreAdmin({ radio, core, run, busy }: Props) {
   const [caps, setCaps] = useState<CoreCapabilities>(),
     [error, setError] = useState('');
@@ -85,14 +80,9 @@ export function CoreAdmin({ radio, core, run, busy }: Props) {
         <h2 id="mc-admin-title">MeshCore local administration</h2>
         <p>
           Companion protocol v{caps.version}
-          {caps.known ? '' : ' (not validated: administration disabled)'}. Each change rereads the radio, checks the
-          value you read, asks for confirmation and verifies by readback.
+          {caps.known ? '' : ' (not validated: administration disabled)'}. Readings and actions of the connected radio.
         </p>
       </section>
-      <TuningPanel {...p} />
-      <AutoAddPanel {...p} />
-      <CustomVarsPanel {...p} />
-      <RadioOptionsPanel {...p} />
       <DiagnosticsPanel {...p} />
       <SelfTelemetryPanel {...p} />
       <AdvertPanel {...p} />
@@ -101,327 +91,6 @@ export function CoreAdmin({ radio, core, run, busy }: Props) {
   );
 }
 type AdminProps = Props & { caps: CoreCapabilities };
-
-function TuningPanel({ radio, core, run, busy, caps }: AdminProps) {
-  const g = gate(caps, caps.tuning, 7);
-  const [read, setRead] = useState<CoreTuning>(),
-    [edit, setEdit] = useState<CoreTuning>(),
-    [status, setStatus] = useState('');
-  const load = (v: CoreTuning, s: string) => {
-    setRead(v);
-    setEdit(v);
-    setStatus(s);
-  };
-  return (
-    <section aria-labelledby="tuning-title">
-      <h3 id="tuning-title">Tuning</h3>
-      <Disabled g={g} />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const expected = read,
-            tuning = edit;
-          if (!expected || !tuning) return;
-          run(async () => {
-            if (
-              !(await ask(
-                `Change tuning to rx delay base ${tuning.rxDelayBaseMilli} and airtime factor ${tuning.airtimeFactorMilli} (milli-units)?`,
-              ))
-            )
-              return;
-            setStatus('');
-            load(
-              await api<CoreTuning>('meshcore/tuning/set', radio, {
-                identity: core.self.key,
-                expected,
-                tuning,
-                confirm: true,
-              }),
-              'Verified tuning',
-            );
-          });
-        }}
-      >
-        <button
-          type="button"
-          disabled={busy || !g.ok}
-          onClick={() =>
-            run(async () => {
-              load(await api<CoreTuning>('meshcore/tuning', radio), 'Tuning read');
-            })
-          }
-        >
-          Read tuning
-        </button>
-        <Field label="Rx delay base (milli-units; 0–20000)">
-          <input
-            type="number"
-            min={0}
-            max={20000}
-            step={1}
-            required
-            disabled={busy || !edit}
-            value={edit?.rxDelayBaseMilli ?? ''}
-            onChange={(e) => edit && setEdit({ ...edit, rxDelayBaseMilli: Number(e.target.value) })}
-          />
-        </Field>
-        <Field label="Airtime factor (milli-units; 0–9000)">
-          <input
-            type="number"
-            min={0}
-            max={9000}
-            step={1}
-            required
-            disabled={busy || !edit}
-            value={edit?.airtimeFactorMilli ?? ''}
-            onChange={(e) => edit && setEdit({ ...edit, airtimeFactorMilli: Number(e.target.value) })}
-          />
-        </Field>
-        <button disabled={busy || !edit}>Apply tuning and verify</button>
-      </form>
-      <Status>{status}</Status>
-    </section>
-  );
-}
-
-const autoAddBits: [number, string][] = [
-  [1, 'Overwrite oldest non-favourite when full'],
-  [2, 'Auto-add chat nodes'],
-  [4, 'Auto-add repeaters'],
-  [8, 'Auto-add room servers'],
-  [16, 'Auto-add sensors'],
-];
-function AutoAddPanel({ radio, core, run, busy, caps }: AdminProps) {
-  const g = gate(caps, caps.autoAdd, 9);
-  const [read, setRead] = useState<AutoAdd>(),
-    [edit, setEdit] = useState<AutoAdd>(),
-    [status, setStatus] = useState('');
-  const load = (v: AutoAdd, s: string) => {
-    setRead(v);
-    setEdit(v);
-    setStatus(s);
-  };
-  return (
-    <section aria-labelledby="autoadd-title">
-      <h3 id="autoadd-title">Automatic contact add</h3>
-      <Disabled g={g} />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const expected = read,
-            config = edit;
-          if (!expected || !config) return;
-          run(async () => {
-            if (!(await ask('Change the automatic contact-add policy?'))) return;
-            setStatus('');
-            load(
-              await api<AutoAdd>('meshcore/autoadd/set', radio, {
-                identity: core.self.key,
-                expected,
-                config,
-                confirm: true,
-              }),
-              'Verified auto-add configuration',
-            );
-          });
-        }}
-      >
-        <button
-          type="button"
-          disabled={busy || !g.ok}
-          onClick={() =>
-            run(async () => {
-              load(await api<AutoAdd>('meshcore/autoadd', radio), 'Auto-add configuration read');
-            })
-          }
-        >
-          Read auto-add
-        </button>
-        {autoAddBits.map(([bit, label]) => (
-          <Check
-            key={bit}
-            label={label}
-            value={!!edit && (edit.flags & bit) !== 0}
-            disabled={busy || !edit}
-            onChange={(v) => edit && setEdit({ ...edit, flags: v ? edit.flags | bit : edit.flags & ~bit })}
-          />
-        ))}
-        {caps.autoAddMaxHops && (
-          <Field label="Max hops (0–64; v10+)">
-            <input
-              type="number"
-              min={0}
-              max={64}
-              step={1}
-              required
-              disabled={busy || !edit}
-              value={edit?.maxHops ?? ''}
-              onChange={(e) => edit && setEdit({ ...edit, maxHops: Number(e.target.value) })}
-            />
-          </Field>
-        )}
-        <button disabled={busy || !edit}>Apply auto-add and verify</button>
-      </form>
-      <Status>{status}</Status>
-    </section>
-  );
-}
-
-function CustomVarsPanel({ radio, core, run, busy, caps }: AdminProps) {
-  const g = gate(caps, caps.customVars, 5);
-  const [read, setRead] = useState<CustomVar[]>(),
-    [edit, setEdit] = useState<Record<string, string>>({}),
-    [status, setStatus] = useState('');
-  const load = (v: CustomVar[] | null, s: string) => {
-    const list = v ?? [];
-    setRead(list);
-    setEdit(Object.fromEntries(list.map((x) => [x.name, x.value])));
-    setStatus(s);
-  };
-  return (
-    <section aria-labelledby="vars-title">
-      <h3 id="vars-title">Custom sensor variables</h3>
-      <Disabled g={g} />
-      <button
-        disabled={busy || !g.ok}
-        onClick={() =>
-          run(async () => {
-            load(await api<CustomVar[]>('meshcore/customvars', radio), 'Custom variables read');
-          })
-        }
-      >
-        Read custom variables
-      </button>
-      {read && !read.length && <p>The firmware reports no custom variables.</p>}
-      {read?.map((v) => (
-        <form
-          key={v.name}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const value = edit[v.name] ?? '';
-            run(async () => {
-              if (!(await ask(`Change custom variable ${v.name} from "${v.value}" to "${value}"?`))) return;
-              setStatus('');
-              load(
-                await api<CustomVar[]>('meshcore/customvars/set', radio, {
-                  identity: core.self.key,
-                  name: v.name,
-                  expected: v.value,
-                  value,
-                  confirm: true,
-                }),
-                `Verified ${v.name}`,
-              );
-            });
-          }}
-        >
-          <Field label={`Variable ${v.name}`}>
-            <input
-              maxLength={64}
-              required
-              disabled={busy}
-              value={edit[v.name] ?? ''}
-              onChange={(e) => setEdit({ ...edit, [v.name]: e.target.value })}
-            />
-          </Field>
-          <button disabled={busy || edit[v.name] === v.value}>{`Set ${v.name} and verify`}</button>
-        </form>
-      ))}
-      <Status>{status}</Status>
-    </section>
-  );
-}
-
-function RadioOptionsPanel({ radio, core, run, busy, caps }: AdminProps) {
-  const g = gate(caps, caps.clientRepeat || caps.pathHashMode, 9);
-  const [read, setRead] = useState<RadioOptions>(),
-    [repeat, setRepeat] = useState(false),
-    [hash, setHash] = useState(0),
-    [status, setStatus] = useState('');
-  const load = (v: RadioOptions, s: string) => {
-    setRead(v);
-    setRepeat(!!v.clientRepeat);
-    setHash(v.pathHashMode ?? 0);
-    setStatus(s);
-  };
-  const change = (body: object, prompt: string) =>
-    run(async () => {
-      if (!(await ask(prompt))) return;
-      setStatus('');
-      load(
-        await api<RadioOptions>('meshcore/radio-options/set', radio, {
-          identity: core.self.key,
-          ...body,
-          confirm: true,
-        }),
-        'Verified radio option',
-      );
-    });
-  return (
-    <section aria-labelledby="radio-options-title">
-      <h3 id="radio-options-title">Radio options</h3>
-      <Disabled g={g} />
-      <p className="muted">{repeatOrderWarning} One option changes per request.</p>
-      <button
-        disabled={busy || !g.ok}
-        onClick={() =>
-          run(async () => {
-            load(await api<RadioOptions>('meshcore/radio-options', radio), 'Radio options read');
-          })
-        }
-      >
-        Read radio options
-      </button>
-      {read && (
-        <>
-          {read.clientRepeat !== undefined && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                change(
-                  { clientRepeat: repeat, expectedClientRepeat: read.clientRepeat },
-                  `${repeat ? 'Enable' : 'Disable'} client repeat? ${repeatOrderWarning}`,
-                );
-              }}
-            >
-              <Check label="Client repeat (v9+)" value={repeat} disabled={busy} onChange={setRepeat} />
-              <button disabled={busy || repeat === read.clientRepeat}>Apply client repeat and verify</button>
-            </form>
-          )}
-          {read.pathHashMode !== undefined && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                change(
-                  { pathHashMode: hash, expectedPathHashMode: read.pathHashMode },
-                  `Change path hash mode from ${read.pathHashMode} to ${hash}?`,
-                );
-              }}
-            >
-              <Field label="Path hash mode (v10+)">
-                <select value={hash} disabled={busy} onChange={(e) => setHash(Number(e.target.value))}>
-                  {[0, 1, 2].map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <button disabled={busy || hash === read.pathHashMode}>Apply path hash mode and verify</button>
-            </form>
-          )}
-          <p>
-            Allowed client-repeat frequencies (read-only firmware constants):{' '}
-            {(read.repeatFrequencies ?? [])
-              .map((f) => (f.lowerKHz === f.upperKHz ? `${f.lowerKHz} kHz` : `${f.lowerKHz}–${f.upperKHz} kHz`))
-              .join(', ') || 'none reported'}
-          </p>
-        </>
-      )}
-      <Status>{status}</Status>
-    </section>
-  );
-}
 
 function DiagnosticsPanel({ radio, run, busy, caps }: AdminProps) {
   const g = gate(caps, caps.known, 3);

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { api, message } from '../bridge/api';
-import type { MtPlan, MtSection } from '../bridge/types';
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { message } from '../bridge/api';
+import type { MtPlan } from '../bridge/types';
 import { useStore } from '../state/store';
 import {
   afterApply,
@@ -33,35 +33,47 @@ import { EmptyState } from '../ui/EmptyState';
 import { SearchField } from '../ui/SearchField';
 import { Tabs, tabPanelProps } from '../ui/Tabs';
 import { describeField } from './catalog/present';
-import { panelTitle, tabLabels, tabOfSection, tabPanels } from './catalog/layout';
-import { meshtasticTabs, type FieldEntry, type MeshtasticTab } from './catalog/types';
-import { applyMeshtastic, applySequence, type ApplyStep, type Request } from './apply';
-import { mtReviewUnit } from './review';
-import { plainRefusal, writeOutcome } from '../bridge/errors';
-import { baselineOf, clientErrors, planBody, sectionOfUnit } from './units/meshtastic';
-import { bestFirst, defaultSlot, matchLevel, matchSettings, matchesPerTab } from './search';
-import { MtPanel, type Arrival } from './MtPanel';
+import { tabLabels } from './catalog/layout';
+import type { ConfigTab, FieldEntry } from './catalog/types';
+import { applySequence, type ApplyStep } from './apply';
+import type { ConfigModel } from './model';
+import { baselineOf, type SettingsSection } from './section';
+import { defaultSlot, matchesPerTab } from './search';
+import { SettingsPanel, appliedText, type Arrival, type SettingsPanelProps } from './SettingsPanel';
 import { ChannelsTab } from './ChannelsTab';
 import { ModulesTab } from './ModulesTab';
 import './configuration.css';
 
 const rebootWaitSeconds = 160;
 /** What was reviewed: exactly this is written, whatever is edited while the write runs. */
-type Context = { view: MtSection; draft: Draft; plan?: MtPlan };
+type Context = { view: SettingsSection; draft: Draft; plan?: MtPlan };
 type Review = { units: ReviewUnit[]; context: Record<string, Context>; applying: boolean; hidden: boolean };
 
-const unitTitle = (section: string) =>
-  /^channel\.(\d+)$/.test(section) ? `Channel ${section.slice(8)}` : panelTitle(section);
+/** What a panel with its own component gets from the page. */
+export type SectionPanelProps = Pick<SettingsPanelProps, 'reloadKey' | 'filter' | 'arrival'>;
 
 /**
- * The Meshtastic Configuration page (docs/ux/03 §4.6): tabs of settings panels, one footer for everything unsent. A
- * panel reads its section and keeps edits as drafts; "Review and apply…" lists the drafts with what each change
- * does, and applies them one section at a time. Only a verified read-back counts as success.
+ * The Configuration page (docs/ux/03 §4.6): tabs of settings panels, one footer for everything unsent. A panel reads
+ * its section and keeps edits as drafts; "Review and apply…" lists the drafts with what each change does, and applies
+ * them one section at a time. Only a verified read-back counts as success. `model` is the radio's protocol.
  * The search (Ctrl+F) filters the rows of every tab; the command palette opens a single row (`settingTarget`).
  */
-export function MeshtasticConfiguration({ radio }: { radio: string }) {
-  const [tab, setTab] = useState<MeshtasticTab>('general'),
-    [module, setModule] = useState(() => tabPanels('modules')[0]);
+export function Configuration({
+  radio,
+  model,
+  panels = {},
+}: {
+  radio: string;
+  model: ConfigModel;
+  /** Sections that are not a list of settings, such as an action. */
+  panels?: Record<string, (p: SectionPanelProps) => ReactNode>;
+}) {
+  const { layout, search: index } = model;
+  const sectionOfUnit = (unit: string) => unit.slice(model.unitPrefix.length);
+  const unitTitle = (section: string) =>
+    /^channel\.\d+$/.test(section) ? `Channel ${section.slice(8)}` : layout.panelTitle(section);
+  const [tab, setTab] = useState<ConfigTab>('general'),
+    [module, setModule] = useState(() => layout.tabPanels('modules')[0] ?? '');
   const [query, setQuery] = useState(''),
     [searchKey, setSearchKey] = useState(0),
     [announcement, setAnnouncement] = useState('');
@@ -80,38 +92,39 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
     radio,
     useStore(writeStore, (s) => s),
   );
-  const drafts = useMemo(() => draftsFor(radio, all), [radio, all]);
-  const count = unsavedCount(radio, all);
-  const dirtyTabs = useMemo(
+  const drafts = useMemo(() => draftsFor(radio, all, model.unitPrefix), [radio, all, model]);
+  const count = unsavedCount(radio, all, model.unitPrefix);
+  const unsent = useMemo(
     () =>
       new Set(
         Object.entries(drafts)
           .filter(([, d]) => dirtyPaths(d).length > 0)
-          .map(([unit]) => tabOfSection(sectionOfUnit(unit) ?? '')),
+          .map(([unit]) => sectionOfUnit(unit)),
       ),
     [drafts],
   );
+  const dirtyTabs = useMemo(() => new Set([...unsent].map(layout.tabOf)), [unsent, layout]);
   useEffect(() => {
     if (!review?.applying) return;
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [review?.applying]);
 
-  const matches = useMemo(() => matchSettings(query), [query]);
+  const matches = useMemo(() => index.match(query), [index, query]);
   const searching = query.trim() !== '';
   const filter = useMemo(() => (searching ? new Set(matches.map((e) => e.path)) : undefined), [searching, matches]);
   const counts = useMemo(() => matchesPerTab(matches), [matches]);
   const modules = useMemo(
-    () => tabPanels('modules').filter((m) => !searching || matches.some((e) => e.panel === m)),
-    [searching, matches],
+    () => layout.tabPanels('modules').filter((m) => !searching || matches.some((e) => e.panel === m)),
+    [layout, searching, matches],
   );
   // Enter moves through the rows found, best match first. Channel rows are behind a slot, so the Channels tab is one stop.
   const stops = useMemo(() => {
-    const best = bestFirst(matches, query);
+    const best = index.bestFirst(matches, query);
     return best.filter((e, i) => e.tab !== 'channels' || best.findIndex((x) => x.tab === 'channels') === i);
-  }, [matches, query]);
+  }, [index, matches, query]);
 
-  const selectTab = (id: MeshtasticTab) => {
+  const selectTab = (id: ConfigTab) => {
     setTab(id);
     setArrival(undefined);
   };
@@ -122,7 +135,7 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
     setArrival({ path: entry.path, focus, onDone: () => setArrival(undefined) });
   };
   const search = (text: string) => {
-    const found = matchSettings(text);
+    const found = index.match(text);
     setQuery(text);
     setArrival(undefined);
     lastStop.current = -1;
@@ -135,8 +148,8 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
     );
     if (!found.length) return;
     // Go to the tab (and module) of the best match, unless the one on screen has a match as good.
-    const best = bestFirst(found, text),
-      top = best.filter((e) => matchLevel(e, text) === matchLevel(best[0], text));
+    const best = index.bestFirst(found, text),
+      top = best.filter((e) => index.level(e, text) === index.level(best[0], text));
     const shown = top.some((e) => e.tab === tab) ? tab : best[0].tab;
     setTab(shown);
     const inModules = best.filter((e) => e.tab === 'modules');
@@ -149,14 +162,14 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
     if (entry.tab === 'channels') setTab('channels');
     else show(entry, false);
     setAnnouncement(
-      `${at + 1} of ${stops.length}: ${entry.tab === 'channels' ? 'Channels' : `${entry.label}, ${panelTitle(entry.panel)}`}`,
+      `${at + 1} of ${stops.length}: ${entry.tab === 'channels' ? 'Channels' : `${entry.label}, ${layout.panelTitle(entry.panel)}`}`,
     );
   };
   const target = useStore(settingTarget, (s) => s);
   useEffect(() => {
     if (target?.radio !== radio) return;
     settingTarget.set(() => undefined);
-    const entry = matchSettings(target.path).find((e) => e.path === target.path);
+    const entry = layout.catalog.find((e) => e.path === target.path);
     if (!entry) return;
     // A search could hide the row that was asked for; a new key empties the field.
     setQuery('');
@@ -177,27 +190,29 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
       const units: ReviewUnit[] = [],
         context: Record<string, Context> = {},
         refused: Record<string, PanelNotice> = {};
-      for (const [unit, draft] of Object.entries(drafts)) {
-        const section = sectionOfUnit(unit),
-          view = section && recalledSection(radio, section);
-        if (!section || !view || dirtyPaths(draft).length === 0) continue;
+      const draftOf = (section: string) => drafts[model.unitPrefix + section];
+      for (const section of model.order([...unsent], draftOf)) {
+        const unit = model.unitPrefix + section,
+          draft = draftOf(section),
+          view = recalledSection(radio, unit);
+        if (!view) continue;
         let plan: MtPlan | undefined;
-        if (!Object.keys(clientErrors(view, draft)).length) {
+        if (model.plan && !Object.keys(model.errors(view, draft)).length) {
           try {
-            plan = await api<MtPlan>('meshtastic/section/plan', radio, planBody(view, draft));
+            plan = await model.plan(radio, view, draft);
           } catch (e) {
-            refused[unit] = { state: 'failed', message: message(e), outcome: writeOutcome(message(e)) };
+            refused[unit] = { state: 'failed', message: message(e), outcome: model.outcome(message(e)) };
             continue;
           }
         }
         units.push(
-          mtReviewUnit({
+          model.review({
             unit,
             title: unitTitle(section),
             section: view,
             draft,
             plan,
-            describe: describeField(section, view.fields),
+            describe: describeField(layout, section, view.fields),
           }),
         );
         context[unit] = { view, draft, plan };
@@ -220,35 +235,33 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
     if (!review || applying) return;
     setReview({ ...review, applying: true });
     beginApply(radio);
-    const request: Request = <T,>(route: string, body: unknown) => api<T>(route, radio, body);
     const steps: ApplyStep[] = orderUnits(review.units).map((u) => ({
       id: u.id,
       apply: async () => {
         const { view, draft, plan } = review.context[u.id];
-        if (!plan) throw Error('This section was not reviewed; nothing was sent');
-        const { after } = await runJob(`Writing ${view.section}`, radio, () =>
-          applyMeshtastic(request, view, draft, plan),
-        );
-        rememberSection(radio, after);
+        const after = await runJob(`Writing ${u.title}`, radio, () => model.apply(radio, view, draft, plan));
+        rememberSection(radio, u.id, after);
         updateDraft(radio, u.id, (d) => afterApply(d, draft, baselineOf(after)));
         clearNotice(radio, u.id);
       },
     }));
-    await applySequence(steps, (id, state, text, outcome) => {
+    const report: Parameters<typeof applySequence>[1] = (id, state, failure) => {
       if (state === 'applying') {
         setApplyStarted(Date.now());
         setNow(Date.now());
       }
       if (state === 'unverified' || state === 'failed')
-        addNotices(radio, { [id]: { state, message: text ?? '', outcome } });
+        addNotices(radio, { [id]: { state, ...failure, message: failure?.message ?? '' } });
+      const text = failure?.message && appliedText(failure.applied) + model.plain(failure.message);
       setReview(
         (r) =>
           r && {
             ...r,
-            units: r.units.map((u) => (u.id === id ? { ...u, state, message: text && plainRefusal(text) } : u)),
+            units: r.units.map((u) => (u.id === id ? { ...u, state, message: text } : u)),
           },
       );
-    });
+    };
+    await applySequence(steps, report, model.outcome);
     setReview((r) => r && { ...r, applying: false });
     endApply(radio);
   };
@@ -273,18 +286,23 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
         }
       : undefined;
 
-  const panel = (section: string) => (
-    <MtPanel
-      key={section}
-      radio={radio}
-      section={section}
-      reloadKey={finished}
-      notice={notices[`mt:${section}`]}
-      onClearNotice={() => clearNotice(radio, `mt:${section}`)}
-      filter={filter}
-      arrival={arrival}
-    />
-  );
+  const panel = (section: string) => {
+    const shared = { reloadKey: finished, filter, arrival },
+      unit = model.unitPrefix + section;
+    return (
+      panels[section]?.(shared) ?? (
+        <SettingsPanel
+          key={section}
+          model={model}
+          radio={radio}
+          section={section}
+          notice={notices[unit]}
+          onClearNotice={() => clearNotice(radio, unit)}
+          {...shared}
+        />
+      )
+    );
+  };
   const blockedBy = applying ? 'Changes are being applied.' : count ? undefined : 'Nothing has been changed.';
   // Page shortcuts work wherever focus is, but only while this page is on screen and no dialog is open. The WebView's
   // own find bar and "save page" never open here.
@@ -313,20 +331,11 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
     document.addEventListener('keydown', on);
     return () => document.removeEventListener('keydown', on);
   }, []);
-  const unsentModules = useMemo(
-    () =>
-      new Set(
-        Object.entries(drafts)
-          .filter(([, d]) => dirtyPaths(d).length > 0)
-          .map(([unit]) => sectionOfUnit(unit) ?? ''),
-      ),
-    [drafts],
-  );
   const found = `${matches.length} setting${matches.length === 1 ? ' matches' : 's match'}`;
   return (
     <section ref={root} aria-labelledby="cfg-title" className="cfg">
       <h2 id="cfg-title" className="mb-visually-hidden">
-        Meshtastic settings
+        {model.title}
       </h2>
       <div className="cfg-search">
         <SearchField
@@ -347,8 +356,8 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
         label="Configuration sections"
         prefix="cfg"
         selected={tab}
-        onSelect={(id) => selectTab(id as MeshtasticTab)}
-        tabs={meshtasticTabs.map((id) => ({ id, label: tabLabels[id], dirty: dirtyTabs.has(id), count: counts[id] }))}
+        onSelect={(id) => selectTab(id as ConfigTab)}
+        tabs={layout.tabs.map((id) => ({ id, label: tabLabels[id], dirty: dirtyTabs.has(id), count: counts[id] }))}
       />
       <div className="cfg-body" {...tabPanelProps('cfg', tab)}>
         {searching && !counts[tab] && (
@@ -365,6 +374,7 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
               </p>
             )}
             <ChannelsTab
+              model={model}
               radio={radio}
               reloadKey={finished}
               notices={notices}
@@ -384,7 +394,7 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
                 setModule(m);
                 setArrival(undefined);
               }}
-              unsent={unsentModules}
+              unsent={unsent}
               matches={
                 searching ? new Map(modules.map((m) => [m, matches.filter((e) => e.panel === m).length])) : undefined
               }
@@ -393,7 +403,7 @@ export function MeshtasticConfiguration({ radio }: { radio: string }) {
             </ModulesTab>
           )
         ) : (
-          tabPanels(tab).map(panel)
+          layout.tabPanels(tab).map(panel)
         )}
       </div>
       {problem && (

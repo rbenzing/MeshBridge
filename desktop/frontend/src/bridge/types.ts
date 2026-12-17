@@ -48,7 +48,7 @@ export type Core = {
   error?: string;
   historyError?: string;
   device: { model: string; firmware: string; maxChannels: number; version: number };
-  self: { key: string; name: string; frequency: number; sf: number; policy: DevicePolicy };
+  self: { key: string; name: string; frequency: number; sf: number; maxPower: number; policy: DevicePolicy };
   contacts: Contact[];
   messages: CoreMessage[];
   batteryMV: number;

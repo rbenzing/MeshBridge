@@ -9,9 +9,15 @@ import {
   withoutPath,
   sentence,
 } from './validate.ts';
-import type { MtField } from '../bridge/types.ts';
+import type { SettingField } from './section.ts';
 
-const field = (f: Partial<MtField>): MtField => ({ path: 'x', type: 'uint32', access: 'editable', value: 0, ...f });
+const field = (f: Partial<SettingField>): SettingField => ({
+  path: 'x',
+  type: 'uint32',
+  access: 'editable',
+  value: 0,
+  ...f,
+});
 
 test('boundsText describes the metadata bounds', () => {
   assert.equal(boundsText(field({ min: 1, max: 7 })), '1–7');
@@ -111,4 +117,27 @@ test('withoutPath and sentence turn a raw validation message into one for a labe
   assert.equal(withoutPath('another text', 'hop_limit'), 'another text');
   assert.equal(sentence('must be 1–7'), 'Must be 1–7');
   assert.equal(sentence(''), '');
+});
+
+test('steps: a number the radio cannot store exactly is refused', () => {
+  const mhz = field({ path: 'frequency', type: 'double', min: 433.05, max: 928, step: 0.001 });
+  for (const ok of [869.525, 910.525, 915, 433.05]) assert.equal(validateField(mhz, ok), '', String(ok));
+  assert.equal(validateField(mhz, 869.5255), 'frequency: use steps of 0.001');
+  const degrees = field({ path: 'lon', type: 'double', min: -180, max: 180, step: 1e-6 });
+  for (const ok of [-179.999999, 4.899431, 0]) assert.equal(validateField(degrees, ok), '', String(ok));
+  assert.equal(validateField(degrees, 4.8994312), 'lon: use steps of 0.000001');
+});
+
+test('hexadecimal keys: exact length, digits only, and not the all-zero key', () => {
+  const key = field({ path: 'secret', type: 'hex', lengths: [16] });
+  assert.equal(validateField(key, '00112233445566778899AABBccddeeff'), '');
+  for (const bad of ['', '0011', 'g'.repeat(32), '0'.repeat(31) + ' '])
+    assert.equal(validateField(key, bad), 'secret: enter 32 characters, 0–9 and a–f', bad);
+  assert.equal(validateField(key, '0'.repeat(32)), 'secret: a key of only zeros means no key');
+});
+
+test('separator characters are refused', () => {
+  const value = field({ path: 'gps', type: 'string', maxBytes: 64, excludes: ',:' });
+  assert.equal(validateField(value, 'on'), '');
+  assert.equal(validateField(value, '10:30'), 'gps must not contain , or :');
 });

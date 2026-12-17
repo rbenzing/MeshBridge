@@ -540,3 +540,22 @@ focus). `config/ModulesTab` is the module list; `notEditable` in `config/catalog
 Deviations: the search opens the tab of the best match rather than the first; Enter visits the Channels tab once, because
 its rows are behind a slot; a panel with only advanced settings shows them without a disclosure; raw field paths are not
 shown, as there is no experience level yet, so the "advanced page" banner (05 §1.3) waits for it as well.
+
+S6 starts with WP-5 (0.6.28): MeshCore settings use the same page instead of pages of their own, so
+`features/configuration/meshcore` was not created. `config/Configuration` (was `MeshtasticConfiguration`) and
+`config/SettingsPanel` (was `MtPanel`) are protocol-neutral; what differs is behind `ConfigModel` (`config/model`):
+layout, search, read, client checks, plan, review, apply, write order and the reading of error texts. MeshCore routes
+are turned into the shared section shape (`config/section`) by `config/units/meshcore`, with `config/catalog/meshcore`
+for the words. Points that are easy to miss:
+- A companion checks the whole RF record and the name with every device write. A unit therefore sends its own expected
+  values from the draft and takes the rest from a read made just before the write; otherwise the second unit of a
+  review would be refused as stale.
+- Requests to one companion wait for each other (`inTurn`), because it refuses overlapping ones as busy.
+- `coreOutcome` treats an unrecognised error as unverified, like the audit log (`internal/radios/audit.go`).
+- Custom variables and repeat options need one request per setting; `PartlyApplied` carries what was verified before a
+  failure.
+- There is no server plan, so band limits and the repeat frequencies are refused by the server during the write and
+  shown on the panel (05 §1.7).
+Deviations from 05 §1.7: deleting a channel is a switch in the slot's panel and part of the review; the clock is an
+action with a native confirmation; the Security tab waits for the device PIN (0.8). The other MeshCore panels (contacts,
+diagnostics, telemetry, adverts, remote administration, backup) stay below the page until their work packages.

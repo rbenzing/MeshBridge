@@ -46,8 +46,9 @@ def run_axe(page,view):
 
 # Test binding shim: Request goes to the real Go host; native dialogs are unavailable or accept; preferences are held
 # in the page (first run: '{}'); the close guard is recorded. Browser dialogs must never appear. window.testDelay
-# ({route: ms}) holds a route's response back after the host answered, to reproduce a slow round trip.
-SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v=>window.testDelay?.[a[0]]?new Promise(r=>setTimeout(()=>r(v),window.testDelay[a[0]])):v),Export:()=>Promise.reject(Error('native export not tested')),
+# ({route: ms}) holds a route's response back after the host answered, to reproduce a slow round trip; window.testFail
+# ({route: error}) loses the answer: the host did the work, the page gets the error.
+SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v=>{if(window.testFail?.[a[0]])throw Error(window.testFail[a[0]]);return v}).then(v=>window.testDelay?.[a[0]]?new Promise(r=>setTimeout(()=>r(v),window.testDelay[a[0]])):v),Export:()=>Promise.reject(Error('native export not tested')),
  OpenBackup:()=>Promise.reject(Error('native open not tested')),Confirm:()=>Promise.resolve(true),SetUnreadTitle:()=>Promise.resolve(),
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
  SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs=%s;"""
@@ -116,7 +117,7 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     page.get_by_role('button',name='Review and apply…').click()
     review=page.get_by_role('dialog');page.get_by_role('button',name='Apply 1 change').click()
     jobs=page.locator('.shell-jobs')
-    expect(jobs).to_contain_text('Writing config.lora (second)')
+    expect(jobs).to_contain_text('Writing LoRa radio (second)')
     expect(review).to_contain_text('Verified',timeout=15000)
     review.get_by_role('button',name='Close').click()
     # Only the content area scrolls (03 §3): a page taller than the window keeps the status bar on screen.
@@ -128,7 +129,7 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     page.evaluate("window.testDelay={}")
     expect(jobs).to_contain_text('No jobs running')
     jobs.click();popup=page.get_by_role('dialog',name='Jobs')
-    expect(popup).to_contain_text('Writing config.lora: done')
+    expect(popup).to_contain_text('Writing LoRa radio: done')
     for scheme in ('dark','light'):
         themed(page,scheme);run_axe(page,f'React desktop UI (jobs, {scheme} theme)')
     page.keyboard.press('Escape');expect(popup).to_have_count(0);expect(jobs).to_be_focused()
@@ -227,6 +228,70 @@ def check_settings_search(page,go,switch_to):
     review=page.get_by_role('dialog',name=re.compile('^Review 1 change'));expect(review).to_be_visible();review.get_by_role('button',name='Cancel').click()
     page.get_by_role('button',name='Discard',exact=True).click();expect(footer).to_have_text('No unsaved changes')
     print('settings search, palette settings and Modules list: PASS')
+
+def check_meshcore_configuration(page,go,trigger,active,bridge):
+    """S6: the Configuration page on a MeshCore companion (adds the simulator session "core"). It covers what the native
+    smoke does not: the order of dependent writes, an outcome nobody knows, a connection that ends during a write,
+    search and palette, and accessibility. Nothing leaves the simulator."""
+    go('Radios');page.get_by_label('New radio ID').fill('core');page.get_by_role('button',name='Add radio').click();expect(active).to_have_text('core')
+    page.get_by_label('Protocol').select_option('meshcore');page.get_by_role('button',name='Connect',exact=True).click()
+    expect(page.locator('#status')).to_have_text('Connected');go('Configuration')
+    footer=page.locator('.cfg-footer__summary');cfg=page.locator('.cfg');dialog=page.get_by_role('dialog',name=re.compile('^Review '))
+    tab=lambda name:cfg.get_by_role('tab',name=re.compile('^'+name)).click()
+    box=lambda name:cfg.get_by_role('textbox',name=name,exact=True)
+    review=lambda:page.get_by_role('button',name='Review and apply…').click()
+    def apply():
+        for ack in dialog.get_by_role('checkbox').all():ack.check()
+        dialog.get_by_role('button',name=re.compile('^Apply ')).click()
+    def stored(route):return json.loads(bridge(route,'core',''))
+    expect(box('Name')).to_have_value('Demo local');expect(cfg.get_by_text('matches this computer')).to_be_visible()
+    names=cfg.get_by_role('tab');assert [names.nth(i).inner_text() for i in range(names.count())]==['General','Radio','Channels','Privacy & contacts','Advanced']
+    for name in ('General','Radio','Privacy','Advanced'):
+        tab(name);expect(cfg.locator('[aria-busy=true]')).to_have_count(0)
+        for scheme in ('dark','light'):
+            themed(page,scheme);run_axe(page,f'React desktop UI (MeshCore {name}, {scheme} theme)')
+    # A frequency the radio cannot store is refused here; an RF change needs the authorisation.
+    tab('Radio');box('Frequency').fill('915.1255');expect(cfg.get_by_text('Use steps of 0.001')).to_be_visible()
+    review();expect(dialog.get_by_role('button',name=re.compile('^Apply '))).to_be_disabled();dialog.get_by_role('button',name='Cancel').click()
+    # 918 MHz allows repeating, 910.525 does not: the modem is written first, then repeating is switched on.
+    box('Frequency').fill('918')
+    cfg.get_by_role('switch',name='Repeat traffic for others').click();box('Transmit power').fill('12');expect(footer).to_have_text('3 unsaved changes')
+    review();expect(dialog.get_by_role('button',name=re.compile('^Apply '))).to_be_disabled()
+    titles=dialog.locator('.mb-review__title');assert titles.all_inner_texts()==['Modem','Transmit power','Repeat options'],titles.all_inner_texts()
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI (MeshCore review, {scheme} theme)')
+    apply();expect(dialog.get_by_text('Verified',exact=True)).to_have_count(3);dialog.get_by_role('button',name='Close',exact=True).click()
+    expect(footer).to_have_text('No unsaved changes')
+    rf=stored('meshcore/device')['rf'];assert (rf['frequencyKHz'],rf['power'])==(918000,12),rf
+    assert stored('meshcore/radio-options')['clientRepeat'] is True
+    # Back to a frequency without repeating: now repeating is switched off before the modem changes.
+    box('Frequency').fill('910.525');cfg.get_by_role('switch',name='Repeat traffic for others').click()
+    review();assert titles.all_inner_texts()==['Repeat options','Modem'],titles.all_inner_texts()
+    apply();expect(dialog.get_by_text('Verified',exact=True)).to_have_count(2);dialog.get_by_role('button',name='Close',exact=True).click()
+    # Channels: used slots only, a primary channel that cannot be deleted, and a refusal when the slots are full.
+    tab('Channels');slots=page.get_by_role('list',name='Channel slots').get_by_role('listitem');expect(slots).to_have_count(1)
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI (MeshCore Channels, {scheme} theme)')
+    page.get_by_role('button',name='Edit channel 0').click();slide=page.locator('.mb-slideout')
+    expect(slide.get_by_text('The primary channel cannot be deleted.')).to_be_visible();slide.get_by_role('button',name='Close',exact=True).click()
+    # Settings search and the palette know the MeshCore settings.
+    page.locator('body').press('Control+f');page.keyboard.type('duty cycle');expect(box('Airtime factor')).to_be_visible();page.keyboard.press('Escape')
+    go('Messages');page.keyboard.press('Control+k');page.get_by_role('dialog',name='Command palette').get_by_role('combobox').fill('path hash');page.keyboard.press('Enter')
+    expect(cfg.get_by_label('Path ID size',exact=True)).to_be_focused()
+    # An answer that never comes: the radio may hold the change, so it must not read as "Not applied".
+    tab('General');box('Name').fill('Maybe renamed')
+    page.evaluate("window.testFail={'meshcore/device/set':'MeshCore response timeout; reconnect to avoid mismatched replies'}")
+    review();apply();expect(dialog.get_by_text('Written, unverified')).to_be_visible();dialog.get_by_role('button',name='Close',exact=True).click()
+    expect(cfg.get_by_text('The radio may or may not have applied the change.',exact=False)).to_be_visible();expect(cfg.get_by_text('Not applied')).to_have_count(0)
+    page.evaluate("window.testFail={}")
+    # The radio did hold the change: the read after the write found it, so nothing is left to send.
+    expect(box('Name')).to_have_value('Maybe renamed');expect(footer).to_have_text('No unsaved changes')
+    # The page and that warning stay when the connection ends.
+    bridge('disconnect','core','{}');expect(page.locator('#status')).not_to_have_text('Connected')
+    expect(cfg.get_by_text('Written, unverified')).to_be_visible();expect(page.get_by_role('heading',name='Contact administration')).to_have_count(0)
+    go('Radios');page.get_by_role('button',name='Connect',exact=True).click();expect(page.locator('#status')).to_have_text('Connected');go('Configuration')
+    cfg.get_by_role('button',name='Read again').click();expect(cfg.get_by_text('Written, unverified')).to_have_count(0)
+    print('MeshCore configuration: order of writes, unknown outcome, lost connection, channels and search: PASS')
 
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
@@ -440,7 +505,7 @@ with tempfile.TemporaryDirectory() as tmp:
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions)
-            check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);switch_to('default')
+            check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.
             for scheme in ('dark','light'):

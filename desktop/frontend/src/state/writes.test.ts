@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addNotices, beginApply, clearNotice, clearNotices, endApply, writesOf } from './writes.ts';
+import { addNotices, beginApply, clearNotice, clearNotices, endApply, settingsWritten, writesOf } from './writes.ts';
 
 test('write state is kept per radio and is stable while nothing changes', () => {
   assert.equal(writesOf('a'), writesOf('a'));
@@ -24,4 +24,10 @@ test('notices stay through later applies until they are cleared', () => {
   clearNotices('c');
   assert.deepEqual(writesOf('c').notices, {});
   assert.equal(writesOf('c').finished, 1);
+});
+
+test('a restored backup makes panels read again without ending a running apply', () => {
+  beginApply('d');
+  settingsWritten('d');
+  assert.deepEqual([writesOf('d').applying, writesOf('d').finished], [true, 1]);
 });

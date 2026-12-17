@@ -1,9 +1,11 @@
-// Review content for Meshtastic write units (docs/ux/05-modes-onboarding-config.md §3.5): Setting · Current · New with
-// catalog labels, secrets never shown, invalid rows, conflicts, and impact callouts from the server plan.
-import type { MtSection, MtPlan } from '../bridge/types.ts';
+// Review content of a write unit (docs/ux/05-modes-onboarding-config.md §3.5): Setting · Current · New with catalog
+// labels, secrets never shown, invalid rows, conflicts, and impact callouts: from the server plan for Meshtastic, from
+// what is being changed for MeshCore, which has no plan.
+import type { MtPlan } from '../bridge/types.ts';
 import type { ReviewUnit, ReviewImpact } from '../ui/ReviewDialog.tsx';
 import { dirtyPaths, type Draft } from '../state/drafts.ts';
-import { clientErrors } from './units/meshtastic.ts';
+import { clientErrors, type SettingsSection } from './section.ts';
+import { coreErrors } from './units/meshcore.ts';
 import { withoutPath } from './validate.ts';
 import { catalogSection } from './catalog/types.ts';
 
@@ -29,26 +31,27 @@ const locationFields: Record<string, string[]> = {
   'channel.*': ['settings.module_settings.position_precision'],
 };
 
-export type MtReviewInput = {
+export type ReviewInput = {
   unit: string;
   title: string;
-  section: MtSection;
+  section: SettingsSection;
   draft: Draft;
-  /** The server plan for this edit; absent while the draft is invalid (no plan is requested then). */
+  /** The server plan for this edit; absent while the draft is invalid, and always for MeshCore. */
   plan?: MtPlan;
   describe: Describe;
 };
 
-export function mtReviewUnit({ unit, title, section, draft, plan, describe }: MtReviewInput): ReviewUnit {
-  const paths = dirtyPaths(draft),
-    key = catalogSection(section.section);
-  const changes = paths.map((path) => {
+/** The part every protocol shares: what changes, what is invalid, and what the radio changed meanwhile. */
+function baseUnit(
+  { unit, title, section, draft, describe }: ReviewInput,
+  errors: Record<string, string>,
+): ReviewUnit & { impacts: ReviewImpact[] } {
+  const changes = dirtyPaths(draft).map((path) => {
     const { label, format } = describe(path),
       f = section.fields.find((x) => x.path === path);
     if (f?.secret) return { setting: label, current: f.set ? 'Set' : 'Not set', next: '', secret: true };
     return { setting: label, current: format(draft.baseline.values[path]), next: format(draft.edits[path]) };
   });
-  const errors = clientErrors(section, draft);
   const invalid = Object.entries(errors).map(([path, message]) => ({
     setting: describe(path).label,
     message: withoutPath(message, path),
@@ -57,8 +60,24 @@ export function mtReviewUnit({ unit, title, section, draft, plan, describe }: Mt
     setting: describe(path).label,
     radio: describe(path).format(value),
   }));
+  return {
+    id: unit,
+    title,
+    changes,
+    impacts: [],
+    restarts: false,
+    ...(invalid.length ? { invalid } : {}),
+    ...(conflicts.length ? { conflicts } : {}),
+  };
+}
+
+export function mtReviewUnit(input: ReviewInput): ReviewUnit {
+  const { section, draft, plan, describe } = input,
+    paths = dirtyPaths(draft),
+    key = catalogSection(section.section);
+  const review = baseUnit(input, clientErrors(section, draft)),
+    { impacts } = review;
   const touches = (fields: Record<string, string[]>) => paths.some((p) => fields[key]?.includes(p));
-  const impacts: ReviewImpact[] = [];
   // The plan's reason names raw field paths, so the text is built from its reboot fields and the catalog labels.
   if (plan?.reboot)
     impacts.push({
@@ -92,13 +111,71 @@ export function mtReviewUnit({ unit, title, section, draft, plan, describe }: Mt
       title: 'Location sharing changes',
       body: 'This changes how often or how precisely this radio shares its location with the mesh.',
     });
-  return {
-    id: unit,
-    title,
-    changes,
-    impacts,
-    restarts: !!plan?.reboot,
-    ...(invalid.length ? { invalid } : {}),
-    ...(conflicts.length ? { conflicts } : {}),
-  };
+  return { ...review, restarts: !!plan?.reboot };
+}
+
+const deniesSharing = (v: unknown) => v === false || v === '0';
+
+export function coreReviewUnit(input: ReviewInput): ReviewUnit {
+  const { section, draft } = input,
+    { edits, baseline } = draft;
+  const review = baseUnit(input, coreErrors(section, draft)),
+    { impacts } = review;
+  const warn = (title: string, body: string) => impacts.push({ variant: 'warning', title, body });
+  const note = (title: string, body: string) => impacts.push({ variant: 'info', title, body });
+  switch (catalogSection(section.section)) {
+    case 'modem':
+      warn(
+        'This radio joins a different network',
+        'Radios that do not use the same settings can no longer hear this one. Reconnect afterwards so MeshBridge can recognise the new network.',
+      );
+      return { ...review, rfAuthorisation: true };
+    case 'power':
+      return { ...review, rfAuthorisation: true };
+    case 'repeat':
+      if (edits.clientRepeat === true)
+        warn(
+          'This radio will send more often',
+          'It passes on the packets it hears for others. That uses airtime everyone shares, and more battery.',
+        );
+      if ('pathHashMode' in edits)
+        note('Older repeaters may drop packets', 'Firmware 1.13 and older only understands IDs of 1 byte.');
+      break;
+    case 'position':
+      note(
+        'The position can become public',
+        'It is part of this radio’s adverts while “Share location in adverts” is on, and of telemetry for those you allow.',
+      );
+      break;
+    case 'policy':
+      if (['location', 'telemetryBase', 'telemetryLocation'].some((p) => p in edits && !deniesSharing(edits[p])))
+        warn(
+          'This radio shares more with others',
+          'Other people can receive its location or readings. What they received cannot be taken back.',
+        );
+      break;
+    case 'autoadd':
+      if (edits.overwrite === true)
+        warn(
+          'Contacts can be replaced',
+          'When the list is full, each new contact removes the oldest one that is not a favourite.',
+        );
+      break;
+    case 'channel.*':
+      if (edits.delete === true) {
+        impacts.push({
+          variant: 'critical',
+          title: 'The channel and its key are removed from the radio',
+          body: 'This radio can no longer read the channel. To join it again you need a copy of the key.',
+        });
+        // Other edits of the slot are pointless now and are not sent.
+        const name = String(baseline.values.name) || 'No name';
+        return { ...review, changes: [{ setting: 'Channel', current: name, next: 'Deleted' }] };
+      }
+      warn(
+        'Other radios need the same key',
+        'Only radios with exactly this key can read the channel. If the key differs from the stored one, this radio loses access to the old channel. MeshBridge does not show the key again, so keep a copy.',
+      );
+  }
+  return review;
 }

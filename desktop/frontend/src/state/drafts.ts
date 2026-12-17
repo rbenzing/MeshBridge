@@ -4,7 +4,13 @@
 import { createStore } from './store.ts';
 
 /** What the edits are relative to: the values read from the radio and the read's revision. */
-export type Baseline = { values: Record<string, unknown>; revision: string; local: number; readAt: number };
+export type Baseline = {
+  values: Record<string, unknown>;
+  revision: string;
+  /** The radio the values belong to: a Meshtastic node number or a MeshCore public key. */
+  local: number | string;
+  readAt: number;
+};
 export type Draft = {
   baseline: Baseline;
   /** Path -> edited value; present only while it differs from the baseline. */
@@ -66,13 +72,19 @@ export function rebase(d: Draft, next: Baseline): Draft {
 }
 
 /**
- * Moves a draft onto the read-back of its own verified write. What was sent is done; edits and secrets entered while
- * the write ran stay unsent, and the write itself is not reported as a conflict with them.
+ * Moves a draft onto the read-back of its own verified write. What was sent is done, also where the read-back cannot
+ * show it (a deleted channel); edits and secrets entered while the write ran stay unsent, and the write itself is not
+ * reported as a conflict with them.
  */
 export function afterApply(current: Draft, sent: Draft, readBack: Baseline): Draft {
   const moved = rebase(current, readBack);
   return {
     ...moved,
+    edits: Object.fromEntries(
+      Object.entries(moved.edits).filter(
+        ([path, value]) => !(path in sent.edits && sameValue(value, sent.edits[path])),
+      ),
+    ),
     conflicts: Object.fromEntries(Object.entries(moved.conflicts).filter(([path]) => !(path in sent.edits))),
     secretEdits: Object.fromEntries(
       Object.entries(moved.secretEdits).filter(([path, value]) => value !== sent.secretEdits[path]),
@@ -95,15 +107,15 @@ export function updateDraft(radio: string, unit: string, change: (d: Draft) => D
   const key = draftKey(radio, unit);
   draftStore.set((s) => (key in s ? { ...s, [key]: change(s[key]) } : s));
 }
-/** Unit id -> draft for one radio. */
-export function draftsFor(radio: string, all = draftStore.get()): Record<string, Draft> {
+/** Unit id -> draft for one radio; `units` limits it to one protocol's units ("mt:", "mc:"). */
+export function draftsFor(radio: string, all = draftStore.get(), units = ''): Record<string, Draft> {
   const prefix = radio + '|';
   return Object.fromEntries(
     Object.entries(all)
-      .filter(([k]) => k.startsWith(prefix))
+      .filter(([k]) => k.startsWith(prefix + units))
       .map(([k, d]) => [k.slice(prefix.length), d]),
   );
 }
 /** Unsaved fields on one radio, across its units. */
-export const unsavedCount = (radio: string, all = draftStore.get()) =>
-  Object.values(draftsFor(radio, all)).reduce((n, d) => n + dirtyPaths(d).length, 0);
+export const unsavedCount = (radio: string, all = draftStore.get(), units = '') =>
+  Object.values(draftsFor(radio, all, units)).reduce((n, d) => n + dirtyPaths(d).length, 0);

@@ -2,7 +2,8 @@
 // baseline read, never from user input, and secrets are sent only when edited in this draft.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mtUnit, sectionOfUnit, sectionRoute, baselineOf, planBody, setBody, clientErrors } from './meshtastic.ts';
+import { sectionRoute, planBody, setBody } from './meshtastic.ts';
+import { baselineOf, clientErrors } from '../section.ts';
 import { newDraft, withEdit, withSecret } from '../../state/drafts.ts';
 import type { MtSection, MtPlan } from '../../bridge/types.ts';
 
@@ -45,10 +46,7 @@ const plan = (reboot: boolean): MtPlan => ({
   autoReconnect: true,
 });
 
-test('unit ids and read routes', () => {
-  assert.equal(mtUnit('config.lora'), 'mt:config.lora');
-  assert.equal(sectionOfUnit('mt:channel.3'), 'channel.3');
-  assert.equal(sectionOfUnit('mc:rf'), undefined);
+test('read routes', () => {
   assert.equal(sectionRoute('config.lora'), 'meshtastic/section?section=config.lora');
   assert.equal(sectionRoute('channel.1', true), 'meshtastic/section?section=channel.1&secrets=1');
 });

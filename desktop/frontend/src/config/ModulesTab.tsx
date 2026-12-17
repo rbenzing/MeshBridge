@@ -1,7 +1,9 @@
 import React, { type ReactNode } from 'react';
 import { InfoButton } from '../ui/InfoButton';
 import { Badge } from '../ui/Badge';
-import { notEditable, panelTitle } from './catalog/layout';
+import { meshtasticLayout, notEditable } from './catalog/layout';
+
+const { panelTitle } = meshtasticLayout;
 
 /**
  * The Modules tab (docs/ux/03 §4.6): the list of modules beside the settings of the selected one, then the modules

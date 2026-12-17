@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildCommands, type CommandSources } from './commands.ts';
 import type { Radio } from '../bridge/types.ts';
 import { rankCommands } from '../ui/commandRank.ts';
+import { meshcoreCatalog } from '../config/catalog/meshcore.ts';
 import { meshtasticCatalog } from '../config/catalog/meshtastic.ts';
 
 const radio = (id: string, connected = false): Radio => ({
@@ -96,12 +97,16 @@ test('Settings lists every Meshtastic setting with its place and opens it', () =
   assert.equal(rankCommands(commands, 'messages')[0].id, 'page:messages');
 });
 
-test('Settings need a connected Meshtastic radio', () => {
-  const offline = sources({ radios: [radio('default')] }).commands.filter((c) => c.group === 'Settings');
+test('Settings need a connected radio, and follow its protocol', () => {
+  const of = (r: Radio) => sources({ radios: [r] }).commands.filter((c) => c.group === 'Settings');
+  const speaking = (protocol: Radio['spec']['protocol'], connected = true) => {
+    const r = radio('default', connected);
+    return { ...r, spec: { ...r.spec, protocol } };
+  };
+  const offline = of(speaking('meshtastic', false));
   assert.ok(offline.length > 0 && offline.every((c) => c.disabledReason === 'Connect the radio first'));
-  const core = { ...radio('default', true), spec: { ...radio('default').spec, protocol: 'meshcore' as const } };
-  assert.deepEqual(
-    sources({ radios: [core] }).commands.filter((c) => c.group === 'Settings'),
-    [],
-  );
+  const core = of(speaking('meshcore'));
+  assert.equal(core.length, meshcoreCatalog.length);
+  assert.equal(core.find((c) => c.id === 'setting:modem.sf')?.location, 'Configuration › Radio › Modem');
+  assert.deepEqual(of(speaking('raw')), []);
 });

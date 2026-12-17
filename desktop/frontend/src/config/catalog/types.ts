@@ -12,6 +12,9 @@ export const meshtasticTabs = [
   'modules',
 ] as const;
 export type MeshtasticTab = (typeof meshtasticTabs)[number];
+export const meshcoreTabs = ['general', 'radio', 'channels', 'privacy', 'advanced'] as const;
+export type MeshcoreTab = (typeof meshcoreTabs)[number];
+export type ConfigTab = MeshtasticTab | MeshcoreTab;
 
 export type Dependency = {
   /** Full catalog path of the controlling field, e.g. 'config.position.position_broadcast_smart_enabled'. */
@@ -25,7 +28,8 @@ export type Dependency = {
 export type FieldEntry = {
   /**
    * Section + field path as the backend names them: 'config.lora.hop_limit', 'owner.long_name'. Channel slots share
-   * one entry per field under the section 'channel.*': 'channel.*.settings.name'.
+   * one entry per field under the section 'channel.*': 'channel.*.settings.name'. An entry ending in '.*' describes
+   * every field of a section whose fields only the radio knows ('vars.*').
    */
   path: string;
   /** Plain label, sentence case: "Hop limit". */
@@ -35,7 +39,7 @@ export type FieldEntry = {
   /** Extended help after `help` in the info button: consequences, "Affects: …", firmware notes. */
   more?: string;
   level: 'standard' | 'advanced';
-  tab: MeshtasticTab;
+  tab: ConfigTab;
   /** The write unit: the backend section id ('config.lora'), or 'channel.*' for channel slots. */
   panel: string;
   /** Position within the panel, ascending. */
@@ -48,7 +52,7 @@ export type FieldEntry = {
   dependsOn?: Dependency[];
   /** Extra search terms. */
   aliases?: string[];
-  editor?: 'bitflags' | 'seconds' | 'coordinate' | 'base64-key';
+  editor?: 'bitflags' | 'seconds' | 'coordinate' | 'base64-key' | 'hex-key';
   /** Bit labels for the bitflags editor. */
   flags?: { bit: number; label: string }[];
 };

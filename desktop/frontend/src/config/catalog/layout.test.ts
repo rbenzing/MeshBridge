@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { meshtasticCatalog } from './meshtastic.ts';
 import { meshtasticTabs } from './types.ts';
-import { notEditable, panelTitles, panelTitle, tabLabels, tabOfSection, tabPanels } from './layout.ts';
+import { meshcoreLayout, meshtasticLayout, notEditable, panelTitles, tabLabels } from './layout.ts';
+
+const { panelTitle, tabOf: tabOfSection, tabPanels } = meshtasticLayout;
 
 test('every catalog panel has a title and sits on exactly one tab', () => {
   const tabsOf = new Map<string, Set<string>>();
@@ -47,4 +49,18 @@ test('every backend section has settings on the page or is listed as not editabl
     notEditable.every((n) => n.title && !/v2\.|GPIO|_/.test(n.reason)),
     'reasons are plain words',
   );
+});
+
+test('MeshCore: the tabs and panels follow the approved layout, and every panel has a title', () => {
+  assert.deepEqual(
+    meshcoreLayout.tabs.map((tab) => [tabLabels[tab], meshcoreLayout.tabPanels(tab).map(meshcoreLayout.panelTitle)]),
+    [
+      ['General', ['Name', 'Clock', 'Advertised position']],
+      ['Radio', ['Modem', 'Transmit power', 'Repeat options']],
+      ['Channels', ['Channel']],
+      ['Privacy & contacts', ['Sharing policy', 'Automatic contact add']],
+      ['Advanced', ['Tuning', 'Custom variables']],
+    ],
+  );
+  assert.equal(meshcoreLayout.tabOf('channel.3'), 'channels');
 });

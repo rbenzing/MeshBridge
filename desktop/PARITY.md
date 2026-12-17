@@ -42,14 +42,14 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `meshtastic/sections`, `meshtastic/section[?secrets=1]`, `meshtastic/channels` | yes | yes | NS, PW-host, NS-Go (redaction) |
 | `meshtastic/section/plan` then `meshtastic/section/set` (expected, revision, confirm; confirmReboot only when the plan reboots; allowSecrets per write) | yes | yes | Direct (channel rename, no reboot prompt): NS, PW-host. Rebooting (position, owner) with reconnect: NS, PW-host. Stale value refused: NS, PW-host. Secret write with opt-in: NS. "Written, unverified": NS only (simulator held down by the tag-gated `smoke_hold.go`) |
 | `meshtastic/backup`, `meshtastic/restore` (preview; per-section apply with its plan) | download / upload | native save / open dialogs | NS, PW-host (preview with changes and skipped secrets, direct restore); secrets opt-in: Code |
-| `meshcore/device`, `meshcore/device/set` (name/clock/position/policy/RF modem/RF power) | yes | yes | NS, NS-Go (name, position, power, policy); clock: NS; RF modem: Code |
+| `meshcore/device`, `meshcore/device/set` (name/clock/position/policy/RF modem/RF power) | yes | yes | NS (desktop: all in one review, then re-read), PW (RF modem with client repeat, unknown outcome), NS-Go (restored name) |
 | `meshcore/contacts`, `meshcore/contacts/set` (approve/dismiss/remove) | yes | yes | approve + declined remove: NS, NS-Go; dismiss/accepted remove: Code |
-| `meshcore/channel`, `meshcore/channel/set` (read/write/delete) | yes | yes | read/write: NS, NS-Go; delete: Code |
+| `meshcore/channel`, `meshcore/channel/set` (read/write/delete) | yes | yes | read/write/delete: NS (desktop: key required for every change, key never shown); NS-Go |
 | `meshcore/capabilities` | yes (auto on sync) | yes (auto on sync) | NS ("Companion protocol v14"), PW-host |
 | `meshcore/tuning`, `meshcore/tuning/set` | yes | yes | NS, NS-Go, PW-host (write, stale value refused, backup restore) |
 | `meshcore/autoadd`, `meshcore/autoadd/set` (flags, max hops v10+) | yes | yes | NS, NS-Go, PW-host |
 | `meshcore/customvars`, `meshcore/customvars/set` (per variable) | yes | yes | NS, NS-Go, PW-host |
-| `meshcore/radio-options`, `meshcore/radio-options/set` (client repeat OR path hash mode) | yes | yes | path hash: NS, NS-Go, PW-host; client repeat: refusal on a disallowed frequency rendered (NS, PW-host); successful repeat enable: Code + Go tests |
+| `meshcore/radio-options`, `meshcore/radio-options/set` (client repeat OR path hash mode) | yes | yes | path hash: NS, NS-Go, PW-host; client repeat: refusal on a disallowed frequency rendered (NS, PW-host), switched on and off together with the frequency (PW) |
 | `meshcore/diagnostics` (read only) | yes | yes | NS, PW-host |
 | `meshcore/advert` (zero-hop / flood) | yes | yes | zero-hop: NS, PW-host (location warning in the confirmation checked); flood: Code |
 | `meshcore/contact`, `meshcore/contact/operation` (reset-path, share) | yes | yes | NS, PW-host |
@@ -73,7 +73,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Version and connection status (desktop: status bar; browser: header) | yes | yes | NS |
 | Multiple radio sessions, per-radio isolation of console/state/history | yes | yes | NS |
 | Radio selection (desktop: switcher with status, firmware and transport, Ctrl+Shift+O; browser: select) | yes | yes | NS, PW |
-| Settings search (Ctrl+F), Meshtastic settings in the command palette, Modules list with the modules that are not editable (0.6.27) | no (desktop only) | yes | PW (with axe); NS (palette, search) |
+| Settings search (Ctrl+F), settings in the command palette (Meshtastic 0.6.27, MeshCore 0.6.28), Modules list with the modules that are not editable | no (desktop only) | yes | PW (with axe); NS (palette, search) |
 | Breadcrumb, last page per radio, Ctrl+1–4, command palette (Ctrl+K), long operations listed as jobs in the status bar | no (desktop only) | yes | PW (with axe); NS (jobs) |
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
 | Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |
@@ -95,7 +95,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | MeshCore companion chat (channel/direct), contacts list | yes | yes | NS (channel); Code (direct) |
 | MeshCore device: read, rename, clock sync | yes | yes | NS, NS-Go |
 | MeshCore advertised position | yes | yes | NS, NS-Go |
-| MeshCore RF modem (freq/BW/SF/CR) and TX power | yes | yes | power: NS, NS-Go; modem: Code |
+| MeshCore RF modem (freq/BW/SF/CR) and TX power | yes | yes | frequency and power: NS, PW; BW/SF/CR: UT (request body) |
 | MeshCore privacy/contact policy (manual approval, location, telemetry, extra ACKs, version gating) | yes | yes | manual approval: NS, NS-Go; others: Code |
 | MeshCore contact approval admin (pending/saved, approve/dismiss/remove) | yes | yes | NS, NS-Go |
 | MeshCore channel slot admin (read/write key/delete) | yes | yes | NS, NS-Go |

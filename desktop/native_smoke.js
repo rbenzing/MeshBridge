@@ -508,7 +508,7 @@
     await sleep(150);
     applyButton(dlg).click();
     await wait('write shown as a job', () =>
-      document.querySelector('.shell-jobs')?.textContent.includes('Writing config.position (second)'),
+      document.querySelector('.shell-jobs')?.textContent.includes('Writing Position (second)'),
     );
     await wait('progress', () => dlg.textContent.includes('Waiting for the radio to restart'));
     await click('Continue in background', dlg);
@@ -617,31 +617,37 @@
 
     step('meshcore device administration');
     await page('Configuration');
-    const device = 'Device administration';
-    await click('Read device');
-    await wait('device read', () => field('Advertised name')?.value === 'Demo local');
-    await fill('Advertised name', 'Native smoke core');
-    await click('Rename and verify');
-    await waitIn(device, 'Native smoke core · radio clock');
+    const coreIdentity = JSON.parse(await window.go.main.Desktop.Request('state', 'third', '')).meshcore.self.key;
+    const direct = async (route, body) =>
+      JSON.parse(await window.go.main.Desktop.Request(route, 'third', body ? JSON.stringify(body) : ''));
+    await wait('device read', () => cfgValue('Name') === 'Demo local', 30000);
+    await cfgSet('Name', 'Native smoke core');
+    await cfgSet('Latitude', '12.5');
+    await cfgSet('Longitude', '-45.25');
     await click('Sync clock');
-    await waitIn(device, 'Native smoke core · radio clock');
-    await wait('clock done', () => button('Sync clock'));
-    await fill('Advertised latitude', '12.5');
-    await fill('Advertised longitude', '-45.25');
-    await click('Set advertised position');
-    await wait(
-      'position verified',
-      () => field('Advertised latitude')?.value === '12.5' && button('Set advertised position'),
-    );
-    await fill('TX power (dBm)', 14);
-    await click('Apply power and verify');
-    await wait('power verified', () => field('TX power (dBm)')?.value === '14' && button('Apply power and verify'));
-    await setCheck('Manually approve contacts', true);
-    await click('Apply policy and verify');
-    await wait(
-      'policy verified',
-      () => check('Manually approve contacts')?.checked && button('Apply policy and verify'),
-    );
+    await waitIn('Clock', 'matches this computer');
+    await cfgTab('Radio');
+    await cfgSet('Frequency', '915.125');
+    await cfgSet('Transmit power', 14);
+    await cfgTab('Privacy & contacts');
+    await cfgSet('Approve contacts manually', true);
+    // One review for sections that share one device record: every write must expect what the one before left behind.
+    dlg = await openReview();
+    if (!applyButton(dlg).getAttribute('aria-disabled')) throw Error('RF change offered without the authorisation');
+    await click('Cancel', dlg);
+    review = await applyAll(60000);
+    for (const text of ['Demo local', '915.125 MHz', '14 dBm', 'authorised for my location'])
+      if (!review.includes(text)) throw Error(`MeshCore review without "${text}": ` + review);
+    const written = await direct('meshcore/device');
+    if (
+      written.self.name !== 'Native smoke core' ||
+      written.position.latE6 !== 12500000 ||
+      written.position.lonE6 !== -45250000 ||
+      written.rf.frequencyKHz !== 915125 ||
+      written.rf.power !== 14 ||
+      written.self.policy.manualContacts !== 1
+    )
+      throw Error('MeshCore device settings not written: ' + JSON.stringify(written));
 
     step('meshcore contact approval');
     const contacts = 'Contact administration';
@@ -662,61 +668,102 @@
       throw Error('Declined removal changed contacts');
 
     step('meshcore channel administration');
-    const channels = 'MeshCore channel administration';
-    await fill('Slot', 2);
-    await click('Read slot');
-    await waitIn(channels, 'Slot 2:');
-    await fill('Name', 'smoke-slot', section(channels));
-    await fill('New 16-byte key (hex)', '00112233445566778899aabbccddeeff');
-    await click('Write and verify');
-    await waitIn(channels, 'Verified slot 2: smoke-slot');
+    const channelKey = '00112233445566778899aabbccddeeff',
+      channelList = () => document.querySelector('[aria-label="Channel slots"]')?.textContent ?? '';
+    await cfgTab('Channels');
+    await wait('channels read', () => channelList().includes('Public') && button('Add channel'), 30000);
+    await click('Add channel');
+    await cfgSet('Name', 'smoke-gone');
+    // The radio needs the key with every channel write; the row says so, and the review refuses to apply without it.
+    await wait('key asked for', () => cfgRow('Key')?.textContent.includes('needs it with every change'));
+    dlg = await openReview();
+    if (!applyButton(dlg).getAttribute('aria-disabled')) throw Error('Channel without a key could be applied');
+    await click('Cancel', dlg);
+    const giveKey = async () => {
+      await click('Change…', cfgRow('Key'));
+      await wait('key field', () => cfgControl('Key'));
+      await cfgSet('Key', channelKey);
+    };
+    await giveKey();
+    review = await applyAll();
+    if (review.includes(channelKey)) throw Error('Written channel key shown in the review: ' + review);
+    if (!review.includes('Changed (not shown)')) throw Error('Channel key not marked in the review: ' + review);
+    await closeSlideOut();
+    await wait('slot 1 listed', () => channelList().includes('smoke-gone'), 30000);
+    // The next free slot is slot 2.
+    await click('Add channel');
+    await wait('slot 2 opened', () => document.querySelector('.mb-slideout')?.textContent.includes('Channel 2'));
+    await cfgSet('Name', 'smoke-slot');
+    await giveKey();
+    await applyAll();
+    await closeSlideOut();
+    await wait('slot 2 listed', () => channelList().includes('smoke-slot'), 30000);
+    byAria('Edit channel 1').click();
+    await cfgSet('Delete this channel', true);
+    review = await applyAll();
+    if (!review.includes('removed from the radio')) throw Error('Channel deletion without its warning: ' + review);
+    await closeSlideOut();
+    await wait(
+      'slot 1 gone, slot 2 kept',
+      () => !channelList().includes('smoke-gone') && channelList().includes('smoke-slot'),
+      30000,
+    );
+    if (document.documentElement.outerHTML.includes(channelKey)) throw Error('Channel key left in the page');
 
     step('meshcore local administration');
     await waitIn('MeshCore local administration', 'Companion protocol v14');
-    const coreIdentity = JSON.parse(await window.go.main.Desktop.Request('state', 'third', '')).meshcore.self.key;
-    const direct = async (route, body) =>
-      JSON.parse(await window.go.main.Desktop.Request(route, 'third', JSON.stringify(body)));
-    await click('Read tuning');
-    await waitIn('Tuning', 'Tuning read');
-    await fill('Airtime factor (milli-units; 0–9000)', 2000);
-    await click('Apply tuning and verify');
-    await waitIn('Tuning', 'Verified tuning');
-    // Stale value: another client changes tuning after this UI read it; the UI's expected value must be refused.
-    await click('Read tuning');
-    await waitIn('Tuning', 'Tuning read');
+    await cfgTab('Advanced');
+    await cfgSet('Airtime factor', 2);
+    await applyAll();
+    // Stale value: another client changes tuning after this page read it; the page's expected value must be refused.
     const readTuning = await direct('meshcore/tuning');
+    if (readTuning.airtimeFactorMilli !== 2000) throw Error('Tuning not written: ' + JSON.stringify(readTuning));
+    await wait('tuning shown', () => cfgValue('Airtime factor') === '2' && cfgValue('gps') !== undefined);
+    await cfgSet('Airtime factor', 2.5);
     await direct('meshcore/tuning/set', {
       identity: coreIdentity,
       expected: readTuning,
       tuning: { ...readTuning, airtimeFactorMilli: 3000 },
       confirm: true,
     });
-    await fill('Airtime factor (milli-units; 0–9000)', 2500);
-    await click('Apply tuning and verify');
-    await wait('stale tuning refused', () => alertText().includes('tuning parameters changed; refresh before editing'));
-    await click('Read tuning');
-    await wait('tuning reread', () => field('Airtime factor (milli-units; 0–9000)')?.value === '3000');
-    await click('Read auto-add');
-    await waitIn('Automatic contact add', 'Auto-add configuration read');
-    await setCheck('Auto-add repeaters', true);
-    await fill('Max hops (0–64; v10+)', 3);
-    await click('Apply auto-add and verify');
-    await waitIn('Automatic contact add', 'Verified auto-add configuration');
-    await click('Read custom variables');
-    await waitIn('Custom sensor variables', 'Custom variables read');
-    await fill('Variable gps', 1);
-    await click('Set gps and verify');
-    await waitIn('Custom sensor variables', 'Verified gps');
-    await click('Read radio options');
-    await waitIn('Radio options', 'Radio options read');
-    await fill('Path hash mode (v10+)', 1);
-    await click('Apply path hash mode and verify');
-    await waitIn('Radio options', 'Verified radio option');
-    await setCheck('Client repeat (v9+)', true);
-    await click('Apply client repeat and verify');
-    await wait('client repeat refused on a disallowed frequency', () =>
-      alertText().includes('current frequency is not an allowed client repeat frequency'),
+    dlg = await openReview();
+    applyButton(dlg).click();
+    await wait('stale tuning refused', () => dlg.textContent.includes('changed on the radio after you read it'), 30000);
+    await click('Close', dlg);
+    await wait('review closed', () => !reviewDialog());
+    await wait('stale shown on the panel', () => contains('Tuning', 'Changed on the radio'));
+    await click('Read again', section('Tuning'));
+    await wait('panel read again', () => !contains('Tuning', 'Changed on the radio'));
+    await click('Discard');
+    await wait('tuning reread', () => cfgValue('Airtime factor') === '3');
+    await cfgSet('gps', 1);
+    await applyAll();
+    await cfgTab('Privacy & contacts');
+    await cfgSet('Add repeaters automatically', true);
+    await click('Show 1 advanced setting', section('Automatic contact add'));
+    await cfgSet('Hop limit for automatic adding', 3);
+    await applyAll();
+    // Two options of one section go out as two requests. The second is refused: the first stays applied, and both are said.
+    await cfgTab('Radio');
+    await cfgSet('Path ID size', 1);
+    await cfgSet('Repeat traffic for others', true);
+    dlg = await openReview();
+    applyButton(dlg).click();
+    await wait(
+      'repeating refused on a disallowed frequency',
+      () => dlg.textContent.includes('does not allow repeating on the current frequency') && button('Close', dlg),
+      30000,
     );
+    await click('Close', dlg);
+    await wait('partial result shown', () => contains('Repeat options', 'Path ID size was applied and verified'));
+    await click('Read again', section('Repeat options'));
+    await wait('only the refused option is unsent', () =>
+      document.querySelector('.cfg-footer__summary')?.textContent.startsWith('1 unsaved'),
+    );
+    await click('Discard');
+    const options = await direct('meshcore/radio-options');
+    if (options.pathHashMode !== 1 || options.clientRepeat !== false)
+      throw Error('Repeat options: ' + JSON.stringify(options));
     await click('Read diagnostics');
     await wait('diagnostics', () =>
       section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'),
@@ -746,16 +793,12 @@
     await setCheck('Include all channel slots and secrets', true);
     await click('Export encrypted backup');
     await waitIn(backup, 'Encrypted backup exported');
-    await click('Read device');
-    await wait('device reread', () => field('Advertised name')?.value === 'Native smoke core');
-    await fill('Advertised name', 'Changed before restore');
-    await click('Rename and verify');
-    await waitIn(device, 'Changed before restore · radio clock');
-    await click('Read tuning');
-    await waitIn('Tuning', 'Tuning read');
-    await fill('Airtime factor (milli-units; 0–9000)', 4000);
-    await click('Apply tuning and verify');
-    await waitIn('Tuning', 'Verified tuning');
+    await cfgTab('General');
+    await wait('name reread', () => cfgValue('Name') === 'Native smoke core');
+    await cfgSet('Name', 'Changed before restore');
+    await cfgTab('Advanced');
+    await cfgSet('Airtime factor', 4);
+    await applyAll();
     await click('Open encrypted backup…');
     await waitIn(backup, 'Encrypted backup loaded');
     await fill('Backup passphrase (16–1024 bytes)', passphrase);
@@ -767,6 +810,8 @@
     );
     await click('Restore name');
     await waitIn(backup, 'Verified name');
+    await cfgTab('General');
+    await wait('restored name shown', () => cfgValue('Name') === 'Native smoke core', 30000);
     await click('Preview restore');
     await waitIn(backup, 'Review differences before restoring.');
     await click('Restore tuning');
@@ -886,8 +931,8 @@
           ?.textContent.includes('Battery'),
       30000,
     );
-    await click('Read tuning');
-    await waitIn('Tuning', 'Tuning read');
+    await cfgTab('Advanced');
+    await wait('lease tuning', () => cfgValue('Airtime factor'), 30000);
     await fill('Remote node', node('77'));
     await waitIn(remote, 'Disabled: login required');
     await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');

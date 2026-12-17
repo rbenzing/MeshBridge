@@ -4,7 +4,13 @@ import { createStore } from './store.ts';
 import type { WriteOutcome } from '../bridge/errors.ts';
 
 /** What the last attempt to write a section left behind; it stays until the section is read again. */
-export type PanelNotice = { state: 'unverified' | 'failed'; message: string; outcome?: WriteOutcome };
+export type PanelNotice = {
+  state: 'unverified' | 'failed';
+  message: string;
+  outcome?: WriteOutcome;
+  /** Labels of the settings that were verified before the failure. */
+  applied?: string[];
+};
 export type Writes = {
   applying: boolean;
   /** Counts finished applies, so open panels read their sections again. */
@@ -23,6 +29,8 @@ const update = (radio: string, change: (w: Writes) => Writes) =>
 
 export const beginApply = (radio: string) => update(radio, (w) => ({ ...w, applying: true }));
 export const endApply = (radio: string) => update(radio, (w) => ({ ...w, applying: false, finished: w.finished + 1 }));
+/** Settings were written outside the page (a restored backup): open panels read their sections again. */
+export const settingsWritten = (radio: string) => update(radio, (w) => ({ ...w, finished: w.finished + 1 }));
 export const addNotices = (radio: string, notices: Record<string, PanelNotice>) =>
   update(radio, (w) => ({ ...w, notices: { ...w.notices, ...notices } }));
 export const clearNotice = (radio: string, unit: string) =>

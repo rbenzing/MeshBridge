@@ -1,10 +1,10 @@
-// Command palette sources (docs/ux/03 §5.1): pages, radio sessions, app actions and the settings of a Meshtastic radio.
+// Command palette sources (docs/ux/03 §5.1): pages, radio sessions, app actions and the settings of the selected radio.
 import type { Command } from '../ui/CommandPalette.tsx';
 import type { IconName } from '../ui/Icon.tsx';
-import type { Radio } from '../bridge/types.ts';
+import type { Protocol, Radio } from '../bridge/types.ts';
 import type { ThemePreference } from './theme.ts';
 import { radioSummary } from './radios.ts';
-import { orderedSettings, settingLocation } from '../config/search.ts';
+import { meshcoreSearch, meshtasticSearch, type SettingsSearch } from '../config/search.ts';
 
 type PageInfo = { id: string; title: string; icon: IconName; group: 'workspace' | 'application' };
 export type CommandSources = {
@@ -14,7 +14,7 @@ export type CommandSources = {
   /** Set while another action runs; switching radio and app actions wait for it. */
   busyReason?: string;
   notifications?: { enabled: boolean };
-  /** Opens a Meshtastic setting by its catalog path. */
+  /** Opens a setting of the selected radio by its catalog path. */
   onSetting: (path: string) => void;
   onPage: (id: string) => void;
   onRadio: (id: string) => void;
@@ -22,6 +22,9 @@ export type CommandSources = {
   onTheme: (t: ThemePreference) => void;
   onNotifications: () => void;
 };
+
+/** The settings MeshBridge knows per protocol; a raw serial session has none. */
+const searches: Partial<Record<Protocol, SettingsSearch>> = { meshtastic: meshtasticSearch, meshcore: meshcoreSearch };
 
 const themes: [ThemePreference, string][] = [
   ['system', 'Use the system theme'],
@@ -82,15 +85,15 @@ export function buildCommands(s: CommandSources): Command[] {
     },
   ];
   const active = s.radios.find((r) => r.id === s.active);
-  // The catalog describes Meshtastic settings; a MeshCore radio has its own forms until its catalog exists.
+  const search = active && searches[active.spec.protocol];
   const settings =
-    active?.spec.protocol === 'meshtastic'
-      ? orderedSettings.map((e): Command => ({
+    active && search
+      ? search.ordered.map((e): Command => ({
           id: 'setting:' + e.path,
           group: 'Settings',
           label: e.label,
           icon: 'sliders-horizontal',
-          location: settingLocation(e),
+          location: search.location(e),
           advanced: e.level === 'advanced',
           aliases: [e.path, e.path.slice(e.panel.length + 1), ...(e.aliases ?? [])],
           text: e.help,

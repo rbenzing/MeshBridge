@@ -1,10 +1,11 @@
-// How the Meshtastic catalog is laid out on the Configuration page (docs/ux/03-information-architecture.md §4.6):
-// tab names, the order of panels inside a tab, and panel titles. Which panel a field belongs to comes from the
-// catalog itself, so a new catalog entry appears on the page without a change here.
+// How a protocol's catalog is laid out on the Configuration page (docs/ux/03-information-architecture.md §4.6): the
+// tabs, the order of panels inside a tab, and panel titles. Which panel a field belongs to comes from the catalog
+// itself, so a new catalog entry appears on the page without a change here.
 import { meshtasticCatalog } from './meshtastic.ts';
-import { catalogSection, type MeshtasticTab } from './types.ts';
+import { meshcoreCatalog } from './meshcore.ts';
+import { catalogSection, meshcoreTabs, meshtasticTabs, type ConfigTab, type FieldEntry } from './types.ts';
 
-export const tabLabels: Record<MeshtasticTab, string> = {
+export const tabLabels: Record<ConfigTab, string> = {
   general: 'General',
   radio: 'Radio',
   channels: 'Channels',
@@ -12,8 +13,45 @@ export const tabLabels: Record<MeshtasticTab, string> = {
   connectivity: 'Connectivity',
   security: 'Security',
   modules: 'Modules',
+  privacy: 'Privacy & contacts',
+  advanced: 'Advanced',
 };
 
+/** One protocol's settings as the page shows them. Sections are backend ids; channel slots share 'channel.*'. */
+export type ConfigLayout = {
+  tabs: readonly ConfigTab[];
+  catalog: readonly FieldEntry[];
+  /** The panels of a tab, in display order. */
+  tabPanels: (tab: ConfigTab) => string[];
+  panelTitle: (section: string) => string;
+  /** The settings of one section, in display order. */
+  entries: (section: string) => FieldEntry[];
+  /** The tab a section is shown on. */
+  tabOf: (section: string) => ConfigTab | undefined;
+};
+
+/** `titles` also sets the panel order; the Modules tab lists its modules alphabetically instead. */
+export function createLayout(
+  tabs: readonly ConfigTab[],
+  catalog: readonly FieldEntry[],
+  titles: Record<string, string>,
+): ConfigLayout {
+  const order = Object.keys(titles),
+    panelTitle = (section: string) => titles[catalogSection(section)] ?? section;
+  return {
+    tabs,
+    catalog,
+    panelTitle,
+    tabPanels: (tab) =>
+      [...new Set(catalog.filter((e) => e.tab === tab).map((e) => e.panel))].sort((a, b) =>
+        tab === 'modules' ? panelTitle(a).localeCompare(panelTitle(b)) : order.indexOf(a) - order.indexOf(b),
+      ),
+    entries: (section) => catalog.filter((e) => e.panel === catalogSection(section)).sort((a, b) => a.order - b.order),
+    tabOf: (section) => catalog.find((e) => e.panel === catalogSection(section))?.tab,
+  };
+}
+
+/** Meshtastic panels. */
 export const panelTitles: Record<string, string> = {
   owner: 'Owner',
   'config.device': 'Device',
@@ -40,27 +78,21 @@ export const panelTitles: Record<string, string> = {
   'module.telemetry': 'Telemetry',
 };
 
-// Panels of a tab in display order; the Modules tab lists its modules alphabetically.
-const panelOrder = [
-  'owner',
-  'config.device',
-  'config.display',
-  'config.power',
-  'config.lora',
-  'config.position',
-  'config.bluetooth',
-  'config.network',
-  'module.mqtt',
-  'config.security',
-];
+export const meshtasticLayout = createLayout(meshtasticTabs, meshtasticCatalog, panelTitles);
 
-export const panelTitle = (section: string) => panelTitles[catalogSection(section)] ?? section;
-
-export function tabPanels(tab: MeshtasticTab): string[] {
-  const panels = [...new Set(meshtasticCatalog.filter((e) => e.tab === tab).map((e) => e.panel))];
-  if (tab === 'modules') return panels.sort((a, b) => panelTitle(a).localeCompare(panelTitle(b)));
-  return panels.sort((a, b) => panelOrder.indexOf(a) - panelOrder.indexOf(b));
-}
+export const meshcoreLayout = createLayout(meshcoreTabs, meshcoreCatalog, {
+  name: 'Name',
+  clock: 'Clock',
+  position: 'Advertised position',
+  modem: 'Modem',
+  power: 'Transmit power',
+  repeat: 'Repeat options',
+  'channel.*': 'Channel',
+  policy: 'Sharing policy',
+  autoadd: 'Automatic contact add',
+  tuning: 'Tuning',
+  vars: 'Custom variables',
+});
 
 /** Modules the radio has but MeshBridge does not edit, with the reason in plain words (backend: metadata.go notes). */
 export const notEditable: readonly { section: string; title: string; reason: string }[] = [
@@ -87,9 +119,3 @@ export const notEditable: readonly { section: string; title: string; reason: str
     reason: 'This firmware version does not report these settings, so a change could not be checked.',
   },
 ];
-
-/** The tab a backend section (config.lora, channel.3, …) is shown on. */
-export function tabOfSection(section: string): MeshtasticTab | undefined {
-  const panel = catalogSection(section);
-  return meshtasticCatalog.find((e) => e.panel === panel)?.tab;
-}

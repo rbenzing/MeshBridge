@@ -356,7 +356,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	s.mu.Lock()
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
-	for _, want := range []string{"Remove this radio session", "Rename", "RF settings", "Restore config.lora", "Restore name", "approve contact", "Apply change to third, slot 2", "Transmit", "Include every channel secret", "Change tuning", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning",
+	for _, want := range []string{"Remove this radio session", "Set the radio clock", "Restore config.lora", "Restore name", "approve contact", "Transmit", "Include every channel secret", "location sharing", "Reset the stored route", "Change advert.interval on remote node", "Restore tuning",
 		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Apply these retention settings now", "Delete all stored observations of Distant node",
 		smokeCloseGuard + "\n\nQuit anyway?"} {
 		if !strings.Contains(prompts, want) {

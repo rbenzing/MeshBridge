@@ -1,13 +1,12 @@
-// The last read of each Meshtastic section, per radio. The review needs the section behind every draft (field
-// access, secrets, the read's revision), including panels on tabs that are no longer on screen.
+// The last read of each settings unit, per radio. The review needs the section behind every draft (field access,
+// secrets, the read's revision), including panels on tabs that are no longer on screen.
 import { createStore } from './store.ts';
-import type { MtSection } from '../bridge/types.ts';
+import { draftKey } from './drafts.ts';
+import type { SettingsSection } from '../config/section.ts';
 
-export const sectionStore = createStore<Record<string, MtSection>>({});
-export const sectionKey = (radio: string, section: string) => `${radio}|${section}`;
+export const sectionStore = createStore<Record<string, SettingsSection>>({});
 
-export const rememberSection = (radio: string, view: MtSection) =>
-  sectionStore.set((all) => ({ ...all, [sectionKey(radio, view.section)]: view }));
+export const rememberSection = (radio: string, unit: string, view: SettingsSection) =>
+  sectionStore.set((all) => ({ ...all, [draftKey(radio, unit)]: view }));
 
-export const recalledSection = (radio: string, section: string, all = sectionStore.get()) =>
-  all[sectionKey(radio, section)];
+export const recalledSection = (radio: string, unit: string, all = sectionStore.get()) => all[draftKey(radio, unit)];

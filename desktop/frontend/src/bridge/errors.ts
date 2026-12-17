@@ -26,6 +26,75 @@ export function plainRefusal(e: string): string {
   return e;
 }
 
+/**
+ * How a failed MeshCore settings write ended. Its client has no typed errors, so texts are matched, as the audit log
+ * does (internal/radios/audit.go). Only a text that shows that nothing was changed reads as refused: anything not
+ * recognised is "unverified", because the radio may hold the change.
+ */
+export function coreOutcome(e: string): WriteOutcome {
+  const text = e.toLowerCase(),
+    has = (parts: string[]) => parts.some((p) => text.includes(p));
+  if (has(coreSent)) return 'unverified';
+  if (isStale(e)) return 'stale';
+  return has(coreRefused) ? 'refused' : 'unverified';
+}
+const coreSent = [
+  'readback',
+  'uncertain',
+  'did not confirm',
+  'and verify',
+  'interrupted',
+  'response',
+  'timeout',
+  'timed out',
+  'closed',
+  'broken pipe',
+  'eof',
+];
+// Only texts of checks that run before sending. "invalid …" and "identity changed" alone are not among them: the
+// read-back after a write can fail with those too.
+const coreRefused = [
+  'rejected',
+  'nothing was sent',
+  'not sent',
+  'confirm',
+  'not synchronized',
+  'not connected',
+  'busy',
+  'blocked',
+  'automatic reconnect',
+  'require',
+  'unsupported',
+  'not supported',
+  'name edit',
+  'position edit',
+  'must',
+  'ambiguous',
+  'undefined',
+  'exceeds',
+  'out of range',
+  'outside',
+  'unchanged',
+  'separately',
+  'not exactly representable',
+  'not reported',
+  'not an allowed',
+  'prohibited',
+];
+
+/** MeshCore refusals in plain words; any other text is kept. */
+export function plainCoreRefusal(e: string): string {
+  if (e.includes('cross-band change'))
+    return 'The new channel does not fit in the frequency band this radio uses. The whole channel, including its bandwidth, must stay within 433.05–434.79, 863–870 or 902–928 MHz, and the band itself cannot be changed here.';
+  if (e.includes('current frequency is not an allowed client repeat frequency'))
+    return 'The firmware does not allow repeating on the current frequency. Repeat options lists the frequencies it allows.';
+  if (e.includes('client repeat is on and the new frequency'))
+    return 'This radio repeats traffic for others, and the firmware does not allow that on the new frequency. Switch repeating off first.';
+  if (e.includes('not exactly representable'))
+    return 'The firmware cannot store one of these numbers exactly. Choose a slightly different one.';
+  return plainRefusal(e);
+}
+
 /** The field a server message is about: Meshtastic messages start with its path ("hop_limit must be 1–7"). */
 export function errorField(e: string, paths: readonly string[]): string | undefined {
   return [...paths].sort((a, b) => b.length - a.length).find((p) => e.startsWith(p) && /^[ :]/.test(e.slice(p.length)));

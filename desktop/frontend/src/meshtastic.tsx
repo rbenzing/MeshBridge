@@ -10,6 +10,7 @@ import {
   MtRestorePreview,
   MtRestoreSection,
 } from './api';
+import { settingsWritten } from './state/writes';
 import { Run, Field, Check, Records, Item, Status, useLongOp } from './ui';
 
 type Props = { radio: string; run: Run; busy: boolean };
@@ -120,6 +121,7 @@ export function MtBackupPanel({ radio }: { radio: string }) {
         confirmReboot: !!s.plan?.reboot,
         allowSecrets: old.secrets && !!s.secretChanges?.length,
       });
+      settingsWritten(radio);
       setStatus(
         `Verified ${v.applied}${v.result?.rebooted ? ' after reboot and reconnect' : ''}. Preview again before another restore.`,
       );

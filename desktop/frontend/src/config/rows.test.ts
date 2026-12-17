@@ -8,12 +8,15 @@ import {
   fieldName,
   hasBit,
   listText,
-  panelEntries,
   parseList,
   parseNumber,
   sameNumber,
   withBit,
+  sectionRows,
 } from './rows.ts';
+import { meshcoreLayout, meshtasticLayout } from './catalog/layout.ts';
+
+const panelEntries = meshtasticLayout.entries;
 
 const draft = (values: Record<string, unknown>) => newDraft({ values, revision: 'r', local: 1, readAt: 0 });
 
@@ -78,4 +81,20 @@ test('bit flags set and clear single bits and stay unsigned', () => {
   assert.ok(hasBit(5, 4));
   assert.ok(!hasBit(5, 2));
   assert.ok(!hasBit(null, 1));
+});
+
+test('rows leave out what the radio did not report, and custom variables get one row each with their own name', () => {
+  const view = (section: string, names: string[]) => ({
+    section,
+    local: 1,
+    revision: '',
+    fields: names.map((path) => ({ path, type: 'string', access: 'editable' as const, value: 'x' })),
+  });
+  const labels = (section: string, names: string[]) =>
+    sectionRows(view(section, names), meshcoreLayout.entries(section)).map((r) => [r.entry.label, r.field.path]);
+  assert.deepEqual(labels('repeat', ['frequencies']), [['Frequencies allowed for repeating', 'frequencies']]);
+  assert.deepEqual(labels('vars', ['gps', 'gps_interval']), [
+    ['gps', 'gps'],
+    ['gps_interval', 'gps_interval'],
+  ]);
 });

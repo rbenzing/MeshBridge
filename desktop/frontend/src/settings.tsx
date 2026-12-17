@@ -9,17 +9,16 @@ import {
   Protocol,
   State,
   Core,
-  CoreChannel,
-  DeviceSettings,
-  DevicePolicy,
-  RFSettings,
   ContactAdmin,
   RestorePreview,
 } from './api';
 import { Run, Field, Check, Records, Item, Status } from './ui';
 import { CoreAdmin, RemoteAdmin } from './meshcore';
 import { MtBackupPanel } from './meshtastic';
-import { MeshtasticConfiguration } from './config/MeshtasticConfiguration';
+import { Configuration } from './config/Configuration';
+import { MeshcoreConfiguration } from './config/MeshcoreConfiguration';
+import { meshtasticModel } from './config/model';
+import { settingsWritten } from './state/writes';
 
 type Props = { radio: string; run: Run; busy: boolean };
 
@@ -27,6 +26,9 @@ type Props = { radio: string; run: Run; busy: boolean };
 export function SettingsView({ radio, state, protocol, run, busy }: Props & { state?: State; protocol: Protocol }) {
   const ready = !!state?.ready && protocol !== 'raw';
   const core = protocol === 'meshcore' ? state?.meshcore : undefined;
+  const lastCore = useRef<Core>();
+  if (protocol !== 'meshcore') lastCore.current = undefined;
+  else if (ready && core) lastCore.current = core;
   const meshtasticSeen = useRef(false);
   if (protocol !== 'meshtastic') meshtasticSeen.current = false;
   else if (ready) meshtasticSeen.current = true;
@@ -35,8 +37,8 @@ export function SettingsView({ radio, state, protocol, run, busy }: Props & { st
       {/* Meshtastic stays mounted while a rebooting write waits for the radio to come back (not ready meanwhile). */}
       {protocol === 'meshtastic' && state && (ready || state.connected || meshtasticSeen.current) ? (
         <MeshtasticSettings radio={radio} />
-      ) : ready && core ? (
-        <CoreSettings radio={radio} core={core} run={run} busy={busy} />
+      ) : lastCore.current ? (
+        <CoreSettings radio={radio} core={lastCore.current} ready={ready} run={run} busy={busy} />
       ) : (
         <section>
           <h2>Radio settings</h2>
@@ -89,301 +91,29 @@ function ReportPanel({ radio, ready, run, busy }: Props & { ready: boolean }) {
 function MeshtasticSettings({ radio }: { radio: string }) {
   return (
     <>
-      <MeshtasticConfiguration key={'mt-config' + radio} radio={radio} />
+      <Configuration key={'mt-config' + radio} radio={radio} model={meshtasticModel} />
       <MtBackupPanel key={'mt-backup' + radio} radio={radio} />
     </>
   );
 }
 
-function CoreSettings({ radio, core, run, busy }: Props & { core: Core }) {
+/**
+ * MeshCore: the Configuration page, then the panels that act on the radio instead of setting it up. The page stays
+ * when the connection ends, so a write that was cut off can still say what happened; `core` is then the last read.
+ */
+function CoreSettings({ radio, core, ready, run, busy }: Props & { core: Core; ready: boolean }) {
+  const id = radio + core.self.key;
   return (
     <>
-      <DevicePanel key={'device' + radio + core.self.key} radio={radio} core={core} run={run} busy={busy} />
-      <ContactAdminPanel key={'contacts' + radio + core.self.key} radio={radio} core={core} run={run} busy={busy} />
-      <ChannelSettings key={'channels' + radio + core.self.key} radio={radio} core={core} run={run} busy={busy} />
-      <CoreAdmin key={'admin' + radio + core.self.key} radio={radio} core={core} run={run} busy={busy} />
-      <RemoteAdmin key={'remote' + radio + core.self.key} radio={radio} core={core} />
-    </>
-  );
-}
-
-type DeviceMode = 'read' | 'name' | 'clock' | 'position' | 'policy' | 'rf' | 'power';
-const devicePrompts: Record<Exclude<DeviceMode, 'read'>, string> = {
-  name: 'Rename this radio?',
-  clock: 'Set the radio clock to this computer’s time?',
-  position: 'Set coordinates which may be shared in future radio advertisements?',
-  policy: 'Change contact, telemetry and advertised-location policy? Other radios may receive location or telemetry.',
-  rf: 'Confirm these RF settings are authorized for your location, board and antenna. Modem changes require reconnect.',
-  power:
-    'Confirm these RF settings are authorized for your location, board and antenna. Power changes are verified by readback.',
-};
-const telemetryOptions = ['Deny', 'Contact flags', 'Allow all'];
-
-function policySupported(p: DevicePolicy | undefined, version: number) {
-  return (
-    !!p &&
-    p.manualContacts <= 1 &&
-    (version < 5 ||
-      (p.location <= 1 && (p.telemetry & 240) === 0 && (p.telemetry & 3) <= 2 && ((p.telemetry >> 2) & 3) <= 2)) &&
-    (version < 7 || p.multiAck <= 1)
-  );
-}
-
-function DevicePanel({ radio, core, run, busy }: Props & { core: Core }) {
-  const [data, setData] = useState<DeviceSettings>(),
-    [name, setName] = useState(''),
-    [lat, setLat] = useState(''),
-    [lon, setLon] = useState(''),
-    [policy, setPolicy] = useState<DevicePolicy>(),
-    [rf, setRF] = useState<RFSettings>();
-  const valid = data?.self.key === core.self.key;
-  const version = core.device.version;
-  const supported = policySupported(data?.self.policy, version);
-  function act(mode: DeviceMode) {
-    const old = data;
-    if (mode !== 'read' && (!old || !valid)) return;
-    run(async () => {
-      if (mode !== 'read' && !(await ask(devicePrompts[mode]))) return;
-      setData(undefined);
-      const v =
-        mode === 'read'
-          ? await api<DeviceSettings>('meshcore/device', radio)
-          : await api<DeviceSettings>('meshcore/device/set', radio, {
-              identity: old!.self.key,
-              expectedName: old!.self.name,
-              name: mode === 'name' ? name : '',
-              syncClock: mode === 'clock',
-              confirm: true,
-              ...(mode === 'position'
-                ? {
-                    position: { latE6: Math.round(Number(lat) * 1e6), lonE6: Math.round(Number(lon) * 1e6) },
-                    expectedPosition: old!.position,
-                  }
-                : {}),
-              ...(mode === 'policy' ? { policy, expectedPolicy: old!.self.policy } : {}),
-              ...(mode === 'rf'
-                ? { rf: { ...rf, power: old!.rf.power }, expectedRF: old!.rf }
-                : mode === 'power'
-                  ? { rf: { ...old!.rf, power: rf!.power }, expectedRF: old!.rf }
-                  : {}),
-            });
-      setData(v);
-      setRF(v.rf);
-      setPolicy(v.self.policy);
-      setName(v.self.name);
-      setLat(String(v.position.latE6 / 1e6));
-      setLon(String(v.position.lonE6 / 1e6));
-    });
-  }
-  const off = busy || !valid;
-  return (
-    <section aria-labelledby="device-title">
-      <h2 id="device-title">Device administration</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          act('name');
-        }}
-      >
-        <button type="button" disabled={busy} onClick={() => act('read')}>
-          Read device
-        </button>
-        <Field label="Advertised name">
-          <input value={name} maxLength={31} required disabled={off} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <button disabled={off}>Rename and verify</button>
-        <button type="button" disabled={off} onClick={() => act('clock')}>
-          Sync clock
-        </button>
-      </form>
-      <Status>
-        {data ? `${data.self.name} · radio clock ${new Date(data.clock * 1000).toISOString()}` : 'Read device first.'}
-      </Status>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          act('position');
-        }}
-      >
-        <Field label="Advertised latitude">
-          <input
-            type="number"
-            min={-90}
-            max={90}
-            step={0.000001}
-            value={lat}
-            required
-            disabled={off}
-            onChange={(e) => setLat(e.target.value)}
-          />
-        </Field>
-        <Field label="Advertised longitude">
-          <input
-            type="number"
-            min={-180}
-            max={180}
-            step={0.000001}
-            value={lon}
-            required
-            disabled={off}
-            onChange={(e) => setLon(e.target.value)}
-          />
-        </Field>
-        <button disabled={off}>Set advertised position</button>
-      </form>
-      <p className="muted">
-        Coordinates may be shared in future radio advertisements; there is no automatic location lookup.
-      </p>
-      <h3>Local RF settings</h3>
-      <p className="muted">
-        Use only settings authorized for your location and board/antenna. Changing modem settings may disconnect you
-        from your mesh; reconnect to rebuild the network proof. Hardware limits and legal compliance are not inferred
-        from the radio.
-      </p>
-      {rf && (
+      <MeshcoreConfiguration key={'mc-config' + id} radio={radio} core={core} />
+      {ready && (
         <>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              act('rf');
-            }}
-          >
-            <fieldset disabled={off}>
-              <legend>Modem</legend>
-              <Field label="Frequency (kHz)">
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  required
-                  value={rf.frequencyKHz}
-                  onChange={(e) => setRF({ ...rf, frequencyKHz: Number(e.target.value) })}
-                />
-              </Field>
-              <Field label="Bandwidth (Hz)">
-                <select value={rf.bandwidthHz} onChange={(e) => setRF({ ...rf, bandwidthHz: Number(e.target.value) })}>
-                  {[62500, 125000, 250000, 500000].map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Spreading factor">
-                <input
-                  type="number"
-                  min={7}
-                  max={12}
-                  required
-                  value={rf.sf}
-                  onChange={(e) => setRF({ ...rf, sf: Number(e.target.value) })}
-                />
-              </Field>
-              <Field label="Coding rate">
-                <input
-                  type="number"
-                  min={5}
-                  max={8}
-                  required
-                  value={rf.cr}
-                  onChange={(e) => setRF({ ...rf, cr: Number(e.target.value) })}
-                />
-              </Field>
-              <button>Apply modem and verify</button>
-            </fieldset>
-          </form>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              act('power');
-            }}
-          >
-            <fieldset disabled={off}>
-              <legend>Transmit power</legend>
-              <Field label="TX power (dBm)">
-                <input
-                  type="number"
-                  min={0}
-                  max={22}
-                  step={1}
-                  required
-                  value={rf.power}
-                  onChange={(e) => setRF({ ...rf, power: Number(e.target.value) })}
-                />
-              </Field>
-              <button>Apply power and verify</button>
-            </fieldset>
-          </form>
+          <ContactAdminPanel key={'contacts' + id} radio={radio} core={core} run={run} busy={busy} />
+          <CoreAdmin key={'admin' + id} radio={radio} core={core} run={run} busy={busy} />
+          <RemoteAdmin key={'remote' + id} radio={radio} core={core} />
         </>
       )}
-      <h3>Companion privacy and contact policy</h3>
-      {policy && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            act('policy');
-          }}
-        >
-          <fieldset disabled={off || !supported || version < 3}>
-            <legend>Policy (firmware v{version})</legend>
-            <Check
-              label="Manually approve contacts"
-              value={policy.manualContacts === 1}
-              onChange={(v) => setPolicy({ ...policy, manualContacts: Number(v) })}
-            />
-            <fieldset disabled={version < 5}>
-              <legend>Location and telemetry (v5+)</legend>
-              <Check
-                label="Share location in adverts (v5+)"
-                value={policy.location === 1}
-                onChange={(v) => setPolicy({ ...policy, location: Number(v) })}
-              />
-              <Field label="Base telemetry (v5+)">
-                <select
-                  value={policy.telemetry & 3}
-                  onChange={(e) =>
-                    setPolicy({ ...policy, telemetry: (policy.telemetry & ~3) | Number(e.target.value) })
-                  }
-                >
-                  {telemetryOptions.map((v, i) => (
-                    <option key={i} value={i}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Location telemetry (v5+)">
-                <select
-                  value={(policy.telemetry >> 2) & 3}
-                  onChange={(e) =>
-                    setPolicy({ ...policy, telemetry: (policy.telemetry & ~12) | (Number(e.target.value) << 2) })
-                  }
-                >
-                  {telemetryOptions.map((v, i) => (
-                    <option key={i} value={i}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </fieldset>
-            <fieldset disabled={version < 7}>
-              <legend>Acknowledgements (v7+)</legend>
-              <Check
-                label="Extra ACKs (v7+)"
-                value={policy.multiAck === 1}
-                onChange={(v) => setPolicy({ ...policy, multiAck: Number(v) })}
-              />
-            </fieldset>
-            <button>Apply policy and verify</button>
-          </fieldset>
-        </form>
-      )}
-      <p className="muted">
-        Read device first. Sharing location or allowing telemetry may disclose information to other radios. Use contact
-        administration to approve received advertisements.
-      </p>
-    </section>
+    </>
   );
 }
 
@@ -466,105 +196,6 @@ function ContactAdminPanel({ radio, core, run, busy }: Props & { core: Core }) {
   );
 }
 
-function ChannelSettings({ radio, core, run, busy }: Props & { core: Core }) {
-  const [index, setIndex] = useState(1),
-    [slot, setSlot] = useState<CoreChannel>(),
-    [name, setName] = useState(''),
-    [secret, setSecret] = useState(''),
-    [result, setResult] = useState('');
-  const max = core.device.maxChannels;
-  const valid = !!slot && slot.index === index && core.ready;
-  function apply(del: boolean) {
-    const old = slot;
-    if (!old || !valid) return;
-    run(async () => {
-      if (
-        !(await ask(
-          `Apply ${del ? 'deletion' : 'change'} to ${radio}, slot ${index}? Existing channel access may be lost.`,
-        ))
-      )
-        return;
-      const request = {
-        identity: core.self.key,
-        index,
-        expectedName: old.name,
-        revision: old.revision,
-        name: del ? '' : name,
-        secret: del ? '' : secret,
-        delete: del,
-        confirm: true,
-      };
-      setSecret('');
-      setSlot(undefined);
-      const v = await api<CoreChannel>('meshcore/channel/set', radio, request);
-      setName(v.name);
-      setResult(`Verified slot ${v.index}: ${v.name || '(empty)'}. Read again to edit.`);
-    });
-  }
-  return (
-    <section aria-labelledby="channel-admin-title">
-      <h2 id="channel-admin-title">MeshCore channel administration</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          apply(false);
-        }}
-      >
-        <Field label="Slot">
-          <input
-            type="number"
-            min={0}
-            max={max - 1}
-            value={index}
-            disabled={busy}
-            onChange={(e) => {
-              setIndex(Number(e.target.value));
-              setSlot(undefined);
-              setSecret('');
-            }}
-          />
-        </Field>
-        <button
-          type="button"
-          disabled={busy || !Number.isInteger(index) || index < 0 || index >= max}
-          onClick={() =>
-            run(async () => {
-              setSlot(undefined);
-              const v = await api<CoreChannel>('meshcore/channel?index=' + index, radio);
-              setSlot(v);
-              setName(v.name);
-              setSecret('');
-              setResult(
-                `Slot ${v.index}: ${v.name || '(empty)'} · key ${v.keyConfigured ? 'configured' : 'not configured'}`,
-              );
-            })
-          }
-        >
-          Read slot
-        </button>
-        <Field label="Name">
-          <input value={name} maxLength={32} disabled={busy || !valid} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="New 16-byte key (hex)">
-          <input
-            type="password"
-            autoComplete="off"
-            maxLength={32}
-            value={secret}
-            disabled={busy || !valid}
-            onChange={(e) => setSecret(e.target.value)}
-          />
-        </Field>
-        <button disabled={busy || !valid}>Write and verify</button>
-        <button type="button" disabled={busy || !valid || index === 0} onClick={() => apply(true)}>
-          Delete slot
-        </button>
-      </form>
-      <Status>{result}</Status>
-    </section>
-  );
-}
-
 const restorePrompt = (section: string) =>
   `Restore ${section} to this radio? This may replace a channel key or delete an empty-backed slot, restart the radio, or change location sharing. For RF changes confirm the settings are authorized for your location and board/antenna. Reconnect after modem changes.`;
 
@@ -635,6 +266,7 @@ function BackupPanel({ radio, ready, maxChannels, run, busy }: Props & { ready: 
         section,
         confirm: true,
       });
+      settingsWritten(radio);
       setStatus(`Verified ${v.applied}. Preview again before another restore.`);
     });
   }

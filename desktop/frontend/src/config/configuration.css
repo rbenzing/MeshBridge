@@ -10,11 +10,19 @@
   gap: var(--space-4);
   min-width: 0;
 }
+.cfg-action,
 .cfg-secret {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+.cfg-action {
+  justify-content: space-between;
+}
+.cfg-action output > span {
+  display: block;
+  margin: 0;
 }
 .cfg-flags {
   display: flex;
@@ -31,11 +39,14 @@
 }
 .cfg-channels__row {
   display: grid;
-  grid-template-columns: 5rem 8rem minmax(0, 1fr) 8rem auto auto;
+  grid-template-columns: 5rem minmax(0, 1fr) 8rem auto auto;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-md);
+}
+.cfg-channels[data-roles] .cfg-channels__row {
+  grid-template-columns: 5rem 8rem minmax(0, 1fr) 8rem auto auto;
 }
 .cfg-channels__row + .cfg-channels__row {
   border-top: 1px solid var(--color-border-subtle);

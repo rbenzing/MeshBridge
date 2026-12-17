@@ -130,3 +130,18 @@ test('a draft does not move to another radio that answers under the same session
   const next = { values: { hop: 3 }, revision: 'r9', local: 2, readAt: 0 };
   assert.deepEqual(rebase(d, next), newDraft(next));
 });
+
+test('a verified write is done, also where the read-back cannot show it', () => {
+  // A deleted channel: "delete" is never read back as true.
+  const sent = withEdit(newDraft(base({ name: 'Team', delete: false })), 'delete', true);
+  assert.deepEqual(dirtyPaths(afterApply(sent, sent, base({ name: '', delete: false }, 'r2'))), []);
+});
+
+test('drafts can be limited to the units of one protocol', () => {
+  draftStore.set(() => ({}));
+  setDraft('base', 'mt:owner', withEdit(newDraft(base({ a: 1 })), 'a', 2));
+  setDraft('base', 'mc:name', withEdit(newDraft(base({ a: 1 })), 'a', 2));
+  assert.deepEqual(Object.keys(draftsFor('base', undefined, 'mc:')), ['mc:name']);
+  assert.equal(unsavedCount('base', undefined, 'mt:'), 1);
+  assert.equal(unsavedCount('base'), 2);
+});

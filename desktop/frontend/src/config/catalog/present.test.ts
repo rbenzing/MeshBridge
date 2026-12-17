@@ -2,9 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { describeField, catalogEntry } from './present.ts';
+import * as present from './present.ts';
+import { meshtasticLayout } from './layout.ts';
 import type { MtSectionInfo } from '../../bridge/types.ts';
 
+const catalogEntry = (section: string, field: string) => present.catalogEntry(meshtasticLayout, section, field);
+const describeField = (section: string, meta: Parameters<typeof present.describeField>[2]) =>
+  present.describeField(meshtasticLayout, section, meta);
 const sections = JSON.parse(
   readFileSync(new URL('./meshtastic-sections.json', import.meta.url), 'utf8'),
 ) as MtSectionInfo[];

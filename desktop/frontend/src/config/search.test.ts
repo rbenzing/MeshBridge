@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { meshtasticCatalog } from './catalog/meshtastic.ts';
-import { bestFirst, matchLevel, matchSettings, matchesPerTab, orderedSettings, settingLocation } from './search.ts';
+import { matchesPerTab, meshcoreSearch, meshtasticSearch } from './search.ts';
 
+const {
+  bestFirst,
+  level: matchLevel,
+  location: settingLocation,
+  match: matchSettings,
+  ordered: orderedSettings,
+} = meshtasticSearch;
 const paths = (query: string) => matchSettings(query).map((e) => e.path);
 const entry = (path: string) => meshtasticCatalog.find((e) => e.path === path)!;
 
@@ -57,4 +64,16 @@ test('the most direct match comes first: the group, then names on screen, other 
   assert.equal(matchLevel(entry('config.lora.modem_preset'), 'long fast'), 2);
   const found = matchSettings('position');
   assert.deepEqual(new Set(bestFirst(found, 'position')), new Set(found), 'nothing is lost');
+});
+
+test('MeshCore settings are found by their names and by the firmware’s own words', () => {
+  const first = (query: string) => meshcoreSearch.bestFirst(meshcoreSearch.match(query), query)[0]?.path;
+  assert.equal(first('client repeat'), 'repeat.clientRepeat');
+  assert.equal(first('path hash'), 'repeat.pathHashMode');
+  assert.equal(first('airtime'), 'tuning.airtimeFactor');
+  assert.equal(first('sync clock'), 'clock.clock');
+  assert.equal(
+    meshcoreSearch.location(meshcoreSearch.ordered.find((e) => e.path === 'channel.*.secret')!),
+    'Configuration › Channels › Channel 0',
+  );
 });

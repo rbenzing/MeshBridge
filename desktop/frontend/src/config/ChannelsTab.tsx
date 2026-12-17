@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { api, message } from '../bridge/api';
-import type { MtSection } from '../bridge/types';
-import { useMounted } from '../ui';
+import React, { useEffect, useState } from 'react';
+import { message } from '../bridge/api';
 import { useStore } from '../state/store';
 import { draftsFor, draftStore, dirtyPaths } from '../state/drafts';
 import { Banner } from '../ui/Banner';
@@ -9,19 +7,17 @@ import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { SlideOut } from '../ui/SlideOut';
 import { Tag } from '../ui/Tag';
-import { catalogEntry } from './catalog/present';
-import { mtUnit } from './units/meshtastic';
 import type { PanelNotice } from '../state/writes';
-import { MtPanel, type Arrival } from './MtPanel';
-
-const slotCount = 8;
-const value = (slot: MtSection, path: string) => slot.fields.find((f) => f.path === path);
+import type { ChannelSlot, ConfigModel } from './model';
+import { SettingsPanel, type Arrival } from './SettingsPanel';
 
 /**
  * The channel slots as a list, each opening its settings in a slide-out (docs/ux/03 §4.6). The slide-out is the same
  * panel as every other tab, so a slot's edits are drafts like any other and are reviewed and applied from the page.
+ * Empty slots are not listed, unless they hold an unsent channel; "Add channel" opens the first free one.
  */
 export function ChannelsTab({
+  model,
   radio,
   reloadKey,
   notices,
@@ -31,6 +27,7 @@ export function ChannelsTab({
   filter,
   arrival,
 }: {
+  model: ConfigModel;
   radio: string;
   reloadKey: number;
   notices: Record<string, PanelNotice>;
@@ -41,27 +38,41 @@ export function ChannelsTab({
   filter?: ReadonlySet<string>;
   arrival?: Arrival;
 }) {
-  const [slots, setSlots] = useState<MtSection[]>(),
-    [error, setError] = useState('');
-  const mounted = useMounted();
+  const [slots, setSlots] = useState<ChannelSlot[]>(),
+    [reading, setReading] = useState(''),
+    [error, setError] = useState(''),
+    [attempt, setAttempt] = useState(0);
   const drafts = useStore(draftStore, (s) => s);
   const unsaved = draftsFor(radio, drafts);
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      const read = await api<MtSection[]>('meshtastic/channels', radio);
-      if (mounted.current) setSlots(read);
-    } catch (e) {
-      if (mounted.current) setError(message(e));
-    }
-  }, [radio, mounted]);
+  const unit = (slot: number) => `${model.unitPrefix}channel.${slot}`;
+  const hasUnsent = (slot: number) => !!unsaved[unit(slot)] && dirtyPaths(unsaved[unit(slot)]).length > 0;
   useEffect(() => {
-    void load();
-  }, [load, reloadKey]);
-  const roleLabel = (slot: MtSection) => {
-    const role = String(value(slot, 'role')?.value ?? '');
-    return catalogEntry('channel.0', 'role')?.optionLabels?.[role] ?? role;
-  };
+    const stop = new AbortController();
+    setError('');
+    setReading('Reading the channels…');
+    model
+      .readChannels(radio, stop.signal, (slot, of) => {
+        if (!stop.signal.aborted) setReading(`Reading the channels… slot ${slot + 1} of ${of}`);
+      })
+      .then(
+        (read) => {
+          if (stop.signal.aborted) return;
+          setSlots(read);
+          setReading('');
+        },
+        (e) => {
+          if (stop.signal.aborted) return;
+          setError(message(e));
+          setReading('');
+        },
+      );
+    return () => stop.abort();
+  }, [model, radio, reloadKey, attempt]);
+  const listed = slots?.filter((s) => !s.empty || hasUnsent(s.slot)),
+    free = slots?.find((s) => s.empty && !hasUnsent(s.slot)),
+    // Meshtastic slots are never empty: an unused one is a channel with the role "Disabled".
+    canAdd = slots?.some((s) => s.empty !== undefined),
+    withRoles = slots?.some((s) => s.role !== undefined);
   return (
     <>
       {error && (
@@ -70,7 +81,7 @@ export function ChannelsTab({
           inline
           title="The channels could not be read"
           actions={
-            <Button size="sm" onClick={() => void load()}>
+            <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </Button>
           }
@@ -78,31 +89,38 @@ export function ChannelsTab({
           {error}
         </Banner>
       )}
-      {!slots && !error && <p className="muted">Reading the channels…</p>}
+      {!slots && reading && <p className="muted">{reading}</p>}
       {slots && slots.length === 0 && (
         <EmptyState icon="info" title="No channels">
           The radio reported no channel slots.
         </EmptyState>
       )}
-      {slots && slots.length > 0 && (
-        <ul className="cfg-channels" aria-label="Channel slots">
-          {slots.slice(0, slotCount).map((slot, n) => {
-            const draft = unsaved[mtUnit(`channel.${n}`)],
-              name = String(value(slot, 'settings.name')?.value ?? '');
-            return (
-              <li key={n} className="cfg-channels__row">
-                <span className="cfg-channels__slot">Slot {n}</span>
-                <span className="cfg-channels__role">{roleLabel(slot)}</span>
-                <span className="cfg-channels__name">{name || '(no name)'}</span>
-                <span className="cfg-channels__key">Key {value(slot, 'settings.psk')?.set ? 'set' : 'not set'}</span>
-                {draft && dirtyPaths(draft).length > 0 && <Tag tone="warning">Unsaved</Tag>}
-                <Button size="sm" onClick={() => onOpen(n)} aria-label={`Edit channel ${n}`}>
-                  Edit
-                </Button>
-              </li>
-            );
-          })}
+      {listed && listed.length > 0 && (
+        <ul className="cfg-channels" aria-label="Channel slots" data-roles={withRoles || undefined}>
+          {listed.map(({ slot: n, role, name, keySet, empty }) => (
+            <li key={n} className="cfg-channels__row">
+              <span className="cfg-channels__slot">Slot {n}</span>
+              {withRoles && <span className="cfg-channels__role">{role}</span>}
+              <span className="cfg-channels__name">{name || (empty ? 'New channel' : '(no name)')}</span>
+              <span className="cfg-channels__key">Key {keySet ? 'set' : 'not set'}</span>
+              {hasUnsent(n) && <Tag tone="warning">Unsaved</Tag>}
+              <Button size="sm" onClick={() => onOpen(n)} aria-label={`Edit channel ${n}`}>
+                Edit
+              </Button>
+            </li>
+          ))}
         </ul>
+      )}
+      {canAdd && (
+        <div>
+          <Button
+            icon="plus"
+            onClick={() => free && onOpen(free.slot)}
+            disabledReason={free ? undefined : `All ${slots?.length} channel slots are used.`}
+          >
+            Add channel
+          </Button>
+        </div>
       )}
       {open !== undefined && (
         <SlideOut
@@ -111,15 +129,16 @@ export function ChannelsTab({
           onClose={() => onOpen(undefined)}
           footer={<Button onClick={() => onOpen(undefined)}>Close</Button>}
         >
-          <MtPanel
+          <SettingsPanel
+            model={model}
             radio={radio}
             section={`channel.${open}`}
             title="Settings"
             filter={filter}
             arrival={arrival}
             reloadKey={reloadKey}
-            notice={notices[mtUnit(`channel.${open}`)]}
-            onClearNotice={() => onClearNotice(mtUnit(`channel.${open}`))}
+            notice={notices[unit(open)]}
+            onClearNotice={() => onClearNotice(unit(open))}
           />
         </SlideOut>
       )}

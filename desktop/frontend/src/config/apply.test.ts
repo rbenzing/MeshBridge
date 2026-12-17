@@ -2,8 +2,8 @@
 // sent after a failure, and nothing that is not a verified readback reads as success.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySequence, applyMeshtastic } from './apply.ts';
-import { baselineOf } from './units/meshtastic.ts';
+import { applySequence, applyMeshtastic, PartlyApplied } from './apply.ts';
+import { baselineOf } from './section.ts';
 import { newDraft, withEdit } from '../state/drafts.ts';
 import type { MtSection, MtPlan, MtResult } from '../bridge/types.ts';
 
@@ -139,4 +139,19 @@ test('a result that is not verified is never success', async () => {
     applyMeshtastic(async () => result('queued'), read, d, plan),
     /^Error: written, unverified: the radio answered "queued" instead of a verified readback/,
   );
+});
+
+test('the protocol decides how an error ended, and what was already applied is reported', async () => {
+  const reported: unknown[] = [];
+  const [result] = await applySequence(
+    [{ id: 'a', apply: () => Promise.reject(new PartlyApplied(['GPS'], Error('MeshCore session closed'))) }],
+    (_, state, failure) => reported.push([state, failure]),
+    () => 'unverified',
+  );
+  const failure = { outcome: 'unverified', message: 'MeshCore session closed', applied: ['GPS'] };
+  assert.deepEqual(result, { id: 'a', state: 'unverified', ...failure });
+  assert.deepEqual(reported, [
+    ['applying', undefined],
+    ['unverified', failure],
+  ]);
 });

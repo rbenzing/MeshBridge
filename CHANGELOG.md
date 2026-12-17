@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.28: MeshCore settings on the Configuration page (UX redesign S6)
+- **MeshCore radios get the same Configuration page as Meshtastic:** tabs (General, Radio, Channels, Privacy & contacts, Advanced), one line per setting with plain labels and the ⓘ help, drafts, "Review and apply…", the settings search (Ctrl+F) and the command palette. The old forms with their "Read …" and "Apply … and verify" buttons are gone.
+- **Units people use:** frequency in MHz, bandwidth in kHz, delays and the airtime factor as plain numbers instead of thousandths. "Client repeat" is now "Repeat traffic for others", "Path hash mode" is "Path ID size". The old names still work in the search.
+- **Several changes in one review:** name, position, modem, power, sharing and repeat options can be changed together. They are written in an order that works: repeating is switched off before the frequency changes and switched on after it.
+- **RF changes** to the modem or the transmit power cannot be applied before you confirm that they are authorised for your location, board and antenna.
+- **Channels:** a list of the used slots with "Add channel" for the first free one. The radio needs the key with every change, also for a rename, and the page says so before anything is sent. Deleting a channel is a reviewed change with a warning; the primary channel cannot be deleted.
+- **Clock:** shows how far the radio's clock is off. "Sync clock" asks and then runs at once.
+- **Honest results:** MeshCore's own error texts are now told apart. "Not applied" appears only when it is known that the radio kept its old value; anything else is "Written, unverified" until you read again. When a section needs several requests and a later one is refused, the panel says which settings were applied. The page stays open when the connection ends, so this is not lost.
+- **Older firmware:** a setting the radio's firmware is too old for stays visible with the version it needs.
+- **After a restore** from a backup (both protocols), the open settings are read again instead of showing the old values.
+- **Jobs** name the settings group in words ("Writing LoRa radio", not "Writing config.lora").
+- **Tests:** 174 frontend tests (what every MeshCore write sends, the backend's error texts, review content, catalog completeness). The browser suite covers the order of writes, an unknown outcome and a lost connection on MeshCore, with accessibility scans in both themes. The native smoke drives the new page; the review replaces the native confirmations of the old forms.
+- **Not yet:** contacts, diagnostics, telemetry, adverts, remote administration and backup keep their old panels below the page. The new page was tested with the simulator only, not with a MeshCore radio.
+- **Gates:** none changed.
+
 ## 0.6.27: settings search and the Modules list (UX redesign S5c)
 - **Settings search:** the field at the top of the Meshtastic Configuration page (Ctrl+F) filters the settings of every tab by name, other names, options, help or raw name. Tabs show how many settings match, the page goes to the best match ("position" opens Position), advanced settings are found without opening their group, Enter steps through the matches and Esc clears.
 - **Command palette:** Ctrl+K now finds every Meshtastic setting too, shows where it is, and opens it with the row highlighted and its control focused. Channel settings open channel 0. The best match is always first, so Enter runs it.

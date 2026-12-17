@@ -26,6 +26,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -o meshbridge-console.exe ./cmd/meshbridge
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Wails and React desktop and run actual native WebView2 smoke
+        run: ./desktop/build-windows.ps1 -Locked -NativeSmoke
+      # After the build: the module embeds frontend/dist, which the build creates.
       - name: Static analysis of the desktop module
         run: |
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
@@ -35,8 +38,6 @@ jobs:
           $code = $LASTEXITCODE
           Pop-Location
           exit $code
-      - name: Build Wails and React desktop and run actual native WebView2 smoke
-        run: ./desktop/build-windows.ps1 -Locked -NativeSmoke
       - name: React browser smoke against actual Go core (test binding)
         run: |
           python -m pip install playwright

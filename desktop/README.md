@@ -101,6 +101,18 @@ WebView2 runtime, and network access to the Go/npm registries. From PowerShell i
 Output: `desktop/build/bin/MeshBridge-desktop.exe`. Every build also scans the production executable for strings
 that exist only in the smoke harness and fails if any is present.
 
+## Release
+
+1. Merge the version bump and wait until the workflows on `main` are green.
+2. Tag that commit `v<version>` and push the tag. The `Release` workflow checks that the tag names the application
+   version, runs the tests, the locked build, the native smoke and the restart test, and creates a **draft**
+   pre-release with the zip and `SHA256SUMS.txt`. A `.0` version also needs its milestone gates to pass.
+3. Read the draft's notes and publish it on GitHub.
+
+`desktop/package-release.ps1` packs a finished build the same way on your own computer. The zip holds the program, the
+licence and `THIRD-PARTY-NOTICES.txt`, which `scripts/third-party-notices.mjs` collects from the Go modules, npm
+packages and vendored files; it fails when one has no licence text. The program is not signed and there is no installer.
+
 ## Tests
 
 ```powershell

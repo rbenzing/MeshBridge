@@ -2,7 +2,9 @@
 
 ## 0.6.29: device check without PowerShell
 - **The environment check on Windows is fast and starts no other program:** it asks Windows directly (SetupAPI and the Configuration Manager), like the list of serial ports already does. It takes about 50 ms instead of more than a second. When the old PowerShell query needed more than 20 seconds, the check reported "Could not list devices".
+- **File properties:** Windows now shows the product name, version and licence of the program; they were blank.
 - **CI:** that limit made the Windows core tests fail on GitHub's runners, so the desktop static analysis, native smoke and restart steps after them did not run there. Failures of the Linux race test are now published as annotations, like those of the normal tests.
+- **Releases:** pushing a version tag builds, tests and packs the Windows app as a zip with its licences and a checksum, and creates a draft pre-release on GitHub. It is published by hand. The program is not signed.
 - **Gates:** none changed.
 
 ## 0.6.28: MeshCore settings on the Configuration page (UX redesign S6)

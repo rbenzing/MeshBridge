@@ -5,5 +5,5 @@
   "frontend:install": "npm install --no-audit --no-fund",
   "frontend:build": "npm run build",
   "author": {"name": "MeshBridge contributors", "email": ""},
-  "info": {"companyName":"MeshBridge","productName":"MeshBridge","productVersion":"0.6.29","comments":"Desktop integration preview"}
+  "info": {"companyName":"MeshBridge","productName":"MeshBridge","productVersion":"0.6.29","copyright":"MeshBridge contributors, GPL-3.0-only","comments":"Desktop integration preview"}
 }

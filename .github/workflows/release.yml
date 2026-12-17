@@ -1,0 +1,49 @@
+# A version tag builds, tests and packs the Windows desktop app and creates a DRAFT pre-release.
+# Publishing the draft on GitHub stays a manual decision.
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The tag must name the application version
+        run: |
+          $version = (Get-Content desktop/wails.json -Raw | ConvertFrom-Json).info.productVersion
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+      - name: A minor version needs its milestone gates
+        if: endsWith(github.ref_name, '.0')
+        run: |
+          python scripts/milestone_gate.py $env:GITHUB_REF_NAME.TrimStart('v') --release
+          exit $LASTEXITCODE
+      - name: Core tests
+        run: |
+          go test ./...
+          exit $LASTEXITCODE
+      - name: Locked build with the native smoke test
+        run: ./desktop/build-windows.ps1 -Locked -NativeSmoke
+      - name: Production executable launch, close and reopen
+        run: ./desktop/test-production-restart.ps1 -Cycles 3
+      - name: Pack
+        run: ./desktop/package-release.ps1
+      - name: Draft pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --prerelease --generate-notes --title "MeshBridge $env:GITHUB_REF_NAME (preview)" (Get-ChildItem desktop/build/release/*).FullName
+          exit $LASTEXITCODE

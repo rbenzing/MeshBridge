@@ -2,7 +2,6 @@ package diagnostics
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -18,11 +17,7 @@ import (
 const (
 	MaxAdapters        = 32
 	BluetoothProbeTime = 2 * time.Second
-	// DeviceQueryTime bounds the OS device query. A cold PowerShell/CIM start
-	// took more than 6 s on a CI runner (about 1.7 s on a warm desktop); 20 s
-	// still finishes well inside the 35 s HTTP write deadline.
-	DeviceQueryTime    = 20 * time.Second
-	environmentTimeout = DeviceQueryTime + BluetoothProbeTime + 3*time.Second
+	environmentTimeout = BluetoothProbeTime + 3*time.Second // the device list itself takes milliseconds
 )
 
 // SerialAdapter is one USB serial device the OS reports. Fields that are not
@@ -156,7 +151,7 @@ func Bridge(vid, pid, driver string) string {
 
 func knownVendor(vid string) bool { _, ok := bridgeVendors[strings.ToUpper(vid)]; return ok }
 
-// pnpProblems names Win32_PnPEntity ConfigManagerErrorCode values.
+// pnpProblems names Device Manager problem codes (Win32_PnPEntity documents them as ConfigManagerErrorCode).
 var pnpProblems = map[int]string{
 	1: "This device is not configured correctly.", 3: "The driver for this device might be corrupted.",
 	10: "This device cannot start.", 12: "This device cannot find enough free resources.",
@@ -175,13 +170,20 @@ func pnpProblem(code int) string {
 	return fmt.Sprintf("Device Manager problem code %d.", code)
 }
 
-type pnpEntity struct {
-	Name                   string `json:"Name"`
-	PNPDeviceID            string `json:"PNPDeviceID"`
-	PNPClass               string `json:"PNPClass"`
-	Status                 string `json:"Status"`
-	ConfigManagerErrorCode *int   `json:"ConfigManagerErrorCode"`
-	Service                string `json:"Service"`
+// pnpDevice is one present device as Windows knows it. Class and Service are empty without a driver.
+type pnpDevice struct {
+	Name       string
+	InstanceID string
+	Class      string
+	Service    string
+	Problem    int // Device Manager problem code; 0 when the device works
+}
+
+func (d pnpDevice) status() string {
+	if d.Problem != 0 {
+		return "Error"
+	}
+	return "OK"
 }
 
 var (
@@ -189,36 +191,18 @@ var (
 	reCOM    = regexp.MustCompile(`(?i)\((COM[1-9][0-9]{0,3})\)`)
 )
 
-// parsePnP turns the JSON from the Windows PnP query (an object or an array
-// of Win32_PnPEntity objects) into serial and Bluetooth adapters. Paired
-// Bluetooth devices (BTHENUM, BTHLE, BTHLEDEVICE) are never returned.
-func parsePnP(raw []byte) (serial []SerialAdapter, bt []BluetoothAdapter, err error) {
-	raw = []byte(strings.TrimSpace(string(raw)))
-	var list []pnpEntity
-	if len(raw) == 0 {
-		return []SerialAdapter{}, []BluetoothAdapter{}, nil
-	}
-	if raw[0] == '{' {
-		var one pnpEntity
-		if err = json.Unmarshal(raw, &one); err != nil {
-			return nil, nil, err
-		}
-		list = []pnpEntity{one}
-	} else if err = json.Unmarshal(raw, &list); err != nil {
-		return nil, nil, err
-	}
+// classifyPnP picks the serial and Bluetooth adapters from the present devices.
+// Paired Bluetooth devices (BTHENUM, BTHLE, BTHLEDEVICE) are never returned.
+func classifyPnP(list []pnpDevice) (serial []SerialAdapter, bt []BluetoothAdapter) {
 	serial, bt = []SerialAdapter{}, []BluetoothAdapter{}
 	for _, e := range list {
-		problem := 0
-		if e.ConfigManagerErrorCode != nil {
-			problem = *e.ConfigManagerErrorCode
-		}
-		id := strings.ToUpper(e.PNPDeviceID)
-		if strings.EqualFold(e.PNPClass, "Bluetooth") {
+		problem := e.Problem
+		id := strings.ToUpper(e.InstanceID)
+		if strings.EqualFold(e.Class, "Bluetooth") {
 			if !(strings.HasPrefix(id, "USB\\") || strings.HasPrefix(id, "PCI\\") || strings.HasPrefix(id, "ACPI\\") || strings.HasPrefix(id, "SDIO\\") || strings.HasPrefix(id, "UART\\")) {
 				continue
 			}
-			a := BluetoothAdapter{Name: cleanText(e.Name), Status: e.Status, ProblemCode: problem}
+			a := BluetoothAdapter{Name: cleanText(e.Name), Status: e.status(), ProblemCode: problem}
 			if problem != 0 {
 				a.Problem = pnpProblem(problem)
 			}
@@ -226,7 +210,7 @@ func parsePnP(raw []byte) (serial []SerialAdapter, bt []BluetoothAdapter, err er
 			continue
 		}
 		m := reVIDPID.FindStringSubmatch(id)
-		ports := strings.EqualFold(e.PNPClass, "Ports")
+		ports := strings.EqualFold(e.Class, "Ports")
 		if !ports && (m == nil || !knownVendor(m[1]) || problem == 0 || strings.EqualFold(e.Service, "usbccgp")) {
 			// Keep COM ports, plus known bridge chips with a problem (for
 			// example no driver), which have no Ports class yet.
@@ -235,7 +219,7 @@ func parsePnP(raw []byte) (serial []SerialAdapter, bt []BluetoothAdapter, err er
 		if ports && m == nil && !strings.HasPrefix(id, "FTDIBUS\\") {
 			continue // legacy on-board or virtual COM ports are not USB radios
 		}
-		a := SerialAdapter{Name: cleanText(e.Name), Driver: e.Service, Status: e.Status, ProblemCode: problem, InstanceID: e.PNPDeviceID}
+		a := SerialAdapter{Name: cleanText(e.Name), Driver: e.Service, Status: e.status(), ProblemCode: problem, InstanceID: e.InstanceID}
 		if p := reCOM.FindStringSubmatch(e.Name); p != nil {
 			a.Port = strings.ToUpper(p[1])
 		}
@@ -250,7 +234,7 @@ func parsePnP(raw []byte) (serial []SerialAdapter, bt []BluetoothAdapter, err er
 		serial = append(serial, a)
 	}
 	sort.Slice(serial, func(i, j int) bool { return serial[i].Port+serial[i].Name < serial[j].Port+serial[j].Name })
-	return serial, bt, nil
+	return serial, bt
 }
 
 func cleanText(s string) string {

@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
@@ -19,6 +22,7 @@ type fakeWindow struct {
 	moved                [][2]int
 	centred              int
 	themes               []string
+	quits                atomic.Int32
 }
 
 func (f *fakeWindow) size(context.Context) (int, int)     { return f.w, f.h }
@@ -31,6 +35,7 @@ func (f *fakeWindow) setPosition(_ context.Context, x, y int) {
 func (f *fakeWindow) center(context.Context)               { f.centred++ }
 func (f *fakeWindow) setTheme(_ context.Context, t string) { f.themes = append(f.themes, t) }
 func (f *fakeWindow) workAreas() []rect                    { return f.areas }
+func (f *fakeWindow) quit(context.Context)                 { f.quits.Add(1) }
 
 func TestWindowOptions(t *testing.T) {
 	for _, c := range []struct {
@@ -164,8 +169,17 @@ func TestCloseGuard(t *testing.T) {
 	if stored, _ := d.prefs.read(); stored.Window == nil {
 		t.Fatal("geometry not saved on close")
 	}
+	// Once closing, a repeated request neither asks again nor keeps the window open.
+	answer = "No"
+	if d.beforeClose(ctx) || len(asked) != 3 {
+		t.Fatalf("repeated close asked %d times", len(asked))
+	}
+	d.shutdown(ctx)
 	// Without a guard the window closes without asking.
-	if err := d.SetCloseGuard(""); err != nil || d.beforeClose(ctx) || len(asked) != 3 {
+	open, _, _ := prefsDesktop(t)
+	open.dialogs = d.dialogs
+	defer open.shutdown(ctx)
+	if err := errors.Join(open.SetCloseGuard("unsaved"), open.SetCloseGuard("")); err != nil || open.beforeClose(ctx) || len(asked) != 3 {
 		t.Fatalf("cleared guard: %v asked %d", err, len(asked))
 	}
 	for _, bad := range []string{strings.Repeat("x", maxCloseGuard+1), "\xff", "a\x00b"} {
@@ -189,4 +203,28 @@ func TestMonitorAt(t *testing.T) {
 	if _, ok := monitorAt(nil, 0, 0); ok {
 		t.Fatal("no monitors")
 	}
+}
+
+// A lost quit message must not leave the window open: quitting is asked for again until the shutdown begins.
+func TestQuitIsRepeatedUntilShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &fakeWindow{w: 1280, h: 800}
+		d := &Desktop{win: w}
+		ctx := context.Background()
+		if d.beforeClose(ctx) {
+			t.Fatal("close refused")
+		}
+		if w.quits.Load() != 0 {
+			t.Fatal("asked to quit again although the first request may still work")
+		}
+		time.Sleep(3*quitRetryInterval + quitRetryInterval/2)
+		if n := w.quits.Load(); n != 3 {
+			t.Fatalf("%d repeated quit requests, want 3", n)
+		}
+		d.shutdown(ctx)
+		time.Sleep(5 * quitRetryInterval)
+		if n := w.quits.Load(); n != 3 {
+			t.Fatalf("still asking to quit after the shutdown began: %d", n)
+		}
+	})
 }

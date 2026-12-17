@@ -35,6 +35,8 @@ type Desktop struct {
 	prefs       *preferenceStore
 	win         windowOps
 	closeGuard  string
+	// stopQuitting ends the repeated quit requests; it is set once a close has been accepted.
+	stopQuitting context.CancelFunc
 	// startGeometry is the window geometry read at launch; positionOnce applies its position once.
 	startGeometry *windowGeometry
 	positionOnce  sync.Once
@@ -82,6 +84,9 @@ func (d *Desktop) shutdown(_ context.Context) {
 	d.app = nil
 	d.bridge = nil
 	d.ctx = nil
+	if d.stopQuitting != nil {
+		d.stopQuitting()
+	}
 	d.mu.Unlock()
 	if a != nil {
 		if err := a.Close(); err != nil {

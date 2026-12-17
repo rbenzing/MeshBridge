@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -22,6 +23,8 @@ const (
 	minVisiblePixels = 100
 	maxCloseGuard    = 512
 	closeGuardTitle  = "Quit MeshBridge?"
+	// quitRetryInterval is how long an accepted close may take to end the window before it is asked for again.
+	quitRetryInterval = 500 * time.Millisecond
 )
 
 // rect is a screen rectangle in physical pixels (the Win32 virtual-screen coordinates Wails reports).
@@ -42,6 +45,7 @@ type windowOps interface {
 	setPosition(ctx context.Context, x, y int)
 	center(ctx context.Context)
 	setTheme(ctx context.Context, theme string)
+	quit(ctx context.Context)
 	// workAreas lists every monitor's work area (physical pixels).
 	workAreas() []rect
 }
@@ -55,6 +59,7 @@ func (wailsWindow) isMinimised(ctx context.Context) bool      { return wruntime.
 func (wailsWindow) setPosition(ctx context.Context, x, y int) { wruntime.WindowSetPosition(ctx, x, y) }
 func (wailsWindow) center(ctx context.Context)                { wruntime.WindowCenter(ctx) }
 func (wailsWindow) workAreas() []rect                         { return monitorWorkAreas() }
+func (wailsWindow) quit(ctx context.Context)                  { wruntime.Quit(ctx) }
 func (wailsWindow) setTheme(ctx context.Context, theme string) {
 	switch theme {
 	case "dark":
@@ -185,11 +190,14 @@ func (d *Desktop) SetCloseGuard(message string) error {
 
 // beforeClose asks before quitting while the renderer has set a close guard (default No), and records the window
 // geometry when the window really closes. A dialog failure keeps the window open: the guard protects unsaved
-// changes and running device operations.
+// changes and running device operations. Once a close is accepted, later requests are too, without asking again.
 func (d *Desktop) beforeClose(ctx context.Context) (prevent bool) {
 	d.mu.RLock()
-	guard := d.closeGuard
+	guard, closing := d.closeGuard, d.stopQuitting != nil
 	d.mu.RUnlock()
+	if closing {
+		return false
+	}
 	if guard != "" {
 		answer, err := d.dialogs.message(ctx, wruntime.MessageDialogOptions{Type: wruntime.QuestionDialog, Title: closeGuardTitle,
 			Message: guard + "\n\nQuit anyway?", DefaultButton: "No"})
@@ -202,5 +210,30 @@ func (d *Desktop) beforeClose(ctx context.Context) (prevent bool) {
 		}
 	}
 	d.saveGeometry(ctx)
+	d.keepQuitting(ctx)
 	return false
+}
+
+// keepQuitting asks Wails to quit again until the shutdown begins. Wails ends its main loop with a single quit
+// message, and in two of about 150 test closes that message was lost: the close was accepted and the geometry
+// saved, but the main loop kept waiting and the window stayed open (Wails v2.14.0 with WebView2; which of their
+// message loops takes the message is not known).
+func (d *Desktop) keepQuitting(ctx context.Context) {
+	retry, stop := context.WithCancel(context.Background())
+	d.mu.Lock()
+	d.stopQuitting = stop
+	d.mu.Unlock()
+	go func() {
+		t := time.NewTicker(quitRetryInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-retry.Done():
+				return
+			case <-t.C:
+				log.Print("the window is still open after an accepted close; quitting again")
+				d.win.quit(ctx)
+			}
+		}
+	}()
 }

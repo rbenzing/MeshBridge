@@ -5,43 +5,65 @@ package diagnostics
 import (
 	"context"
 	"errors"
-	"io"
-	"os/exec"
+	"fmt"
+
+	"golang.org/x/sys/windows"
 )
 
-// pnpQuery lists present COM ports, Bluetooth-class devices and USB devices
-// (so a bridge chip without a driver, which has no Ports class yet, is seen).
-// It uses the same read-only CIM query approach as transport.Discover
-// (internal/transport/serial_windows.go:117) with the status fields added.
-const pnpQuery = `Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Ports' OR PNPClass='Bluetooth' OR PNPDeviceID LIKE 'USB%'" | Select-Object Name,PNPDeviceID,PNPClass,Status,ConfigManagerErrorCode,Service | ConvertTo-Json -Compress`
-
-const maxPnPOutput = 4 << 20
-
+// platformDevices lists the present devices of every class from SetupAPI and the Configuration Manager,
+// so a bridge chip without a driver, which has no Ports class yet, is seen. It only reads what Windows
+// already knows: no device is opened.
 func platformDevices(ctx context.Context) ([]SerialAdapter, []BluetoothAdapter, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, DeviceQueryTime)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", pnpQuery)
-	out, err := cmd.StdoutPipe()
+	set, err := windows.SetupDiGetClassDevsEx(nil, "", 0, windows.DIGCF_PRESENT|windows.DIGCF_ALLCLASSES, 0, "")
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, false, fmt.Errorf("list devices: %w", err)
 	}
-	if err = cmd.Start(); err != nil {
-		return nil, nil, false, err
+	defer set.Close()
+	var list []pnpDevice
+	for i := 0; ; i++ {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, false, err
+		}
+		info, err := set.EnumDeviceInfo(i)
+		if errors.Is(err, windows.ERROR_NO_MORE_ITEMS) {
+			break
+		}
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("list devices: %w", err)
+		}
+		if d, ok := readPnP(set, info); ok {
+			list = append(list, d)
+		}
 	}
-	raw, rerr := io.ReadAll(io.LimitReader(out, maxPnPOutput+1))
-	werr := cmd.Wait()
-	if rerr != nil {
-		return nil, nil, false, rerr
-	}
-	if werr != nil {
-		return nil, nil, false, werr
-	}
-	if len(raw) > maxPnPOutput {
-		return nil, nil, false, errors.New("device list too large")
-	}
-	serial, bt, err := parsePnP(raw)
-	if err != nil {
-		return nil, nil, false, err
-	}
+	serial, bt := classifyPnP(list)
 	return serial, bt, true, nil
+}
+
+// readPnP reads one device. It reports false for a device that was removed while the list was read.
+func readPnP(set windows.DevInfo, info *windows.DevInfoData) (pnpDevice, bool) {
+	// A device without the property (no driver, so no class or service) gives an empty text.
+	text := func(p windows.SPDRP) string {
+		v, err := set.DeviceRegistryProperty(info, p)
+		if err != nil {
+			return ""
+		}
+		s, _ := v.(string)
+		return s
+	}
+	id, err := set.DeviceInstanceID(info)
+	if err != nil {
+		return pnpDevice{}, false
+	}
+	var status, problem uint32
+	if err := windows.CM_Get_DevNode_Status(&status, &problem, info.DevInst, 0); err != nil {
+		return pnpDevice{}, false
+	}
+	if status&windows.DN_HAS_PROBLEM == 0 {
+		problem = 0
+	}
+	name := text(windows.SPDRP_FRIENDLYNAME)
+	if name == "" {
+		name = text(windows.SPDRP_DEVICEDESC)
+	}
+	return pnpDevice{Name: name, InstanceID: id, Class: text(windows.SPDRP_CLASS), Service: text(windows.SPDRP_SERVICE), Problem: int(problem)}, true
 }

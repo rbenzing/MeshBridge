@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.29: device check without PowerShell
+- **The environment check on Windows is fast and starts no other program:** it asks Windows directly (SetupAPI and the Configuration Manager), like the list of serial ports already does. It takes about 50 ms instead of more than a second. When the old PowerShell query needed more than 20 seconds, the check reported "Could not list devices".
+- **CI:** that limit made the Windows core tests fail on GitHub's runners, so the desktop static analysis, native smoke and restart steps after them did not run there. Failures of the Linux race test are now published as annotations, like those of the normal tests.
+- **Gates:** none changed.
+
 ## 0.6.28: MeshCore settings on the Configuration page (UX redesign S6)
 - **MeshCore radios get the same Configuration page as Meshtastic:** tabs (General, Radio, Channels, Privacy & contacts, Advanced), one line per setting with plain labels and the ⓘ help, drafts, "Review and apply…", the settings search (Ctrl+F) and the command palette. The old forms with their "Read …" and "Apply … and verify" buttons are gone.
 - **Units people use:** frequency in MHz, bandwidth in kHz, delays and the airtime factor as plain numbers instead of thousandths. "Client repeat" is now "Repeat traffic for others", "Path hash mode" is "Path ID size". The old names still work in the search.

@@ -73,15 +73,13 @@ func FuzzClassifyMessage(f *testing.F) {
 	})
 }
 
-func FuzzParsePnP(f *testing.F) {
-	f.Add([]byte(pnpFixture))
-	f.Add([]byte(`{"Name":"x (COM1)","PNPDeviceID":"USB\\VID_10C4&PID_EA60\\1","PNPClass":"Ports"}`))
-	f.Add([]byte(`[]`))
-	f.Fuzz(func(t *testing.T, in []byte) {
-		serial, bt, err := parsePnP(in)
-		if err != nil {
-			return
-		}
+func FuzzClassifyPnP(f *testing.F) {
+	for _, d := range pnpFixture {
+		f.Add(d.Name, d.InstanceID, d.Class, d.Service, d.Problem)
+	}
+	f.Add("", "", "", "", 0)
+	f.Fuzz(func(t *testing.T, name, id, class, service string, problem int) {
+		serial, bt := classifyPnP([]pnpDevice{{Name: name, InstanceID: id, Class: class, Service: service, Problem: problem}})
 		for _, a := range serial {
 			if a.Bridge == "" || len(a.Name) > 128 {
 				t.Fatalf("%+v", a)

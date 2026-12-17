@@ -44,6 +44,13 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           "$(go env GOPATH)/bin/staticcheck" ./...
       - if: runner.os == 'Linux'
-        run: go test -race ./...
+        name: go test -race ./... (failures are also published as annotations)
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -race ./... 2>&1 | tee go-race.log || {
+            grep -E -- '--- FAIL|^FAIL|panic:|DATA RACE|_test\.go:[0-9]+:' go-race.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
       - run: go build -o meshbridge.exe ./cmd/meshbridge
       - run: python test/storage_smoke.py ./meshbridge.exe

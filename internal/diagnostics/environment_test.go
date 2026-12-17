@@ -12,29 +12,25 @@ import (
 	"github.com/rbenzing/meshbridge/internal/transport"
 )
 
-// pnpFixture has the shape of the Windows CIM query output (Win32_PnPEntity
-// fields). Instance IDs and names are synthetic.
-const pnpFixture = `[
- {"Name":"Silicon Labs CP210x USB to UART Bridge (COM5)","PNPDeviceID":"USB\\VID_10C4&PID_EA60\\0001","PNPClass":"Ports","Status":"OK","ConfigManagerErrorCode":0,"Service":"silabser"},
- {"Name":"USB-SERIAL CH340","PNPDeviceID":"USB\\VID_1A86&PID_7523\\5&2A3B4C5D&0&2","PNPClass":null,"Status":"Error","ConfigManagerErrorCode":28,"Service":null},
- {"Name":"USB Serial Port (COM12)","PNPDeviceID":"FTDIBUS\\VID_0403+PID_6001+A50285BIA\\0000","PNPClass":"Ports","Status":"OK","ConfigManagerErrorCode":0,"Service":"FTDIBUS"},
- {"Name":"USB Serial Device (COM7)","PNPDeviceID":"USB\\VID_303A&PID_1001&MI_00\\6&1A2B3C4D&0&0000","PNPClass":"Ports","Status":"OK","ConfigManagerErrorCode":0,"Service":"usbser"},
- {"Name":"USB-Enhanced-SERIAL CH9102 (COM9)","PNPDeviceID":"USB\\VID_1A86&PID_55D4\\5&ABC&0&1","PNPClass":"Ports","Status":"Error","ConfigManagerErrorCode":22,"Service":"CH343SER_A64"},
- {"Name":"USB Serial Device (COM14)","PNPDeviceID":"USB\\VID_239A&PID_8029&MI_00\\7&1&0&0000","PNPClass":"Ports","Status":"Error","ConfigManagerErrorCode":10,"Service":"usbser"},
- {"Name":"Communications Port (COM1)","PNPDeviceID":"ACPI\\PNP0501\\0","PNPClass":"Ports","Status":"OK","ConfigManagerErrorCode":0,"Service":"Serial"},
- {"Name":"USB Composite Device","PNPDeviceID":"USB\\VID_303A&PID_1001\\F4:12:FA:00:11:22","PNPClass":"USB","Status":"OK","ConfigManagerErrorCode":0,"Service":"usbccgp"},
- {"Name":"USB Root Hub","PNPDeviceID":"USB\\ROOT_HUB30\\4&1","PNPClass":"USB","Status":"OK","ConfigManagerErrorCode":0,"Service":"USBHUB3"},
- {"Name":"Intel(R) Wireless Bluetooth(R)","PNPDeviceID":"USB\\VID_8087&PID_0026\\5&1","PNPClass":"Bluetooth","Status":"OK","ConfigManagerErrorCode":0,"Service":"BTHUSB"},
- {"Name":"Generic Bluetooth Radio","PNPDeviceID":"USB\\VID_0A12&PID_0001\\6&2","PNPClass":"Bluetooth","Status":"Error","ConfigManagerErrorCode":22,"Service":"BTHUSB"},
- {"Name":"Alice's Meshtastic_a1b2","PNPDeviceID":"BTHLE\\DEV_0123456789AB\\7&1","PNPClass":"Bluetooth","Status":"OK","ConfigManagerErrorCode":0,"Service":"BthLEEnum"},
- {"Name":"Microsoft Bluetooth Enumerator","PNPDeviceID":"BTH\\MS_BTHBRB\\7&2","PNPClass":"Bluetooth","Status":"OK","ConfigManagerErrorCode":0,"Service":"BthEnum"}
-]`
+// pnpFixture has devices as Windows lists them. Instance IDs and names are synthetic.
+var pnpFixture = []pnpDevice{
+	{Name: "Silicon Labs CP210x USB to UART Bridge (COM5)", InstanceID: `USB\VID_10C4&PID_EA60\0001`, Class: "Ports", Service: "silabser", Problem: 0},
+	{Name: "USB-SERIAL CH340", InstanceID: `USB\VID_1A86&PID_7523\5&2A3B4C5D&0&2`, Class: "", Service: "", Problem: 28},
+	{Name: "USB Serial Port (COM12)", InstanceID: `FTDIBUS\VID_0403+PID_6001+A50285BIA\0000`, Class: "Ports", Service: "FTDIBUS", Problem: 0},
+	{Name: "USB Serial Device (COM7)", InstanceID: `USB\VID_303A&PID_1001&MI_00\6&1A2B3C4D&0&0000`, Class: "Ports", Service: "usbser", Problem: 0},
+	{Name: "USB-Enhanced-SERIAL CH9102 (COM9)", InstanceID: `USB\VID_1A86&PID_55D4\5&ABC&0&1`, Class: "Ports", Service: "CH343SER_A64", Problem: 22},
+	{Name: "USB Serial Device (COM14)", InstanceID: `USB\VID_239A&PID_8029&MI_00\7&1&0&0000`, Class: "Ports", Service: "usbser", Problem: 10},
+	{Name: "Communications Port (COM1)", InstanceID: `ACPI\PNP0501\0`, Class: "Ports", Service: "Serial", Problem: 0},
+	{Name: "USB Composite Device", InstanceID: `USB\VID_303A&PID_1001\F4:12:FA:00:11:22`, Class: "USB", Service: "usbccgp", Problem: 0},
+	{Name: "USB Root Hub", InstanceID: `USB\ROOT_HUB30\4&1`, Class: "USB", Service: "USBHUB3", Problem: 0},
+	{Name: "Intel(R) Wireless Bluetooth(R)", InstanceID: `USB\VID_8087&PID_0026\5&1`, Class: "Bluetooth", Service: "BTHUSB", Problem: 0},
+	{Name: "Generic Bluetooth Radio", InstanceID: `USB\VID_0A12&PID_0001\6&2`, Class: "Bluetooth", Service: "BTHUSB", Problem: 22},
+	{Name: "Alice's Meshtastic_a1b2", InstanceID: `BTHLE\DEV_0123456789AB\7&1`, Class: "Bluetooth", Service: "BthLEEnum", Problem: 0},
+	{Name: "Microsoft Bluetooth Enumerator", InstanceID: `BTH\MS_BTHBRB\7&2`, Class: "Bluetooth", Service: "BthEnum", Problem: 0},
+}
 
-func TestParsePnP(t *testing.T) {
-	serial, bt, err := parsePnP([]byte(pnpFixture))
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestClassifyPnP(t *testing.T) {
+	serial, bt := classifyPnP(pnpFixture)
 	byName := map[string]SerialAdapter{}
 	for _, a := range serial {
 		byName[a.Name] = a
@@ -56,10 +52,10 @@ func TestParsePnP(t *testing.T) {
 			t.Fatalf("%s: %+v", name, a)
 		}
 	}
-	if a := byName["USB-SERIAL CH340"]; a.DriverBound || a.ProblemCode != 28 || !strings.Contains(a.Problem, "drivers") {
+	if a := byName["USB-SERIAL CH340"]; a.DriverBound || a.Status != "Error" || a.ProblemCode != 28 || !strings.Contains(a.Problem, "drivers") {
 		t.Fatalf("%+v", a)
 	}
-	if a := byName["Silicon Labs CP210x USB to UART Bridge (COM5)"]; !a.DriverBound || a.Driver != "silabser" {
+	if a := byName["Silicon Labs CP210x USB to UART Bridge (COM5)"]; !a.DriverBound || a.Status != "OK" || a.Driver != "silabser" {
 		t.Fatalf("%+v", a)
 	}
 	if len(bt) != 2 || bt[0].Name != "Intel(R) Wireless Bluetooth(R)" || bt[1].ProblemCode != 22 {
@@ -79,19 +75,12 @@ func TestParsePnP(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 
-	one, _, err := parsePnP([]byte(`{"Name":"Silicon Labs CP210x USB to UART Bridge (COM3)","PNPDeviceID":"USB\\VID_10C4&PID_EA60\\0001","PNPClass":"Ports","Status":"OK","ConfigManagerErrorCode":0,"Service":"silabser"}`))
-	if err != nil || len(one) != 1 || one[0].Port != "COM3" {
-		t.Fatal(one, err)
-	}
-	none, nbt, err := parsePnP(nil)
-	if err != nil || len(none) != 0 || len(nbt) != 0 {
-		t.Fatal(err)
+	none, nbt := classifyPnP(nil)
+	if none == nil || nbt == nil || len(none) != 0 || len(nbt) != 0 {
+		t.Fatal(none, nbt)
 	}
 	if f := serialFindings(none, true, NewRedactor(RedactOptions{})); len(f) != 1 || f[0].Code != "ENV_NO_SERIAL_ADAPTERS" {
 		t.Fatal(f)
-	}
-	if _, _, err := parsePnP([]byte("not json")); err == nil {
-		t.Fatal("garbage accepted")
 	}
 }
 
@@ -144,7 +133,7 @@ func TestProbeBluetooth(t *testing.T) {
 	}
 }
 
-// CollectEnvironment runs the real read-only OS query (PowerShell CIM on
+// CollectEnvironment runs the real read-only OS query (SetupAPI on
 // Windows, /dev and sysfs on Linux) with a fake Bluetooth backend.
 func TestCollectEnvironment(t *testing.T) {
 	off := &fakeBLE{scan: func(context.Context) error { return errors.New("failed to stop scanning (error code 7)") }}
@@ -168,7 +157,7 @@ func TestCollectEnvironment(t *testing.T) {
 		}
 	}
 	if runtime.GOOS == "windows" && !env.SerialListed {
-		t.Fatalf("PnP query failed: %+v", env.Findings)
+		t.Fatalf("device list failed: %+v", env.Findings)
 	}
 	none := CollectEnvironment(context.Background(), EnvironmentOptions{})
 	if runtime.GOOS == "windows" && none.Bluetooth.State != "not-checked" {

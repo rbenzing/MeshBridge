@@ -164,8 +164,8 @@ func (j *job) finish(res result) {
 	if recErr != nil {
 		j.update(func(s *Status) { s.RecordError = recErr.Error() })
 	}
+	j.m.finished(j) // before done: whoever waited may start the next job on this port at once
 	close(j.done)
-	j.m.finished(j)
 }
 
 // classify maps an error to a terminal state and code.

@@ -7,6 +7,8 @@ export type Radio = {
   spec: Spec;
   connected: boolean;
   ready: boolean;
+  /** The radio is in power-saving sleep and has not answered yet; the backend keeps asking. */
+  asleep?: boolean;
   auto: boolean;
   retrying: boolean;
   lastError?: string;

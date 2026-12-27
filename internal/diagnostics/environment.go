@@ -17,7 +17,7 @@ import (
 const (
 	MaxAdapters        = 32
 	BluetoothProbeTime = 2 * time.Second
-	environmentTimeout = BluetoothProbeTime + 3*time.Second // the device list itself takes milliseconds
+	environmentTimeout = BluetoothProbeTime + 20*time.Second // the device list usually takes 0.2 s, but took 3.6 s on a busy processor
 )
 
 // SerialAdapter is one USB serial device the OS reports. Fields that are not

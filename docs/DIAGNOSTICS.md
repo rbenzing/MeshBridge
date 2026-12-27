@@ -144,7 +144,7 @@ Three failures have no sentinel, so they are matched by text. Each is documented
 
 - The hub's `endpoint already reserved by radio` (`internal/radios/hub.go:170`) gives `CONN_PORT_RESERVED`.
 - The `Bluetooth notification subscribe:` and `Bluetooth MTU` prefixes that `gattErr` adds (`internal/transport/gatt.go:196`) give `BLE_NOTIFY_FAILED` and `BLE_MTU`.
-- The session event `Meshtastic sync timed out` (`internal/session/session.go:252`) gives `CONN_NO_RESPONSE`, meaning no response or wrong protocol/firmware. Before it, a USB or network session asks again every second from 2 s on and records `No answer from the radio yet; asking again` once, because a radio in power-saving light sleep loses requests that arrive while it sleeps.
+- The session event `Meshtastic sync timed out` (`internal/session/session.go:270`) gives `CONN_NO_RESPONSE`, meaning no response or wrong protocol/firmware. It comes 40 s after connecting without an answer, or after 6 minutes when the radio's log says that it is in power-saving light sleep (`The radio is in power-saving sleep; asking again until it wakes`).
 
 The hub keeps a radio's last error only as text. `ClassifyMessage` compares that text against the `Error()` text of the same sentinels and errno values, so no message text is copied into this package. On a localised Windows, errno messages are localised the same way on both sides.
 

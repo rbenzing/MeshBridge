@@ -4,20 +4,17 @@ import {
   api,
   save,
   ask,
+  bleProblem,
   setUnreadTitle,
   message,
-  normalizeSpec,
   nodeID,
   parseNode,
   sameTarget,
   targetText,
-  nativeBLE,
   deliveryClass,
-  Spec,
   State,
   Radio,
   Profile,
-  Port,
   Log,
   History,
   Core,
@@ -30,7 +27,10 @@ import { DiagnosticsPage } from './features/diagnostics/DiagnosticsPage';
 import { MaintenancePage } from './features/maintenance/MaintenancePage';
 import { NodesPage, type NodesTab } from './features/nodes/NodesPage';
 import { RemotePage } from './features/remote/RemotePage';
-import { BleScan, BleProblemNote } from './ble';
+import type { PanelTarget } from './features/radios/ConnectionPanel';
+import { ConnectionProblem } from './features/radios/ConnectionProblem';
+import { RadiosPage } from './features/radios/RadiosPage';
+import { TechnicalDetails } from './features/TechnicalDetails';
 import { loadPreferences, updatePreferences, currentPreferences, type Preferences } from './app/preferences';
 import { clearIfUnchanged } from './app/composer';
 import { applyTheme, type ThemePreference } from './app/theme';
@@ -41,6 +41,7 @@ import { buildCommands } from './app/commands';
 import { rememberPage, pageFor, shortcutFor } from './app/navigation';
 import { openSetting } from './state/settingTarget';
 import { Banner } from './ui/Banner';
+import { Button } from './ui/Button';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { CommandPalette } from './ui/CommandPalette';
 
@@ -53,7 +54,6 @@ function App({ startupError = '' }: { startupError?: string }) {
     [radios, setRadios] = useState<Radio[]>([]),
     [profiles, setProfiles] = useState<Profile[]>([]),
     [active, setActive] = useState('default'),
-    [newRadio, setNewRadio] = useState(''),
     [error, setError] = useState(startupError),
     [busy, setBusy] = useState(false),
     [unread, setUnread] = useState<UnreadSummary>(),
@@ -63,11 +63,11 @@ function App({ startupError = '' }: { startupError?: string }) {
   );
   const [switcherOpen, setSwitcherOpen] = useState(false),
     [paletteOpen, setPaletteOpen] = useState(false),
-    [announcement, setAnnouncement] = useState('');
+    [announcement, setAnnouncement] = useState(''),
+    [radioPanel, setRadioPanel] = useState<PanelTarget>();
   const running = useRef(false),
     reloadID = useRef(0),
-    restored = useRef(false),
-    newRadioField = useRef<HTMLInputElement>(null);
+    restored = useRef(false);
   const reload = useCallback(async () => {
     const id = ++reloadID.current;
     try {
@@ -142,6 +142,27 @@ function App({ startupError = '' }: { startupError?: string }) {
     },
     [active, page, remember],
   );
+  /** The radio becomes the selected one; the page stays, because connecting can end while any page is open. */
+  const selectRadio = useCallback(
+    (id: string) => {
+      setActive(id);
+      remember(() => ({ lastRadio: id }));
+      setAnnouncement(`Switched to ${id}`);
+    },
+    [remember],
+  );
+  /** Shows a radio's own pages: the last one that was open, otherwise its messages. */
+  const openRadio = useCallback(
+    (id: string) => {
+      const last = pageFor(currentPreferences().lastByRadio, id, isPageId, 'messages'),
+        next = last === 'radios' ? 'messages' : last;
+      setActive(id);
+      setPage(next);
+      remember((s) => ({ lastRadio: id, lastByRadio: rememberPage(s.lastByRadio, id, next) }));
+      if (id !== active) setAnnouncement(`Switched to ${id}`);
+    },
+    [active, remember],
+  );
   // The app starts on "default" (the only session that survives a restart) and moves to the remembered radio once
   // the first session list shows it still exists; a radio removed elsewhere falls back to "default".
   useEffect(() => {
@@ -158,7 +179,7 @@ function App({ startupError = '' }: { startupError?: string }) {
   }, [radios, active, switchRadio]);
   const addRadio = useCallback(() => {
     navigate('radios');
-    requestAnimationFrame(() => newRadioField.current?.focus());
+    setRadioPanel({ kind: 'add' });
   }, [navigate]);
   const setTheme = useCallback(
     (t: ThemePreference) => {
@@ -248,57 +269,34 @@ function App({ startupError = '' }: { startupError?: string }) {
           <p className="error" role="alert">
             {error}
           </p>
-          <BleProblemNote error={error} />
-          <section aria-labelledby="sessions-title" hidden={page !== 'radios'}>
-            <h2 id="sessions-title">Radio sessions</h2>
-            <div className="toolbar">
-              <Field label="New radio ID">
-                <input
-                  ref={newRadioField}
-                  maxLength={40}
-                  placeholder="radio-2"
-                  value={newRadio}
-                  onChange={(e) => setNewRadio(e.target.value)}
-                />
-              </Field>
-              <button
-                disabled={busy || !newRadio.trim()}
-                onClick={() =>
-                  run(async () => {
-                    const typed = newRadio,
-                      id = typed.trim();
-                    await api('radios/add', 'default', { id });
-                    await reload();
-                    switchRadio(id);
-                    setNewRadio(clearIfUnchanged(typed));
-                  })
-                }
+          {bleProblem(error) && <ConnectionProblem error={error} />}
+          <RadiosPage
+            shown={page === 'radios'}
+            radios={radios}
+            saved={profiles}
+            active={active}
+            unread={unread}
+            panel={radioPanel}
+            onPanel={setRadioPanel}
+            reload={reload}
+            onSelect={selectRadio}
+            onOpen={openRadio}
+            tools={
+              <Button
+                variant="ghost"
+                busy={busy}
+                disabledReason={notification ? undefined : 'Notification settings are not loaded yet.'}
+                onClick={toggleNotifications}
               >
-                Add radio
-              </button>
-              <button
-                disabled={busy || active === 'default'}
-                onClick={() =>
-                  run(async () => {
-                    if (!(await ask('Remove this radio session? Local message history is retained.'))) return;
-                    await api('radios/remove', active, {});
-                    switchRadio('default');
-                    await reload();
-                  })
-                }
-              >
-                Remove radio
-              </button>
-              <button disabled={busy || !notification} onClick={toggleNotifications}>
-                {notification?.enabled ? 'Disable native notifications' : 'Enable native notifications'}
-              </button>
-            </div>
-            <Status>
-              {selected?.retrying ? 'Automatic reconnect active. ' : ''}
-              {selected?.lastError || ''}
-              {notification?.lastError ? ` Notifications: ${notification.lastError}` : ''}
-            </Status>
-          </section>
+                {notification?.enabled ? 'Turn notifications off' : 'Turn notifications on'}
+              </Button>
+            }
+          />
+          {page === 'radios' && notification?.lastError && (
+            <Banner variant="warning" title="Windows did not show a notification">
+              <TechnicalDetails>{notification.lastError}</TechnicalDetails>
+            </Banner>
+          )}
           <div role="status">
             {selected?.asleep && (
               <Banner variant="info" title="The radio is asleep to save power" testId="radio-asleep">
@@ -313,8 +311,6 @@ function App({ startupError = '' }: { startupError?: string }) {
             page={page}
             onPage={navigate}
             initial={selected}
-            profiles={profiles}
-            refresh={reload}
             run={run}
             busy={busy}
           />
@@ -344,8 +340,6 @@ function RadioWorkspace({
   page,
   onPage,
   initial,
-  profiles,
-  refresh,
   run,
   busy,
 }: {
@@ -353,23 +347,15 @@ function RadioWorkspace({
   page: PageId;
   onPage: (p: PageId) => void;
   initial?: Radio;
-  profiles: Profile[];
-  refresh: () => Promise<void>;
   run: Run;
   busy: boolean;
 }) {
-  const [spec, setSpec] = useState<Spec>(() => normalizeSpec(initial?.spec)),
-    [auto, setAuto] = useState(!!initial?.auto),
-    [profile, setProfile] = useState(''),
-    [profileName, setProfileName] = useState(''),
-    [ports, setPorts] = useState<Port[]>([]),
-    [state, setState] = useState<State>(),
+  const [state, setState] = useState<State>(),
     [logs, setLogs] = useState<Log[]>([]),
     [pollError, setPollError] = useState(''),
     [nodesTab, setNodesTab] = useState<NodesTab>('heard'),
     [remoteNode, setRemoteNode] = useState('');
   const cursor = useRef(0),
-    generation = useRef(0),
     requestId = useRef(0),
     mounted = useRef(true);
   useEffect(() => {
@@ -379,225 +365,34 @@ function RadioWorkspace({
     };
   }, []);
   const poll = useCallback(async () => {
-    const g = generation.current,
-      id = ++requestId.current;
+    const id = ++requestId.current;
     try {
       const s = await api<State>('state?after=' + cursor.current, radio);
-      if (!mounted.current || g !== generation.current || id !== requestId.current) return;
+      if (!mounted.current || id !== requestId.current) return;
       cursor.current = s.cursor;
       setState(s);
       setLogs((old) => [...old, ...(s.events ?? [])].slice(-1000));
       setPollError('');
     } catch (e) {
-      if (mounted.current && g === generation.current && id === requestId.current) setPollError(message(e));
+      if (mounted.current && id === requestId.current) setPollError(message(e));
     }
   }, [radio]);
   usePoll(poll, 600);
-  const autoKinds = ['serial', 'tcp', nativeBLE, 'simulator'];
-  const kind = (v: string) => {
-    setSpec((s) => ({
-      ...s,
-      kind: v,
-      protocol: v === nativeBLE && s.protocol === 'raw' ? 'meshtastic' : s.protocol,
-      address: v === s.kind ? s.address : '',
-    }));
-    if (!autoKinds.includes(v)) setAuto(false);
-  };
-  const change = (v: Partial<Spec>) => setSpec((s) => ({ ...s, ...v }));
-  const current = state?.spec?.protocol || spec.protocol;
-  const connected = !!state?.connected;
-  const connectionLocked = connected || !!initial?.connected || !!initial?.retrying;
-  const ble = spec.kind === nativeBLE;
-  const [scanning, setScanning] = useState(false);
-  const loadProfile = (name: string) => {
-    setProfile(name);
-    const p = profiles.find((x) => x.name === name);
-    if (p) {
-      setSpec(normalizeSpec(p.spec));
-      setAuto(p.auto && autoKinds.includes(p.spec.kind));
-      setProfileName(name);
-    }
-  };
-  const connect = () =>
-    run(async () => {
-      await api('connect', radio, { ...spec, auto });
-      generation.current++;
-      cursor.current = 0;
-      setLogs([]);
-      await poll();
-      await refresh();
-    });
+  const current = state?.spec?.protocol || initial?.spec.protocol || 'raw';
+  const connected = !!state?.connected,
+    historyError = state?.historyError || state?.meshcore?.historyError;
   return (
     <>
-      <section aria-labelledby="connection-title" hidden={page !== 'radios'}>
-        <h2 id="connection-title">Connection &amp; profiles</h2>
-        <div className="toolbar">
-          <Field label="Saved profile">
-            <select value={profile} disabled={busy || connectionLocked} onChange={(e) => loadProfile(e.target.value)}>
-              <option value="">Select profile</option>
-              {profiles.map((p) => (
-                <option key={p.name}>{p.name}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Profile name">
-            <input maxLength={40} value={profileName} onChange={(e) => setProfileName(e.target.value)} />
-          </Field>
-          <button
-            disabled={busy || !profileName.trim()}
-            onClick={() =>
-              run(async () => {
-                const name = profileName.trim();
-                await api('profiles/save', 'default', { name, spec, auto });
-                await refresh();
-                setProfile(name);
-              })
-            }
-          >
-            Save profile
-          </button>
-          <button
-            disabled={busy || !profile}
-            onClick={() =>
-              run(async () => {
-                if (!(await ask(`Delete the saved profile "${profile}"?`))) return;
-                await api('profiles/delete', 'default', { name: profile });
-                setProfile('');
-                await refresh();
-              })
-            }
-          >
-            Delete profile
-          </button>
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            connect();
-          }}
-        >
-          <Field label="Transport">
-            <select value={spec.kind} disabled={busy || connectionLocked} onChange={(e) => kind(e.target.value)}>
-              <option value="simulator">Simulator</option>
-              <option value="serial">USB / COM</option>
-              <option value="tcp">TCP</option>
-              <option value={nativeBLE}>Bluetooth (native)</option>
-            </select>
-          </Field>
-          <Field label={ble ? 'Bluetooth address (identifier)' : 'Address'}>
-            <input
-              value={spec.address}
-              list={ble ? undefined : 'ports'}
-              disabled={busy || connectionLocked}
-              onChange={(e) => change({ address: e.target.value })}
-              placeholder={
-                ble
-                  ? 'Select a scan result'
-                  : spec.kind === 'simulator'
-                    ? 'Optional name: keeps settings across reconnects'
-                    : 'COM5 or host:4403'
-              }
-            />
-            <datalist id="ports">
-              {ports.map((p) => (
-                <option key={p.address} value={p.address}>
-                  {p.name}
-                  {p.vid ? ` [${p.vid}:${p.pid}]` : ''}
-                </option>
-              ))}
-            </datalist>
-          </Field>
-          <Field label={ble ? 'Firmware' : 'Protocol'}>
-            <select
-              value={spec.protocol}
-              disabled={busy || connectionLocked}
-              onChange={(e) => change({ protocol: e.target.value as Spec['protocol'] })}
-            >
-              {!ble && <option value="raw">Raw console</option>}
-              <option value="meshtastic">Meshtastic</option>
-              <option value="meshcore">MeshCore companion</option>
-            </select>
-          </Field>
-          {!ble && (
-            <Field label="Baud">
-              <select
-                value={spec.baud}
-                disabled={busy || connectionLocked || spec.kind !== 'serial'}
-                onChange={(e) => change({ baud: Number(e.target.value) })}
-              >
-                {[9600, 19200, 38400, 57600, 115200, 230400].map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          <Check
-            label="Auto reconnect"
-            value={auto}
-            onChange={setAuto}
-            disabled={busy || connectionLocked || !autoKinds.includes(spec.kind)}
-          />
-          {!ble && (
-            <button
-              type="button"
-              disabled={busy || connectionLocked}
-              onClick={() =>
-                run(async () => {
-                  const p = await api<Port[]>('devices', radio);
-                  setPorts(p ?? []);
-                  kind('serial');
-                  if (p?.length === 1) change({ address: p[0].address });
-                  if (!p?.length) throw Error('No serial ports found');
-                })
-              }
-            >
-              Scan ports
-            </button>
-          )}
-          <button disabled={busy || connectionLocked || (ble && (scanning || !spec.address))}>Connect</button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                await api('disconnect', radio, {});
-                await poll();
-                await refresh();
-              })
-            }
-          >
-            Disconnect
-          </button>
-        </form>
-        {ble && !connectionLocked && (
-          <BleScan
-            selected={spec.address}
-            onSelect={(r) => change({ address: r.address, protocol: r.protocol })}
-            onRunning={setScanning}
-            run={run}
-            busy={busy}
-            disabled={connectionLocked}
-          />
-        )}
-        {ble && (
-          <p className="muted">
-            Pair PIN-protected radios in Windows Settings › Bluetooth &amp; devices first. The Bluetooth address only
-            identifies the radio; it does not prove the radio’s identity. Saved profiles can store this endpoint.
-          </p>
-        )}
-        <Status>
-          {state?.connected
-            ? `Connected via ${state.spec.kind === nativeBLE ? 'native Bluetooth' : state.spec.kind} · ${current}`
-            : 'Disconnected'}{' '}
-          {initial?.lastError || ''}
-        </Status>
-        <BleProblemNote error={initial?.lastError} />
-        <p className="error" role="alert">
-          {pollError || state?.historyError || state?.meshcore?.historyError || ''}
-        </p>
-      </section>
+      {pollError && (
+        <Banner variant="error" title="MeshBridge could not read what this radio is doing">
+          <TechnicalDetails>{pollError}</TechnicalDetails>
+        </Banner>
+      )}
+      {historyError && (
+        <Banner variant="warning" title="Some messages were not saved to the history">
+          <TechnicalDetails>{historyError}</TechnicalDetails>
+        </Banner>
+      )}
       <DiagnosticsPage
         radio={radio}
         protocol={current}

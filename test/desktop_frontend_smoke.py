@@ -12,11 +12,11 @@ from urllib.request import Request, build_opener, ProxyHandler
 from playwright.sync_api import sync_playwright, expect
 
 def check_native_ble_scan(page,transport,firmware,duration_label):
-    """Native BLE scan controls against the real OS scanner. No radio is required: a running scan is
+    """Native BLE scan controls of the browser host against the real OS scanner. No radio is required: a running scan is
     cancelled and must render the cancelled/empty state; a host without an adapter must show the
     classified adapter error instead of an empty success."""
     transport.select_option('ble-native')
-    # Raw console is not a firmware choice for Bluetooth (React removes it, the browser host disables it).
+    # Raw console is not a firmware choice for Bluetooth (the browser host disables it).
     expect(firmware.locator('option[value="raw"]:not([disabled])')).to_have_count(0)
     assert firmware.input_value()!='raw'
     page.get_by_label(duration_label).fill('30')
@@ -34,6 +34,101 @@ def check_native_ble_scan(page,transport,firmware,duration_label):
         expect(page.get_by_text('Scan failed').first).to_be_visible()
         expect(page.get_by_text('Bluetooth adapter off or unavailable').first).to_be_visible()
         expect(page.get_by_role('button',name='Cancel scan')).to_be_disabled()
+
+def fill_connection(panel,by,firmware,address=None):
+    """The connection form of the Radios page: how the radio is reached, its address and its firmware."""
+    panel.get_by_role('radio',name=by,exact=True).check()
+    if address is not None:panel.get_by_label('Address',exact=True).fill(address)
+    panel.get_by_label('Firmware',exact=True).select_option(firmware)
+
+def add_radio(page,go,name,firmware,by='Simulator'):
+    """Adds a radio on the Radios page and connects it; the panel closes and the radio becomes the selected one."""
+    go('Radios');page.get_by_role('button',name='Add radio',exact=True).click()
+    panel=page.get_by_role('complementary',name='Add radio');panel.get_by_label('Name',exact=True).fill(name)
+    fill_connection(panel,by,firmware);panel.get_by_role('button',name='Connect',exact=True).click()
+    expect(panel).to_have_count(0);expect(page.locator('.shell-switcher-name').first).to_have_text(name)
+
+def check_bluetooth_search(page,panel):
+    """Bluetooth search in the connection panel against the real OS scanner, like check_native_ble_scan."""
+    panel.get_by_role('radio',name='Bluetooth',exact=True).check()
+    firmware=panel.get_by_label('Firmware',exact=True)
+    expect(firmware.locator('option[value="raw"]')).to_have_count(0);assert firmware.input_value()!='raw'
+    panel.get_by_role('button',name='Connect',exact=True).click()
+    expect(panel.get_by_text('Search for your radio and choose it.')).to_be_visible()
+    panel.get_by_role('button',name='Search for radios').click()
+    stop=panel.get_by_role('button',name='Stop searching');off=panel.get_by_text('Bluetooth adapter off or unavailable')
+    expect(stop.or_(off).first).to_be_visible()
+    page.wait_for_timeout(1500)  # with the adapter off the OS ends the scan within milliseconds
+    if stop.count():
+        print('Bluetooth search running; stopping it')
+        expect(panel.get_by_role('progressbar',name='Searching for radios')).to_be_visible()
+        stop.click();expect(panel.get_by_text('Search stopped.')).to_be_visible()
+    else:
+        print('Bluetooth search failed (no usable adapter); checking the explanation')
+        expect(off).to_be_visible();expect(panel.get_by_role('button',name='Search for radios')).to_be_visible()
+
+def check_radios_page(page,go,switch_to,bridge):
+    """S6: Radios (03 §4.10) with a simulator and a closed local port: what the form refuses, a failed connection in
+    plain words, saved connections and the radio they bring back, automatic reconnect that survives a disconnect, and
+    removal. No USB port is opened."""
+    radios=lambda:{r['id']:r for r in json.loads(bridge('radios','default',''))}
+    saved=lambda:{p['name']:p for p in json.loads(bridge('profiles','default',''))}
+    button=lambda name:page.get_by_role('button',name=name,exact=True)
+    tab=lambda name:page.get_by_role('tab',name=name,exact=True).click()
+    status=lambda name:page.get_by_role('region',name='Radios',exact=True).get_by_role('row').filter(has=page.get_by_role('rowheader',name=re.compile('^'+name)))
+    go('Radios');tab('Radios');button('Add radio').click()
+    panel=page.get_by_role('complementary',name='Add radio');connect=panel.get_by_role('button',name='Connect',exact=True)
+    expect(panel.get_by_role('heading',name='Add radio')).to_be_focused()
+    # The form says what is missing only once it is sent, and sends nothing.
+    name=panel.get_by_label('Name',exact=True);assert re.fullmatch(r'radio-\d+',name.input_value()),name.input_value()
+    before=radios();panel.get_by_role('radio',name='Network',exact=True).check()
+    assert 'meshcore' not in panel.get_by_label('Firmware',exact=True).locator('option').evaluate_all('o=>o.map(x=>x.value)')
+    expect(panel.locator('.mb-field__error')).to_have_count(0)
+    name.fill('default');connect.click()
+    expect(panel.get_by_text('Another radio has this name.')).to_be_visible();expect(panel.get_by_text('Enter the address of your radio.')).to_be_visible()
+    name.fill('my lab');expect(panel.get_by_text('without spaces')).to_be_visible();assert radios()==before
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI (Add radio, {scheme} theme)')
+    # A refused connection is explained; the radio is in the list and the form goes on with it.
+    name.fill('lab');panel.get_by_role('switch',name='Reconnect automatically').click();fill_connection(panel,'Network','meshtastic','127.0.0.1:1');connect.click()
+    problem=panel.get_by_role('alert').filter(has_text='The radio refused the connection');expect(problem).to_be_visible(timeout=15000)
+    assert 'dial' not in panel.inner_text() and radios()['lab']['spec']['address']=='127.0.0.1:1' and 'lab' not in saved()
+    panel.get_by_role('button',name='Cancel').click()
+    expect(status('lab')).to_contain_text('Connection failed');expect(page.get_by_text('lab: The radio refused the connection')).to_be_visible()
+    themed(page,'light');run_axe(page,'React desktop UI (Radios with a failed connection, light theme)')
+    # Its connection is changed in the same panel, saved, and connected from the list.
+    button('Check the connection of lab').click();panel=page.get_by_role('complementary',name='Connection of lab')
+    expect(panel.get_by_label('Address',exact=True)).to_have_value('127.0.0.1:1')
+    fill_connection(panel,'Simulator','meshtastic');panel.get_by_role('switch',name='Reconnect automatically').click()
+    panel.get_by_role('button',name='Save connection').click();expect(panel.get_by_text('The connection lab is saved.')).to_be_visible()
+    assert saved()['lab']['spec']['kind']=='simulator' and saved()['lab']['auto'] is True,saved()['lab']
+    panel.get_by_role('button',name='Connect',exact=True).click();expect(panel).to_have_count(0)
+    expect(status('lab')).to_contain_text('Connected');expect(page.get_by_text('lab: The radio refused')).to_have_count(0)
+    # The backend forgets the automatic reconnect at a disconnect; connecting again must not.
+    assert radios()['lab']['auto'] is True
+    button('Disconnect lab').click();expect(status('lab')).to_contain_text('Not connected');assert radios()['lab']['auto'] is False
+    button('Connect lab').click();expect(status('lab')).to_contain_text('Connected');assert radios()['lab']['auto'] is True
+    # A connected radio shows its connection, not a form.
+    button('More for lab').click();page.get_by_role('menuitem',name='Connection settings…').click()
+    expect(panel.get_by_text('Disconnect the radio to change its connection.')).to_be_visible();expect(panel.get_by_label('Firmware',exact=True)).to_have_count(0)
+    page.keyboard.press('Escape');expect(panel).to_have_count(0)
+    # Removing asks first and keeps the saved connection, which then brings the radio back.
+    def remove(radio):
+        button('More for '+radio).click();page.get_by_role('menuitem',name='Remove radio…').click();expect(status(radio)).to_have_count(0)
+        assert page.evaluate('window.testPrompts.at(-1)').startswith(f'Remove the radio “{radio}” from the list?')
+    remove('lab');assert 'lab' not in radios() and 'lab' in saved()
+    button('More for default').click();expect(page.get_by_role('menuitem',name=re.compile('^Remove radio…'))).to_have_attribute('aria-disabled','true');page.keyboard.press('Escape')
+    tab('Saved connections')
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI (Saved connections, {scheme} theme)')
+    button('Connect lab').click();expect(button('Select lab')).to_be_visible();expect(page.locator('.shell-switcher-name').first).to_have_text('lab')
+    assert radios()['lab']['connected'] and radios()['lab']['auto'] is True
+    button('Edit lab').click();panel=page.get_by_role('complementary',name='Saved connection lab')
+    panel.get_by_label('Firmware',exact=True).select_option('meshcore');panel.get_by_role('button',name='Save',exact=True).click();expect(panel).to_have_count(0)
+    assert saved()['lab']['spec']['protocol']=='meshcore' and radios()['lab']['spec']['protocol']=='meshtastic'
+    button('Delete lab').click();expect(button('Delete lab')).to_have_count(0);assert 'lab' not in saved()
+    tab('Radios');remove('lab');expect(page.locator('.shell-switcher-name').first).to_have_text('default')
+    print('Radios page: PASS')
 
 AXE=axe_source()
 
@@ -84,13 +179,14 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     expect(trigger).to_contain_text('Meshtastic · Simulator')
     trigger.click();sessions.locator('[data-radio="default"]').click()
     expect(active).to_have_text('default');current('Configuration')
-    # Esc closes the list and returns focus; "Add radio…" opens Radios with the ID field focused.
+    # Esc closes the list and returns focus; "Add radio…" opens Radios with the panel for a new radio.
     trigger.click();expect(sessions).to_be_visible()
     for scheme in ('dark','light'):
         themed(page,scheme);run_axe(page,f'React desktop UI (radio switcher open, {scheme} theme)')
     page.keyboard.press('Escape');expect(sessions).to_have_count(0);expect(trigger).to_be_focused()
     trigger.click();page.get_by_role('button',name='Add radio…').click()
-    current('Radios');expect(page.get_by_label('New radio ID')).to_be_focused()
+    current('Radios');adding=page.get_by_role('complementary',name='Add radio')
+    expect(adding.get_by_role('heading',name='Add radio')).to_be_focused();page.keyboard.press('Escape');expect(adding).to_have_count(0)
     prefs=json.loads(page.evaluate('window.testPrefs'))
     assert prefs['lastRadio']=='default' and prefs['lastByRadio']['second']=={'page':'messages','tab':''} and prefs['lastByRadio']['default']=={'page':'radios','tab':''},prefs
     # Ctrl+1…4 open the workspace pages in sidebar order.
@@ -236,8 +332,7 @@ def check_meshcore_configuration(page,go,trigger,active,bridge):
     """S6: the Configuration page on a MeshCore companion (adds the simulator session "core"). It covers what the native
     smoke does not: the order of dependent writes, an outcome nobody knows, a connection that ends during a write,
     search and palette, and accessibility. Nothing leaves the simulator."""
-    go('Radios');page.get_by_label('New radio ID').fill('core');page.get_by_role('button',name='Add radio').click();expect(active).to_have_text('core')
-    page.get_by_label('Protocol').select_option('meshcore');page.get_by_role('button',name='Connect',exact=True).click()
+    add_radio(page,go,'core','meshcore')
     expect(page.locator('#status')).to_have_text('Connected');go('Configuration')
     footer=page.locator('.cfg-footer__summary');cfg=page.locator('.cfg');dialog=page.get_by_role('dialog',name=re.compile('^Review '))
     tab=lambda name:cfg.get_by_role('tab',name=re.compile('^'+name)).click()
@@ -296,7 +391,7 @@ def check_meshcore_configuration(page,go,trigger,active,bridge):
     go('Remote nodes');expect(page.get_by_text('Connect a MeshCore radio')).to_be_visible()
     go('Diagnostics');expect(page.get_by_text('No radio to check')).to_be_visible()
     go('Maintenance');expect(page.get_by_role('button',name='Create backup…')).to_have_attribute('aria-disabled','true')
-    go('Radios');page.get_by_role('button',name='Connect',exact=True).click();expect(page.locator('#status')).to_have_text('Connected');go('Configuration')
+    go('Radios');page.get_by_role('button',name='Connect core',exact=True).click();expect(page.locator('#status')).to_have_text('Connected');go('Configuration')
     cfg.get_by_role('button',name='Read again').click();expect(cfg.get_by_text('Written, unverified')).to_have_count(0)
     print('MeshCore configuration: order of writes, unknown outcome, lost connection, channels and search: PASS')
 
@@ -439,7 +534,7 @@ def check_themes(browser,url,bridge):
     for prefs,scheme,want in [('{}','dark','dark'),('{}','light','light'),('{"version":1,"theme":"dark"}','light','dark'),('{"version":1,"theme":"light"}','dark','light')]:
         page=browser.new_page(bypass_csp=True,color_scheme=scheme);page.add_init_script(shim(prefs));page.expose_function('testBridge',bridge)
         page.goto(url);expect(page.locator('html')).to_have_attribute('data-theme',want)
-        expect(page.get_by_role('heading',name='Radio sessions')).to_be_visible()
+        expect(page.get_by_role('heading',name='Radios',exact=True)).to_be_visible()
         assert page.evaluate('window.testPrefs')==prefs,'preferences written at start-up'
         if prefs=='{}':
             page.emulate_media(color_scheme='light' if scheme=='dark' else 'dark')
@@ -599,23 +694,18 @@ with tempfile.TemporaryDirectory() as tmp:
             sessions=page.get_by_role('listbox',name='Radio sessions')
             def switch_to(radio):
                 trigger.click();sessions.locator(f'[data-radio="{radio}"]').click();expect(active).to_have_text(radio)
-            # The app opens on Radios (connection); Radios, Messages and Diagnostics keep their state while another page is shown.
-            page.get_by_role('button',name='Connect',exact=True).click()
+            # The app opens on Radios. A radio that was never connected asks how; other pages keep their state meanwhile.
+            page.get_by_role('button',name='Connect default',exact=True).click()
+            first=page.get_by_role('complementary',name='Connection of default');fill_connection(first,'Simulator','raw')
+            first.get_by_role('button',name='Connect',exact=True).click()
             expect(page.locator('#status')).to_have_text('Connected')
             go('Diagnostics')
             page.get_by_label('Input',exact=True).fill('desktop-raw')
             page.get_by_role('button',name='Send',exact=True).click()
             expect(page.get_by_label('Radio console')).to_contain_text('[RX] desktop-raw')
-            go('Radios')
-            page.get_by_label('New radio ID').fill('second')
-            page.get_by_role('button',name='Add radio').click()
-            expect(active).to_have_text('second')
+            add_radio(page,go,'second','meshtastic')
             expect(page.get_by_label('Radio console')).not_to_contain_text('desktop-raw')
-            page.get_by_label('Protocol').select_option('meshtastic')
-            page.get_by_label('Profile name',exact=True).fill('mesh-demo')
-            page.get_by_role('button',name='Save profile',exact=True).click()
-            expect(page.get_by_label('Saved profile')).to_have_value('mesh-demo')
-            page.get_by_role('button',name='Connect',exact=True).click()
+            page.get_by_role('tab',name='Saved connections').click();expect(page.get_by_role('rowheader',name='second')).to_be_visible();page.get_by_role('tab',name='Radios',exact=True).click()
             go('Messages')
             mesh=page.locator('section').filter(has=page.get_by_role('heading',name='Meshtastic chat'))
             expect(mesh).to_contain_text('Synchronized')
@@ -634,19 +724,19 @@ with tempfile.TemporaryDirectory() as tmp:
             mesh.get_by_label('Message',exact=True).fill('')
             history=page.locator('section').filter(has=page.get_by_role('heading',name='Persistent chat & outbox'))
             expect(history).to_contain_text('Echo: desktop-message')
-            go('Radios');page.get_by_role('button',name='Disconnect',exact=True).click();go('Messages')
+            go('Radios');page.get_by_role('button',name='Disconnect second',exact=True).click();go('Messages')
             expect(history).to_contain_text('offline / not synchronized')
             history.get_by_label('Message',exact=True).fill('queued-desktop')
             history.get_by_role('button',name='Save to outbox').click()
             expect(history).to_contain_text('queued-desktop')
-            go('Radios');page.get_by_role('button',name='Connect',exact=True).click();go('Messages')
+            go('Radios');page.get_by_role('button',name='Connect second',exact=True).click();go('Messages')
             expect(history).to_contain_text('connected and synchronized')
             history.get_by_role('button',name='Release to radio').click()
             expect(history).to_contain_text('Echo: queued-desktop')
             switch_to('default')
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
-            check_shell_navigation(page,nav,go,trigger,active,sessions)
+            check_shell_navigation(page,nav,go,trigger,active,sessions);check_radios_page(page,go,switch_to,bridge)
             check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge)
             check_maintenance(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
             remote=start_remotesim(tmp,line.split('Local session: ',1)[1].strip());check_remote_nodes(page,go,switch_to);switch_to('default')
@@ -658,8 +748,9 @@ with tempfile.TemporaryDirectory() as tmp:
             go('Radios')
             for scheme in ('dark','light'):
                 page.emulate_media(color_scheme=scheme);run_axe(page,f'React desktop UI (Radios page, {scheme} theme)')
-            page.get_by_role('button',name='Disconnect',exact=True).click()
-            check_native_ble_scan(page,page.get_by_label('Transport'),page.get_by_label('Firmware'),'Scan duration (seconds)')
+            page.get_by_role('button',name='Disconnect default',exact=True).click()
+            page.get_by_role('button',name='More for default').click();page.get_by_role('menuitem',name='Connection settings…').click()
+            check_bluetooth_search(page,page.get_by_role('complementary',name='Connection of default'))
             assert not errors,errors
             check_themes(browser,f'http://127.0.0.1:{web.server_port}/',bridge)
             # Browser host UI: the native-BLE controls are separate from the Web Bluetooth lease option.

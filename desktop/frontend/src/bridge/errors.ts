@@ -169,3 +169,95 @@ export function bleProblem(error?: string): BleProblem | undefined {
   if (!error) return;
   for (const [fragments, problem] of bleProblems) if (fragments.some((f) => error.includes(f))) return problem;
 }
+
+/** A failure in words, with the original text kept only when it was not recognised. */
+export type Problem = { title: string; help: string; detail?: string };
+// Errors of opening a connection: internal/radios/hub.go, internal/transport and what Windows says about ports and
+// sockets. Bluetooth has its own list above.
+const connectionProblems: [string[], Problem][] = [
+  [
+    ['endpoint already reserved by radio'],
+    {
+      title: 'Another radio uses this connection',
+      help: 'Disconnect that radio first, or choose another connection.',
+    },
+  ],
+  [
+    ['Access is denied'],
+    {
+      title: 'The USB port is in use',
+      help: 'Another program has it open, for example a serial monitor or a flashing tool. Close that program and try again.',
+    },
+  ],
+  [
+    ['cannot find the file specified', 'no such file or directory'],
+    {
+      title: 'The radio is not plugged in',
+      help: 'Nothing is connected to this USB port. Plug the radio in and check the port: it can have another number now.',
+    },
+  ],
+  [
+    ['serial device disconnected'],
+    { title: 'The USB connection ended', help: 'The cable was unplugged or the radio lost power.' },
+  ],
+  [
+    ['expected COM port name', 'expected a serial device under /dev'],
+    { title: 'This is not a USB port', help: 'Choose a port from the list. On Windows its name looks like COM5.' },
+  ],
+  [
+    ['actively refused', 'connection refused'],
+    {
+      title: 'The radio refused the connection',
+      help: 'Something answers at this address, but not on this port. Check the port and that network access is switched on in the radio.',
+    },
+  ],
+  [
+    ['no such host'],
+    { title: 'This address was not found', help: 'Check the spelling, or use the IP address of the radio.' },
+  ],
+  [
+    [
+      'i/o timeout',
+      'did not properly respond',
+      'unreachable host',
+      'unreachable network',
+      'no route to host',
+      'context deadline exceeded',
+    ],
+    {
+      title: 'The radio did not answer',
+      help: 'Check that it is switched on, in reach and, for a network connection, in the same network as this computer.',
+    },
+  ],
+  [
+    ['simulated radio'],
+    {
+      title: 'The simulated radio is not free',
+      help: 'It is restarting, or another radio in the list uses it. Try again in a moment.',
+    },
+  ],
+  [
+    ['Bluetooth address must be'],
+    { title: 'This is not a Bluetooth address', help: 'It looks like 01:23:45:67:89:AB. Search and choose the radio.' },
+  ],
+  [
+    ['radio session limit reached'],
+    { title: 'There is no room for another radio', help: 'MeshBridge keeps up to 16 radios. Remove one first.' },
+  ],
+  [
+    ['profile limit reached'],
+    { title: 'There is no room for another saved connection', help: 'Delete one that you no longer need.' },
+  ],
+  [['radio ID already exists'], { title: 'This name is taken', help: 'Give the radio another name.' }],
+];
+/** Why a radio could not be connected or saved. */
+export function connectionProblem(error: string): Problem {
+  const known = bleProblem(error) ?? connectionProblems.find(([parts]) => parts.some((p) => error.includes(p)))?.[1];
+  return (
+    known ?? {
+      title: 'That did not work',
+      help: 'MeshBridge could not finish this. The technical details can help to find out why.',
+      detail: error,
+    }
+  );
+}

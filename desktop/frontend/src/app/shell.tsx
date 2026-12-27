@@ -56,7 +56,8 @@ export const pages = [
     title: 'Radios',
     icon: 'radio',
     group: 'application',
-    description: 'Radio sessions, connections and saved profiles.',
+    description: 'The radios MeshBridge talks to and the connections you have saved.',
+    aliases: ['connect', 'connection', 'USB', 'Bluetooth', 'saved connections', 'profile'],
   },
 ] as const satisfies readonly {
   id: string;

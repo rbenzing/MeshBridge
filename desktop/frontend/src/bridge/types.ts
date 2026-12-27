@@ -313,16 +313,6 @@ export type MtRestorePreview = {
 };
 export const channelRoles = ['Disabled', 'Primary', 'Secondary'];
 
-export const defaultSpec: Spec = { kind: 'simulator', address: '', baud: 115200, protocol: 'raw' };
-export function normalizeSpec(s?: Spec): Spec {
-  return {
-    kind: s?.kind || 'simulator',
-    address: s?.address || '',
-    baud: s?.baud || 115200,
-    protocol: s?.protocol || 'raw',
-  };
-}
-
 /** Transport kind of the Go-native (OS) Bluetooth LE central. */
 export const nativeBLE = 'ble-native';
 export type BleScanResult = { address: string; name: string; rssi: number; protocol: Protocol };

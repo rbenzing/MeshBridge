@@ -12,6 +12,7 @@ import {
   errorField,
   remoteError,
   bleProblem,
+  connectionProblem,
   remoteTimeoutSeconds,
 } from './errors.ts';
 
@@ -201,4 +202,45 @@ test('plainCoreRefusal words the refusals a person can act on', () => {
   );
   assert.match(plainCoreRefusal('tuning parameters changed; refresh before editing'), /changed on the radio/);
   assert.equal(plainCoreRefusal('radio rejected name change'), 'radio rejected name change');
+});
+
+test('connectionProblem explains every way a connection is refused', () => {
+  const cases: [string, RegExp][] = [
+    ['endpoint already reserved by radio base', /Another radio/], // internal/radios/hub.go reserve
+    ['Access is denied.', /in use/], // Windows, port held by another program
+    ['The system cannot find the file specified.', /not plugged in/], // Windows, port gone
+    ['serial device disconnected: the USB cable was unplugged or the radio lost power', /USB connection ended/],
+    ['expected COM port name', /not a USB port/],
+    [
+      'dial tcp 192.0.2.7:4403: connectex: No connection could be made because the target machine actively refused it.',
+      /refused/,
+    ],
+    ['dial tcp 192.0.2.7:4403: connect: connection refused', /refused/],
+    ['dial tcp: lookup radio.local: no such host', /not found/],
+    ['dial tcp 192.0.2.7:4403: i/o timeout', /did not answer/],
+    [
+      'dial tcp 192.0.2.7:4403: connectex: A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond.',
+      /did not answer/,
+    ],
+    ['dial tcp 192.0.2.7:4403: connectex: A socket operation was attempted to an unreachable host.', /did not answer/],
+    ['simulated radio unreachable (rebooting or down)', /simulated radio/],
+    ['simulated radio already connected', /simulated radio/],
+    ['Bluetooth address must be six hex octets, e.g. 01:23:45:67:89:AB', /not a Bluetooth address/],
+    ['radio session limit reached', /no room/],
+    ['profile limit reached', /no room/],
+    ['radio ID already exists', /taken/],
+    // Bluetooth texts keep their own explanation.
+    ['Bluetooth link lost', /link lost/],
+  ];
+  for (const [error, title] of cases) {
+    const p = connectionProblem(error);
+    assert.match(p.title, title, error);
+    assert.equal(p.detail, undefined, error);
+  }
+});
+
+test('connectionProblem keeps the text of an error it does not know', () => {
+  const p = connectionProblem('GetCommState: The parameter is incorrect.');
+  assert.equal(p.detail, 'GetCommState: The parameter is incorrect.');
+  assert.ok(!p.title.includes('GetCommState') && !p.help.includes('GetCommState'));
 });

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -198,11 +199,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	m.mu.Unlock()
 	go m.read(l, gen, s.Protocol)
 	if s.Protocol == "meshtastic" {
-		f, _ := mt.Frame(mt.ConfigRequest(nonce))
-		if !transport.IsBLE(s.Kind) {
-			f = append([]byte{0x94, 0x94, 0x94, 0x94}, f...)
-		}
-		if e = m.write(gen, f, true); e != nil {
+		if e = m.write(gen, configRequest(s.Kind, nonce), true); e != nil {
 			m.closeLost(gen) // the link refused the first write
 			return e
 		}
@@ -210,15 +207,44 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	}
 	return nil
 }
+
+// syncRetryAfter is how long the first configuration request may go unanswered before it is sent again.
+const syncRetryAfter = 2 * time.Second
+
+// configRequest is the want_config frame for a session. On a byte stream it follows 32 START2 bytes, as in the
+// official Python client (meshtastic/stream_interface.py connect), which make the radio's frame parser look for
+// a new frame.
+func configRequest(kind string, nonce uint32) []byte {
+	f, _ := mt.Frame(mt.ConfigRequest(nonce))
+	if transport.IsBLE(kind) {
+		return f
+	}
+	return append(bytes.Repeat([]byte{0xc3}, 32), f...)
+}
+
 func (m *Manager) maintain(g uint64) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	start := time.Now()
 	last := start
+	asked := false
 	for now := range t.C {
 		m.mu.Lock()
 		valid := m.generation == g && m.link != nil
 		ready := m.ready
+		// A radio in power-saving light sleep loses what arrives while it sleeps: firmware 2.7.26 does not wake on
+		// serial data (src/sleep.cpp) and wakes only for short moments. Until its first record (MyNodeInfo) arrives,
+		// the same request is sent again every second; a repeat of the same id restarts the same download.
+		// Bluetooth keeps its single request: this was measured on USB serial only.
+		retry := valid && !ready && m.local == 0 && !transport.IsBLE(m.spec.Kind) && now.Sub(start) >= syncRetryAfter
+		var request []byte
+		if retry {
+			request = configRequest(m.spec.Kind, m.nonce)
+			if !asked {
+				m.eventLocked("system", "No answer from the radio yet; asking again (it may be in power-saving sleep)", nil)
+				asked = true
+			}
+		}
 		if m.mta.syncGen == g && m.mta.syncStarted.After(start) {
 			start = m.mta.syncStarted // a resynchronisation restarts the sync timeout
 		}
@@ -231,6 +257,10 @@ func (m *Manager) maintain(g uint64) {
 		}
 		if !ready && now.Sub(start) > 20*time.Second {
 			m.closeGeneration(g)
+			return
+		}
+		if retry && m.write(g, request, true) != nil {
+			m.closeLost(g)
 			return
 		}
 		if now.Sub(last) >= 30*time.Second {

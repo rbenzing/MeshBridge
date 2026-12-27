@@ -330,6 +330,9 @@ Each step is one or more reviewed commits; at the end of **every** step: `npm ru
 
 0.8 screens are built directly as pages/tabs in S6 or later, as their backend routes land.
 
+Phone-sized layouts and mobile use are not part of S0–S9. They are an open investigation task:
+[08 — Mobile users](08-mobile-investigation.md).
+
 ## 7. Work packages (after S5)
 
 File ownership does not overlap. `app/pages.ts` is owned by WP-0; it is created in S4 with one import line per

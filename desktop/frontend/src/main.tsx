@@ -36,6 +36,7 @@ import { JobsStatus } from './app/JobsStatus';
 import { buildCommands } from './app/commands';
 import { rememberPage, pageFor, shortcutFor } from './app/navigation';
 import { openSetting } from './state/settingTarget';
+import { Banner } from './ui/Banner';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { CommandPalette } from './ui/CommandPalette';
 
@@ -294,6 +295,14 @@ function App({ startupError = '' }: { startupError?: string }) {
               {notification?.lastError ? ` Notifications: ${notification.lastError}` : ''}
             </Status>
           </section>
+          <div role="status">
+            {selected?.asleep && (
+              <Banner variant="info" title="The radio is asleep to save power" testId="radio-asleep">
+                MeshBridge connects as soon as it wakes, usually within 5 minutes. To connect now, press the button on
+                the radio.
+              </Banner>
+            )}
+          </div>
           <RadioWorkspace
             key={active}
             radio={active}

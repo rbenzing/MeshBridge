@@ -56,6 +56,7 @@ type Summary struct {
 	Spec      transport.Spec `json:"spec"`
 	Connected bool           `json:"connected"`
 	Ready     bool           `json:"ready"`
+	Asleep    bool           `json:"asleep,omitempty"` // see session.Snapshot
 	Auto      bool           `json:"auto"`
 	Retrying  bool           `json:"retrying"`
 	LastError string         `json:"lastError,omitempty"`
@@ -155,7 +156,8 @@ func (h *Hub) List() []Summary {
 		e.mu.Lock()
 		s := e.Manager.Snapshot(0)
 		if !e.removed {
-			out = append(out, Summary{e.ID, e.spec, s.Connected, s.Ready, e.auto, e.desired && !s.Connected && e.auto, e.lastError})
+			out = append(out, Summary{ID: e.ID, Spec: e.spec, Connected: s.Connected, Ready: s.Ready, Asleep: s.Asleep, Auto: e.auto,
+				Retrying: e.desired && !s.Connected && e.auto, LastError: e.lastError})
 		}
 		e.mu.Unlock()
 	}

@@ -44,6 +44,7 @@ type Snapshot struct {
 	Events         []Event            `json:"events"`
 	Cursor         uint64             `json:"cursor"`
 	Ready          bool               `json:"ready"`
+	Asleep         bool               `json:"asleep,omitempty"` // a Meshtastic radio in power-saving sleep that has not answered yet
 	Local          uint32             `json:"local"`
 	Nodes          []mt.Node          `json:"nodes"`
 	Messages       []mt.Message       `json:"messages"`
@@ -79,6 +80,7 @@ type Manager struct {
 	nodes          map[uint32]mt.Node
 	messages       []mt.Message
 	configRecords  int
+	asleep         bool // the radio said it is in light sleep and has not answered yet
 	channels       map[uint8]mt.ChannelInfo
 	display        *mt.DisplayInfo
 	configSections map[mt.ConfigSection]bool
@@ -171,6 +173,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	m.nodes = map[uint32]mt.Node{}
 	m.messages = nil
 	m.configRecords = 0
+	m.asleep = false
 	m.channels = make(map[uint8]mt.ChannelInfo)
 	m.display = nil
 	m.configSections = make(map[mt.ConfigSection]bool)
@@ -208,8 +211,20 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	return nil
 }
 
-// syncRetryAfter is how long the first configuration request may go unanswered before it is sent again.
-const syncRetryAfter = 2 * time.Second
+// How long the initial synchronisation may take. A radio in power-saving light sleep loses what arrives over USB:
+// firmware 2.7.26 does not wake on serial data (src/sleep.cpp). It looks up briefly every 30 s (PowerFSM.cpp
+// SLEEP_TIME), usually too short to answer, and stays awake after ls_secs (Default.h: 5 minutes unless changed).
+const (
+	// syncRetryAfter is how long the first configuration request may go unanswered before it is sent again.
+	syncRetryAfter = 2 * time.Second
+	// syncTimeout is the wait for the first record. It outlasts one 30 s sleep, so that a sleeping radio has
+	// printed sleepMark by then.
+	syncTimeout = 40 * time.Second
+	// sleepingSyncTimeout is that wait for a radio that says it is asleep: the default sleep and a margin.
+	sleepingSyncTimeout = 6 * time.Minute
+	// sleepMark is in the log line a radio prints at each look-up ("Exit light sleep cause: 4").
+	sleepMark = "light sleep"
+)
 
 // configRequest is the want_config frame for a session. On a byte stream it follows 32 START2 bytes, as in the
 // official Python client (meshtastic/stream_interface.py connect), which make the radio's frame parser look for
@@ -227,39 +242,42 @@ func (m *Manager) maintain(g uint64) {
 	defer t.Stop()
 	start := time.Now()
 	last := start
-	asked := false
+	answered := false // the first record (MyNodeInfo) has arrived
 	for now := range t.C {
 		m.mu.Lock()
 		valid := m.generation == g && m.link != nil
 		ready := m.ready
-		// A radio in power-saving light sleep loses what arrives while it sleeps: firmware 2.7.26 does not wake on
-		// serial data (src/sleep.cpp) and wakes only for short moments. Until its first record (MyNodeInfo) arrives,
-		// the same request is sent again every second; a repeat of the same id restarts the same download.
-		// Bluetooth keeps its single request: this was measured on USB serial only.
-		retry := valid && !ready && m.local == 0 && !transport.IsBLE(m.spec.Kind) && now.Sub(start) >= syncRetryAfter
-		var request []byte
-		if retry {
-			request = configRequest(m.spec.Kind, m.nonce)
-			if !asked {
-				m.eventLocked("system", "No answer from the radio yet; asking again (it may be in power-saving sleep)", nil)
-				asked = true
-			}
+		if !answered && m.local != 0 {
+			answered, start = true, now // the download itself is timed from here, however long the radio slept
 		}
 		if m.mta.syncGen == g && m.mta.syncStarted.After(start) {
 			start = m.mta.syncStarted // a resynchronisation restarts the sync timeout
 		}
-		if valid && !ready && now.Sub(start) > 20*time.Second {
+		limit := syncTimeout
+		if answered {
+			limit = resyncTimeout
+		} else if m.asleep {
+			limit = sleepingSyncTimeout
+		}
+		timedOut := !ready && now.Sub(start) > limit
+		// Until the radio answers, the same request is sent again every second; a repeat of the same id restarts the
+		// same download. Bluetooth keeps its single request: this was measured on USB serial only.
+		var request []byte
+		if valid && !ready && !answered && !timedOut && !transport.IsBLE(m.spec.Kind) && now.Sub(start) >= syncRetryAfter {
+			request = configRequest(m.spec.Kind, m.nonce)
+		}
+		if valid && timedOut {
 			m.eventLocked("system", "Meshtastic sync timed out; verify firmware and reconnect", nil)
 		}
 		m.mu.Unlock()
 		if !valid {
 			return
 		}
-		if !ready && now.Sub(start) > 20*time.Second {
+		if timedOut {
 			m.closeGeneration(g)
 			return
 		}
-		if retry && m.write(g, request, true) != nil {
+		if request != nil && m.write(g, request, true) != nil {
 			m.closeLost(g)
 			return
 		}
@@ -273,9 +291,26 @@ func (m *Manager) maintain(g uint64) {
 		}
 	}
 }
+
+// noticeSleepLocked looks for sleepMark in the text a radio prints before it answers. tail carries the end of the
+// previous read, where the mark may have been cut in two.
+func (m *Manager) noticeSleepLocked(tail, data []byte) []byte {
+	if m.asleep || m.local != 0 {
+		return nil
+	}
+	tail = append(tail, data...)
+	if bytes.Contains(tail, []byte(sleepMark)) {
+		m.asleep = true
+		m.eventLocked("system", "The radio is in power-saving sleep; asking again until it wakes", nil)
+		return nil
+	}
+	return tail[max(0, len(tail)-len(sleepMark)+1):]
+}
+
 func (m *Manager) read(l transport.Link, g uint64, protocol string) {
 	buf := make([]byte, 4096)
 	dec := new(mt.Decoder)
+	var tail []byte
 	for {
 		n, e := l.Read(buf)
 		m.mu.Lock()
@@ -287,6 +322,7 @@ func (m *Manager) read(l transport.Link, g uint64, protocol string) {
 			if protocol == "raw" {
 				m.eventLocked("rx", string(buf[:n]), buf[:n])
 			} else {
+				tail = m.noticeSleepLocked(tail, buf[:n])
 				dec.Feed(buf[:n], m.updateLocked)
 			}
 		}
@@ -367,6 +403,7 @@ func (m *Manager) updateLocked(p []byte) {
 	switch u.Type {
 	case "local":
 		m.local = u.Local
+		m.asleep = false
 	case "complete":
 		if u.Nonce == m.nonce && m.local != 0 {
 			m.ready = true
@@ -620,7 +657,7 @@ func (m *Manager) ChatTrackedVerified(to uint32, channel uint8, text, track, pro
 func (m *Manager) Snapshot(after uint64) Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := Snapshot{Network: m.network, HistoryError: m.historyError, Connected: m.link != nil, Spec: m.spec, Events: []Event{}, Cursor: m.seq, Ready: m.ready, Local: m.local, Nodes: []mt.Node{}, Messages: append([]mt.Message{}, m.messages...), ConfigRecords: m.configRecords}
+	s := Snapshot{Network: m.network, HistoryError: m.historyError, Connected: m.link != nil, Spec: m.spec, Events: []Event{}, Cursor: m.seq, Ready: m.ready, Asleep: m.asleep && m.link != nil, Local: m.local, Nodes: []mt.Node{}, Messages: append([]mt.Message{}, m.messages...), ConfigRecords: m.configRecords}
 	if m.core != nil {
 		v := m.core.Snapshot()
 		s.MeshCore = &v

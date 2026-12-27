@@ -42,21 +42,28 @@ with a per-write opt-in. Each write sends the read values of the changed fields 
 server plans it first, and only a write that reboots the radio asks (natively) for reboot confirmation, naming the
 reboot fields, reason and Bluetooth drop (firmware source references stay in the docs and code, never in the UI). Rebooting writes show progress, keep the UI usable and
 are verified after the automatic reconnect; "written, unverified" is shown as a distinct warning. Channels (8 slots)
-and owner names have their own panels. A full encrypted Meshtastic backup (secrets opt-in) previews changes, secret
-changes, skipped fields and a per-section plan, and restores one section at a time. Rebooting writes need automatic
+and owner names have their own panels. The full encrypted backup (secrets opt-in) is on the Maintenance page. Rebooting writes need automatic
 reconnect; a simulator keeps its settings across reconnects only when given a name in Address.
 
-**MeshCore administration** (Configuration page of a synchronized MeshCore radio): capability-gated local panels for
-tuning, automatic contact add, custom sensor variables, radio options (client repeat or path hash mode, one per
-request), read-only diagnostics, advert transmission (zero-hop/flood; adverts include location unless location
-sharing is off), contact detail with reset-path/share and advert-card export (native save dialog). Every write
-sends the radio identity, the value previously read as `expected` and `confirm`, after a native confirmation.
-Remote administration of saved repeaters, room servers and sensors: capabilities with the reason when disabled,
-login (password at most 15 UTF-8 bytes, cleared on submit, never stored or shown), sessions, status, telemetry
-(undecoded records counted), allowlisted settings get/set (set requires a prior get), logout. Remote requests
-can take up to 160 s; they show progress, leave the rest of the UI usable, and a timeout is reported as "no
-response from remote node", never as success. The backup preview lists the new restorable sections, the
-restore-order caveat for client repeat and RF, and what is not restorable.
+**MeshCore settings** (Configuration page of a synchronized MeshCore radio): the same page with panels for tuning,
+automatic contact add, custom sensor variables and radio options (client repeat, path hash mode), gated on what the
+radio supports. Every write sends the radio identity, the value previously read as `expected` and `confirm`.
+
+**Maintenance** (`frontend/src/features/maintenance/`): encrypted backup, comparison and restore of one part at a time
+for both firmwares, and the redacted configuration report. It lists what a backup never restores and keeps the order
+that client repeat and RF need.
+
+**Nodes & map › Contacts** (`features/nodes/`, MeshCore only): approve, dismiss and remove contacts, contact detail with
+reset-path/share and advert-card export (native save dialog), and advert transmission (zero-hop/flood; adverts include
+the location unless location sharing is off). Transmissions and removals need a native confirmation.
+
+**Diagnostics** (`features/diagnostics/`): Device health (battery, signal, traffic and sensors, read only) and Console.
+
+**Remote nodes** (`features/remote/`): administration of saved repeaters, room servers and sensors: capabilities with
+the reason when something is not available, login (password at most 15 UTF-8 bytes, cleared on submit, never stored or
+shown), sessions, status, telemetry (undecoded records counted), allowlisted settings get/set (set requires a prior
+get), passwords, logout. Remote requests can take up to 160 s; they show progress, leave the rest of the UI usable, and
+a timeout is reported as "did not answer", never as success.
 
 **Bluetooth**: the desktop uses the Go-native OS Bluetooth central (`ble-native`, `internal/transport`). The
 Connection panel offers "Bluetooth (native)" with a firmware picker, a scan (1–30 s) with progress and cancel

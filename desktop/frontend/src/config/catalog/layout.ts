@@ -94,6 +94,10 @@ export const meshcoreLayout = createLayout(meshcoreTabs, meshcoreCatalog, {
   vars: 'Custom variables',
 });
 
+/** The heading of one section; a channel slot is named by its number. */
+export const sectionTitle = (layout: ConfigLayout, section: string) =>
+  /^channel\.\d+$/.test(section) ? `Channel ${section.slice(8)}` : layout.panelTitle(section);
+
 /** Modules the radio has but MeshBridge does not edit, with the reason in plain words (backend: metadata.go notes). */
 export const notEditable: readonly { section: string; title: string; reason: string }[] = [
   {

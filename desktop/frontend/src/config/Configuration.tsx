@@ -33,7 +33,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { SearchField } from '../ui/SearchField';
 import { Tabs, tabPanelProps } from '../ui/Tabs';
 import { describeField } from './catalog/present';
-import { tabLabels } from './catalog/layout';
+import { sectionTitle, tabLabels } from './catalog/layout';
 import type { ConfigTab, FieldEntry } from './catalog/types';
 import { applySequence, type ApplyStep } from './apply';
 import type { ConfigModel } from './model';
@@ -70,8 +70,6 @@ export function Configuration({
 }) {
   const { layout, search: index } = model;
   const sectionOfUnit = (unit: string) => unit.slice(model.unitPrefix.length);
-  const unitTitle = (section: string) =>
-    /^channel\.\d+$/.test(section) ? `Channel ${section.slice(8)}` : layout.panelTitle(section);
   const [tab, setTab] = useState<ConfigTab>('general'),
     [module, setModule] = useState(() => layout.tabPanels('modules')[0] ?? '');
   const [query, setQuery] = useState(''),
@@ -208,7 +206,7 @@ export function Configuration({
         units.push(
           model.review({
             unit,
-            title: unitTitle(section),
+            title: sectionTitle(layout, section),
             section: view,
             draft,
             plan,

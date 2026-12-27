@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.30: Maintenance, Remote nodes, Diagnostics and Contacts pages (UX redesign S6)
+- **The Configuration page holds settings only.** What used to follow below it has its own place now: backup, restore and the report are on **Maintenance**; repeaters, room servers and sensors on **Remote nodes**; battery, signal, traffic and sensors under **Diagnostics › Device health** (the console is the tab beside it); contacts and announcements under **Nodes & map › Contacts** (MeshCore only). Ctrl+1–6 open the pages in the order of the sidebar.
+- **Maintenance:** one form creates a backup and one compares and restores it, for both firmwares. The differences are shown in words ("Hop limit 2 → 3") instead of raw field names and data, and each part is restored with its own button. A restore whose result is not known says "Written, unverified", never "restored".
+- **Remote nodes:** a list of the nodes beside the selected one, with the tabs Status, Telemetry, Settings and Access. Settings have plain names, units and an editor that fits; a change that can cut the node off carries a warning. Refusals and timeouts are explained in plain words. You can use the other pages while a node takes its time to answer.
+- **Contacts:** new contacts show their whole key before you save them. Saved contacts are a table; Details opens the route, sharing, export and removal, and leads to Remote nodes for a node that can be administered.
+- **Diagnostics:** readings have names and units, show when they were read, and stay visible when a refresh fails.
+- **Fix:** the number of hops to a contact was wrong when the mesh uses path IDs longer than one byte.
+- **Code:** the three old files `settings.tsx`, `meshcore.tsx` and `meshtastic.tsx` are gone. Each page has a folder under `desktop/frontend/src/features/`, with its wording and rules in small tested modules.
+- **Tests:** 196 frontend tests. The browser suite covers the new pages with accessibility scans in both themes, including wrong passphrases, unknown outcomes and simulated remote nodes. The native smoke drives the new pages.
+- **Not yet:** the Radios, Messages and map pages keep their old layout. The question before a remote change that can cut the node off keeps its old wording. The new pages were tested with simulators only, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.29: device check without PowerShell
 - **The environment check on Windows is fast and starts no other program:** it asks Windows directly (SetupAPI and the Configuration Manager), like the list of serial ports already does. It usually takes about 0.2 s instead of more than a second, and may take up to 20 s on a busy PC. When the old PowerShell query needed more than 20 seconds, the check reported "Could not list devices".
 - **Closing the window always ends the app:** rarely (2 of about 150 test closes), the window stayed open after a close, as if it had not been clicked, because the quit message was lost in the window libraries. MeshBridge now asks again until the shutdown begins, without asking about unsaved changes twice.

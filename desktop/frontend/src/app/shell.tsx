@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { Kbd } from '../ui/Kbd';
 import './shell.css';
 
-/** Pages of the shell (docs/ux/03 §4): the existing views, one page each, in sidebar order. */
+/** Pages of the shell (docs/ux/03 §4) in sidebar order. `aliases` are other words the command palette finds them by. */
 export const pages = [
   {
     id: 'messages',
@@ -17,7 +17,8 @@ export const pages = [
     title: 'Nodes & map',
     icon: 'map',
     group: 'workspace',
-    description: 'Observed nodes, offline map, topology and telemetry for the selected radio.',
+    description: 'Observed nodes, offline map, topology, telemetry and contacts for the selected radio.',
+    aliases: ['contacts', 'announce', 'advert', 'traceroute'],
   },
   {
     id: 'configuration',
@@ -27,11 +28,28 @@ export const pages = [
     description: 'Read and change the selected radio’s settings.',
   },
   {
+    id: 'maintenance',
+    title: 'Maintenance',
+    icon: 'wrench',
+    group: 'workspace',
+    description: 'Back up the selected radio’s settings and bring them back.',
+    aliases: ['backup', 'restore', 'configuration report'],
+  },
+  {
+    id: 'remote',
+    title: 'Remote nodes',
+    icon: 'radio-tower',
+    group: 'workspace',
+    description: 'Look after repeaters, room servers and sensors over the mesh.',
+    aliases: ['remote administration', 'repeater', 'room server', 'log in'],
+  },
+  {
     id: 'diagnostics',
     title: 'Diagnostics',
     icon: 'activity',
     group: 'workspace',
-    description: 'Raw serial console for the selected radio.',
+    description: 'Battery, signal and traffic of the selected radio, and its console.',
+    aliases: ['device health', 'console', 'log', 'battery'],
   },
   {
     id: 'radios',
@@ -46,6 +64,7 @@ export const pages = [
   icon: IconName;
   group: 'workspace' | 'application';
   description: string;
+  aliases?: readonly string[];
 }[];
 export type PageId = (typeof pages)[number]['id'];
 export const pageOf = (id: PageId) => pages.find((p) => p.id === id)!;

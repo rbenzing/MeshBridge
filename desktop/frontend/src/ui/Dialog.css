@@ -70,21 +70,6 @@
 .mb-dialog__footer > .mb-dialog__footer-start {
   margin-right: auto;
 }
-.mb-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 0;
-  font-size: var(--text-sm);
-}
-.mb-facts dt {
-  color: var(--color-text-secondary);
-}
-.mb-facts dd {
-  margin: 0;
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-}
 @media (forced-colors: active) {
   .mb-dialog {
     border: 1px solid CanvasText;

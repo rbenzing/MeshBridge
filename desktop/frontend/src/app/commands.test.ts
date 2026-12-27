@@ -19,7 +19,7 @@ function sources(over: Partial<CommandSources> = {}) {
   const s: CommandSources = {
     pages: [
       { id: 'messages', title: 'Messages', icon: 'message-square', group: 'workspace' },
-      { id: 'nodes', title: 'Nodes & map', icon: 'map', group: 'workspace' },
+      { id: 'nodes', title: 'Nodes & map', icon: 'map', group: 'workspace', aliases: ['contacts'] },
       { id: 'radios', title: 'Radios', icon: 'radio', group: 'application' },
     ],
     radios: [radio('default', true), radio('radio-2')],
@@ -47,6 +47,7 @@ test('Go to lists every page with its location and workspace shortcut', () => {
       ['Radios', 'Application', undefined],
     ],
   );
+  assert.equal(rankCommands(commands, 'contacts')[0].id, 'page:nodes', 'a page is found by its other words');
   goTo[1].run();
   assert.deepEqual(calls, ['page nodes']);
 });

@@ -24,8 +24,12 @@ import {
   UnreadSummary,
 } from './api';
 import { Run, Field, Check, Records, Item, Status, usePoll } from './ui';
-import { SettingsView } from './settings';
-import { ObserveTab } from './observe-tab';
+import { ConfigurationPage } from './config/ConfigurationPage';
+import { Console } from './features/diagnostics/Console';
+import { DiagnosticsPage } from './features/diagnostics/DiagnosticsPage';
+import { MaintenancePage } from './features/maintenance/MaintenancePage';
+import { NodesPage, type NodesTab } from './features/nodes/NodesPage';
+import { RemotePage } from './features/remote/RemotePage';
 import { BleScan, BleProblemNote } from './ble';
 import { loadPreferences, updatePreferences, currentPreferences, type Preferences } from './app/preferences';
 import { clearIfUnchanged } from './app/composer';
@@ -307,6 +311,7 @@ function App({ startupError = '' }: { startupError?: string }) {
             key={active}
             radio={active}
             page={page}
+            onPage={navigate}
             initial={selected}
             profiles={profiles}
             refresh={reload}
@@ -337,6 +342,7 @@ function App({ startupError = '' }: { startupError?: string }) {
 function RadioWorkspace({
   radio,
   page,
+  onPage,
   initial,
   profiles,
   refresh,
@@ -345,6 +351,7 @@ function RadioWorkspace({
 }: {
   radio: string;
   page: PageId;
+  onPage: (p: PageId) => void;
   initial?: Radio;
   profiles: Profile[];
   refresh: () => Promise<void>;
@@ -358,7 +365,9 @@ function RadioWorkspace({
     [ports, setPorts] = useState<Port[]>([]),
     [state, setState] = useState<State>(),
     [logs, setLogs] = useState<Log[]>([]),
-    [pollError, setPollError] = useState('');
+    [pollError, setPollError] = useState(''),
+    [nodesTab, setNodesTab] = useState<NodesTab>('heard'),
+    [remoteNode, setRemoteNode] = useState('');
   const cursor = useRef(0),
     generation = useRef(0),
     requestId = useRef(0),
@@ -589,16 +598,22 @@ function RadioWorkspace({
           {pollError || state?.historyError || state?.meshcore?.historyError || ''}
         </p>
       </section>
-      <div hidden={page !== 'diagnostics'}>
-        <Console
-          radio={radio}
-          logs={logs}
-          clear={() => setLogs([])}
-          enabled={connected && current === 'raw'}
-          run={run}
-          busy={busy}
-        />
-      </div>
+      <DiagnosticsPage
+        radio={radio}
+        protocol={current}
+        state={state}
+        shown={page === 'diagnostics'}
+        console={
+          <Console
+            radio={radio}
+            logs={logs}
+            clear={() => setLogs([])}
+            enabled={connected && current === 'raw'}
+            run={run}
+            busy={busy}
+          />
+        }
+      />
       <div className="page-columns" hidden={page !== 'messages'}>
         <div>
           {current === 'meshtastic' && state ? (
@@ -617,85 +632,43 @@ function RadioWorkspace({
         </div>
       </div>
       <div hidden={page !== 'configuration'}>
-        <SettingsView radio={radio} state={state} protocol={current} run={run} busy={busy} />
+        <ConfigurationPage radio={radio} state={state} protocol={current} />
+      </div>
+      <div hidden={page !== 'maintenance'}>
+        <MaintenancePage
+          key={current}
+          radio={radio}
+          protocol={current}
+          ready={!!state?.ready}
+          maxChannels={state?.meshcore?.device.maxChannels ?? 0}
+        />
+      </div>
+      <div hidden={page !== 'remote'}>
+        <RemotePage
+          radio={radio}
+          protocol={current}
+          core={current === 'meshcore' && state?.ready ? state.meshcore : undefined}
+          selected={remoteNode}
+          onSelect={setRemoteNode}
+          onContacts={() => {
+            setNodesTab('contacts');
+            onPage('nodes');
+          }}
+        />
       </div>
       {page === 'nodes' && (
-        <ObserveTab
+        <NodesPage
           radio={radio}
-          local={state?.local}
-          coreKey={state?.meshcore?.self?.key}
-          protocol={state?.spec?.protocol}
+          state={state}
+          tab={nodesTab}
+          onTab={setNodesTab}
+          onAdminister={(key) => {
+            setRemoteNode(key);
+            onPage('remote');
+          }}
         />
       )}
     </>
-  );
-}
-
-function Console({
-  radio,
-  logs,
-  clear,
-  enabled,
-  run,
-  busy,
-}: {
-  radio: string;
-  logs: Log[];
-  clear: () => void;
-  enabled: boolean;
-  run: Run;
-  busy: boolean;
-}) {
-  const [hex, setHex] = useState(false),
-    [hexSend, setHexSend] = useState(false),
-    [newline, setNewline] = useState(false),
-    [text, setText] = useState(''),
-    [status, setStatus] = useState('');
-  const ref = useRef<HTMLPreElement>(null);
-  const output = logs.map((l) => `${l.time} [${l.kind.toUpperCase()}] ${hex && l.hex ? l.hex : l.text}`).join('\n');
-  useEffect(() => {
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [output]);
-  return (
-    <section aria-labelledby="console-title">
-      <h2 id="console-title">Raw console</h2>
-      <div className="toolbar">
-        <Check label="Hex view" value={hex} onChange={setHex} />
-        <button onClick={clear}>Clear view</button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              setStatus('');
-              setStatus((await save('console', output)) ? 'Console log exported' : 'Export cancelled');
-            })
-          }
-        >
-          Export log
-        </button>
-      </div>
-      <Status>{status}</Status>
-      <pre ref={ref} tabIndex={0} role="log" aria-label="Radio console">
-        {output}
-      </pre>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const sent = text;
-          run(async () => {
-            await api('send', radio, { text: sent + (newline ? (hexSend ? ' 0a' : '\n') : ''), hex: hexSend });
-            setText(clearIfUnchanged(sent));
-          });
-        }}
-      >
-        <Field label="Input">
-          <textarea rows={3} maxLength={4096} value={text} onChange={(e) => setText(e.target.value)} />
-        </Field>
-        <Check label="Hex input" value={hexSend} onChange={setHexSend} />
-        <Check label="Append LF" value={newline} onChange={setNewline} />
-        <button disabled={busy || !enabled}>Send</button>
-      </form>
-    </section>
   );
 }
 

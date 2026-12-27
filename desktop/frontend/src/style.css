@@ -212,27 +212,6 @@ p.error:empty {
 .record button {
   margin: 4px 8px 0 0;
 }
-.record-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 12px;
-}
-.record-body {
-  flex: 1;
-  min-width: 0;
-}
-.record-body > p {
-  margin: 0;
-}
-.record-actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.record-actions button {
-  margin: 0;
-}
 /* Delivery states: never style an unconfirmed (e.g. implicit relay) ACK like a confirmed delivery. */
 .status-delivered {
   color: var(--color-success);
@@ -289,8 +268,7 @@ section progress {
   font-weight: var(--weight-semibold);
 }
 /* Callouts: semantic background, a border of the semantic colour, title in that colour, body in text colour. */
-.ble-problem,
-.warning {
+.ble-problem {
   border: 1px solid color-mix(in srgb, var(--color-danger) 45%, transparent);
   background: var(--color-danger-bg);
   border-radius: var(--radius-md);
@@ -301,54 +279,15 @@ section progress {
 .ble-problem strong {
   color: var(--color-danger);
 }
-.ble-problem p,
-.warning p {
+.ble-problem p {
   margin: 4px 0 0;
   color: var(--color-text);
-}
-.warning {
-  border-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
-  background: var(--color-warning-bg);
-}
-.warning strong {
-  color: var(--color-warning);
-}
-.remote-reason {
-  color: var(--color-warning);
 }
 details summary {
   cursor: pointer;
   margin: 12px 0;
   color: var(--color-text);
 }
-.mt-fields {
-  display: grid;
-  gap: 0;
-  width: 100%;
-}
-.field-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: end;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.field-type {
-  color: var(--color-text-tertiary);
-  font-size: var(--text-xs);
-}
-.field-read-only,
-.field-unsupported {
-  color: var(--color-text-secondary);
-}
-.field-unsupported span:first-child::after {
-  content: ' (not editable in MeshBridge)';
-}
-.field-secret code {
-  color: var(--color-warning);
-}
-
 /* Shared observation views inside the desktop only (the browser host keeps observe.css as is). Their fixed colours
    are mapped to the tokens so both themes stay legible (04 §4). */
 #root .obs-tabs {

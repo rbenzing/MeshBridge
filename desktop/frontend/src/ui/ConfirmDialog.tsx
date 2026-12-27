@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
+import { FactList } from './FactList';
 
 /**
  * Confirmation (04 §5.13, tier 2: transmit, delete local data, remove radio, remote setting change, include secrets).
@@ -45,16 +46,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      {facts.length > 0 && (
-        <dl className="mb-facts">
-          {facts.map(([k, v]) => (
-            <React.Fragment key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </React.Fragment>
-          ))}
-        </dl>
-      )}
+      {facts.length > 0 && <FactList facts={facts.map(([label, value]) => ({ label, value }))} />}
     </Dialog>
   );
 }

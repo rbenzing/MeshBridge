@@ -6,7 +6,13 @@ import type { ThemePreference } from './theme.ts';
 import { radioSummary } from './radios.ts';
 import { meshcoreSearch, meshtasticSearch, type SettingsSearch } from '../config/search.ts';
 
-type PageInfo = { id: string; title: string; icon: IconName; group: 'workspace' | 'application' };
+type PageInfo = {
+  id: string;
+  title: string;
+  icon: IconName;
+  group: 'workspace' | 'application';
+  aliases?: readonly string[];
+};
 export type CommandSources = {
   pages: readonly PageInfo[];
   radios: Radio[];
@@ -42,6 +48,7 @@ export function buildCommands(s: CommandSources): Command[] {
       label: p.title,
       icon: p.icon,
       location: p.group === 'workspace' ? 'Selected radio' : 'Application',
+      aliases: p.aliases && [...p.aliases],
       shortcut: i >= 0 && i < 9 ? `Ctrl+${i + 1}` : undefined,
       run: () => s.onPage(p.id),
     };

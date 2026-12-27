@@ -102,11 +102,14 @@ export function errorField(e: string, paths: readonly string[]): string | undefi
 
 // Bridge long-route timeout is 160 s plus transport slack (docs/MESHCORE.md "Timeouts").
 export const remoteTimeoutSeconds = 160;
-/** Remote replies can time out; the outcome is then unknown and must never read as success. */
+/** Remote failures in plain words. Replies can time out; the outcome is then unknown and must never read as success. */
 export function remoteError(error: string) {
-  return /no response from remote node|timed out|timeout|deadline/i.test(error)
-    ? `No response from remote node (timed out). The outcome is unknown; refresh before retrying. (${error})`
-    : error;
+  if (/no response from remote node|timed out|timeout|deadline/i.test(error))
+    return 'The node did not answer in time. It may or may not have acted on the request, so read it again before you retry.';
+  if (error.includes('remote node rejected the login')) return 'The node refused the login. Check the password.';
+  if (isStale(error))
+    return 'This setting changed on the node after you read it. Read it again, then make your change.';
+  return error;
 }
 
 export type BleProblem = { title: string; help: string };

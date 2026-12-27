@@ -562,3 +562,18 @@ for the words. Points that are easy to miss:
 Deviations from 05 §1.7: deleting a channel is a switch in the slot's panel and part of the review; the clock is an
 action with a native confirmation; the Security tab waits for the device PIN (0.8). The other MeshCore panels (contacts,
 diagnostics, telemetry, adverts, remote administration, backup) stay below the page until their work packages.
+
+S6 continues with WP-6, WP-7, the device-health part of WP-8 and the Contacts tab of WP-3 (0.6.30), which empties the
+space below the Configuration page: `features/maintenance`, `features/remote`, `features/diagnostics`, `features/nodes`
+and what they share directly in `features/` (`useReading`, `ReadingPanel`, `ActionStatus`, `format`). `settings.tsx`,
+`meshcore.tsx` and `meshtastic.tsx` are deleted. Points that are easy to miss:
+- Device health and Contacts read through `coreRequest`, so they wait their turn like the settings do. Remote requests
+  do not: they can take minutes and must not hold up the rest of the page.
+- A restore is followed by a new comparison. Only that comparison removes a "Written, unverified" notice.
+- `style.css` still wraps every `form`; a form that stacks its fields must switch that off, or the browser reserves the
+  height of the unwrapped fields.
+Deviations: remote settings are read and changed one at a time, not as drafts with a review, because each is its own
+request over the air; so `config/units/remote.ts` was not created. The native confirmations, including `STRAND RISK`,
+stay until S8 replaces `Confirm`. Maintenance has no tab row while backup and the report are all it holds. The pages are
+always in the sidebar and say what they need when the selected radio does not offer it. Open in S6: WP-1, WP-2, the rest
+of WP-3, Activity, Settings and Help of WP-8, and WP-9.

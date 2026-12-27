@@ -6,6 +6,7 @@ import functools, http.server, json, os, re, signal, subprocess, sys, tempfile, 
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from e2e.harness import axe_source  # noqa: E402
+from urllib.error import HTTPError
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, ProxyHandler
 from playwright.sync_api import sync_playwright, expect
@@ -44,14 +45,15 @@ def run_axe(page,view):
     assert not found,(view,found)
     print(f'axe {page.evaluate("() => axe.version")}: no serious/critical violations in {view}')
 
-# Test binding shim: Request goes to the real Go host; native dialogs are unavailable or accept; preferences are held
-# in the page (first run: '{}'); the close guard is recorded. Browser dialogs must never appear. window.testDelay
+# Test binding shim: Request goes to the real Go host; native dialogs accept; preferences are held
+# in the page (first run: '{}'); the close guard, questions and exports are recorded, and window.testBackup is the file
+# the open dialog returns. Browser dialogs must never appear. window.testDelay
 # ({route: ms}) holds a route's response back after the host answered, to reproduce a slow round trip; window.testFail
 # ({route: error}) loses the answer: the host did the work, the page gets the error.
-SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v=>{if(window.testFail?.[a[0]])throw Error(window.testFail[a[0]]);return v}).then(v=>window.testDelay?.[a[0]]?new Promise(r=>setTimeout(()=>r(v),window.testDelay[a[0]])):v),Export:()=>Promise.reject(Error('native export not tested')),
- OpenBackup:()=>Promise.reject(Error('native open not tested')),Confirm:()=>Promise.resolve(true),SetUnreadTitle:()=>Promise.resolve(),
+SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v=>{if(window.testFail?.[a[0]])throw Error(window.testFail[a[0]]);return v}).then(v=>window.testDelay?.[a[0]]?new Promise(r=>setTimeout(()=>r(v),window.testDelay[a[0]])):v),Export:(kind,text)=>{window.testExports.push([kind,text]);return Promise.resolve(true)},
+ OpenBackup:()=>Promise.resolve(window.testBackup),Confirm:m=>{window.testPrompts.push(m);return Promise.resolve(true)},SetUnreadTitle:()=>Promise.resolve(),
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
- SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs=%s;"""
+ SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs=%s;window.testPrompts=[];window.testExports=[];window.testBackup='';"""
 
 def shim(prefs='{}'):return SHIM%json.dumps(prefs)
 
@@ -93,7 +95,8 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     assert prefs['lastRadio']=='default' and prefs['lastByRadio']['second']=={'page':'messages','tab':''} and prefs['lastByRadio']['default']=={'page':'radios','tab':''},prefs
     # Ctrl+1…4 open the workspace pages in sidebar order.
     page.keyboard.press('Control+2');current('Nodes & map')
-    page.keyboard.press('Control+4');current('Diagnostics')
+    page.keyboard.press('Control+4');current('Maintenance')
+    page.keyboard.press('Control+5');current('Remote nodes');page.keyboard.press('Control+6');current('Diagnostics')
     # Command palette: pages, radios and actions; Esc closes.
     palette=page.get_by_role('dialog',name='Command palette')
     page.keyboard.press('Control+k');expect(palette).to_be_visible()
@@ -288,10 +291,146 @@ def check_meshcore_configuration(page,go,trigger,active,bridge):
     expect(box('Name')).to_have_value('Maybe renamed');expect(footer).to_have_text('No unsaved changes')
     # The page and that warning stay when the connection ends.
     bridge('disconnect','core','{}');expect(page.locator('#status')).not_to_have_text('Connected')
-    expect(cfg.get_by_text('Written, unverified')).to_be_visible();expect(page.get_by_role('heading',name='Contact administration')).to_have_count(0)
+    expect(cfg.get_by_text('Written, unverified')).to_be_visible()
+    # The other pages say what is missing instead of showing controls that cannot work.
+    go('Remote nodes');expect(page.get_by_text('Connect a MeshCore radio')).to_be_visible()
+    go('Diagnostics');expect(page.get_by_text('No radio to check')).to_be_visible()
+    go('Maintenance');expect(page.get_by_role('button',name='Create backup…')).to_have_attribute('aria-disabled','true')
     go('Radios');page.get_by_role('button',name='Connect',exact=True).click();expect(page.locator('#status')).to_have_text('Connected');go('Configuration')
     cfg.get_by_role('button',name='Read again').click();expect(cfg.get_by_text('Written, unverified')).to_have_count(0)
     print('MeshCore configuration: order of writes, unknown outcome, lost connection, channels and search: PASS')
+
+def fresh(page):
+    """Forgets the questions and exports recorded so far."""
+    page.evaluate('()=>{window.testPrompts=[];window.testExports=[]}')
+
+def both_themes(page,view):
+    for scheme in ('dark','light'):
+        themed(page,scheme);run_axe(page,f'React desktop UI ({view}, {scheme} theme)')
+
+def check_maintenance(page,go,switch_to,bridge):
+    """S6 Maintenance: a backup made, compared and restored through the page for both firmwares, a wrong passphrase, and
+    an outcome nobody knows. Differences are in words, never raw field names or JSON."""
+    panel=lambda name:page.locator('.mb-panel').filter(has=page.get_by_role('heading',name=name,exact=True))
+    create,restore=panel('Create a backup'),panel('Restore a backup');secret='browser-smoke-passphrase-3'
+    differences=restore.get_by_role('list',name='Differences')
+    def backup(options=lambda:None):
+        fresh(page);button=create.get_by_role('button',name='Create backup…')
+        create.get_by_label('Backup passphrase').fill('too short');expect(button).to_have_attribute('aria-disabled','true')
+        create.get_by_label('Backup passphrase').fill(secret);options();button.click();expect(create.get_by_text('Backup saved.')).to_be_visible()
+        expect(create.get_by_label('Backup passphrase')).to_have_value('')
+        page.evaluate('()=>{window.testBackup=JSON.parse(window.testExports[0][1]).bundle}')
+    def compare(passphrase=secret):
+        restore.get_by_role('button',name='Choose backup file…').click();expect(restore.get_by_text('Backup file chosen.')).to_be_visible()
+        restore.get_by_label('Passphrase of the backup').fill(passphrase);restore.get_by_role('button',name='Show differences').click()
+    prompts=lambda:page.evaluate('window.testPrompts')
+    switch_to('second');go('Maintenance')
+    backup(lambda:create.get_by_label('Include keys and passwords').check());assert 'Include channel keys' in prompts()[0]
+    compare('browser-smoke-passphrase-X');expect(restore.get_by_text('The passphrase is wrong, or the file is damaged.')).to_be_visible()
+    compare();expect(restore.get_by_text('The radio already has these settings.')).to_be_visible()
+    lora=json.loads(bridge('meshtastic/section?section=config.lora','second',''))
+    before={f['path']:f['value'] for f in lora['fields']}['hop_limit'];changed=2 if before!=2 else 4
+    request={'local':lora['local'],'section':'config.lora','revision':lora['revision'],'expected':{'hop_limit':before},'changes':{'hop_limit':changed}}
+    bridge('meshtastic/section/set','second',json.dumps({**request,'confirm':True}))
+    restore.get_by_role('button',name='Show differences').click();row=differences.get_by_role('listitem').filter(has_text='LoRa radio')
+    expect(row).to_contain_text('Hop limit');expect(row).to_contain_text(f'{changed} → {before}');both_themes(page,'Maintenance, Meshtastic')
+    assert not re.search(r'hop_limit|config\.|settings\.|[{}]',restore.inner_text()),restore.inner_text()
+    fresh(page);row.get_by_role('button',name='Restore LoRa radio').click();expect(restore.get_by_text('LoRa radio was restored and checked.')).to_be_visible()
+    expect(restore.get_by_text('The radio already has these settings.')).to_be_visible();assert f'Hop limit: {changed} → {before}' in prompts()[0],prompts()
+    panel('Configuration report').get_by_role('button',name='Export configuration report…').click();expect(page.get_by_text('Report saved.')).to_be_visible()
+    # MeshCore: a restore whose answer is lost must not read as done, nor as nothing happened.
+    switch_to('core');go('Maintenance')
+    backup(lambda:create.get_by_label('Channels in the backup').select_option('all'));assert 'every channel key' in prompts()[0]
+    device=json.loads(bridge('meshcore/device','core',''))
+    def rename(old,new):bridge('meshcore/device/set','core',json.dumps({'identity':device['self']['key'],'expectedName':old,'name':new,'syncClock':False,'confirm':True}))
+    name=device['self']['name'];rename(name,'Renamed elsewhere');compare()
+    row=differences.get_by_role('listitem').filter(has_text='Name');expect(row).to_contain_text(f'Renamed elsewhere → {name}');both_themes(page,'Maintenance, MeshCore')
+    page.evaluate("window.testFail={'settings/restore':'restore not verified; read live settings before retrying: MeshCore response timeout; reconnect to avoid mismatched replies'}")
+    row.get_by_role('button',name='Restore Name').click();expect(restore.get_by_text('Written, unverified')).to_be_visible()
+    expect(restore.get_by_text('The differences could not be read again')).to_be_visible();expect(restore.get_by_text('was restored and checked')).to_have_count(0)
+    page.evaluate("window.testFail={}");restore.get_by_role('button',name='Show differences').click()
+    expect(restore.get_by_text('The radio already has these settings.')).to_be_visible();expect(restore.get_by_text('Written, unverified')).to_have_count(0)
+    print('Maintenance: backup, differences in words, restore, wrong passphrase and unknown outcome for both firmwares: PASS')
+
+def check_health_and_contacts(page,go,switch_to,bridge):
+    """S6 Diagnostics and Contacts: readings with their time, the console kept behind its tab, and contact decisions."""
+    switch_to('second');go('Diagnostics');expect(page.get_by_role('tab',name='Device health')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_role('heading',name='Radio',exact=True)).to_be_visible();expect(page.get_by_label('Radio console')).to_be_hidden()
+    switch_to('core');go('Diagnostics');expect(page.get_by_text('Battery',exact=True)).to_be_visible();expect(page.get_by_text('21.5 °C')).to_be_visible()
+    expect(page.get_by_text(re.compile('^Read \\d'))).to_have_count(2);both_themes(page,'Device health')
+    page.evaluate("window.testFail={'meshcore/diagnostics':'MeshCore client is busy'}");page.get_by_role('button',name='Refresh Radio').click()
+    expect(page.get_by_text('MeshCore client is busy')).to_be_visible();expect(page.get_by_text('Battery',exact=True)).to_be_visible()
+    page.evaluate("window.testFail={}");page.get_by_role('button',name='Refresh Radio').click();expect(page.get_by_text('MeshCore client is busy')).to_have_count(0)
+    page.get_by_role('tab',name='Console').click();expect(page.get_by_label('Radio console')).to_be_visible()
+    # Contacts exist only on MeshCore radios.
+    switch_to('second');go('Nodes & map');expect(page.locator('.obs-root')).to_be_visible();expect(page.get_by_role('tab',name='Contacts')).to_have_count(0)
+    # New contacts wait only when the radio is told to ask.
+    device=json.loads(bridge('meshcore/device','core',''))['self']
+    if not device['policy']['manualContacts']:
+        bridge('meshcore/device/set','core',json.dumps({'identity':device['key'],'expectedName':device['name'],'name':'','syncClock':False,'confirm':True,'expectedPolicy':device['policy'],'policy':{**device['policy'],'manualContacts':1}}))
+    switch_to('core');go('Nodes & map');page.get_by_role('tab',name='Contacts').click()
+    waiting=page.get_by_role('list',name='New contacts');expect(waiting).to_contain_text('Demo pending')
+    assert re.search(r'\b[0-9a-f]{64}\b',waiting.inner_text()),'the whole key is shown before a contact is saved'
+    both_themes(page,'Contacts');fresh(page);waiting.get_by_role('button',name='Save Demo pending').click()
+    saved=page.get_by_role('region',name='Saved contacts');expect(saved).to_contain_text('Demo pending');expect(page.get_by_text('Nobody is waiting.',exact=False)).to_be_visible()
+    assert re.search('[0-9a-f]{64}',page.evaluate('window.testPrompts[0]')),'the question names the key'
+    saved.get_by_role('button',name='Details of Demo peer').click();slide=page.locator('.mb-slideout')
+    expect(slide.get_by_text('Reading…')).to_have_count(0);both_themes(page,'contact details')
+    slide.get_by_role('button',name='Reset route').click();expect(slide.get_by_text('The route was reset.')).to_be_visible()
+    slide.get_by_role('button',name='Export contact card…').click();expect(slide.get_by_text('The contact card was saved.')).to_be_visible()
+    slide.get_by_role('button',name='Close',exact=True).click();expect(slide).to_have_count(0)
+    page.get_by_role('button',name='Announce nearby').click();expect(page.get_by_text('Sent to radios nearby.',exact=False)).to_be_visible()
+    assert 'location sharing' in page.evaluate('window.testPrompts.at(-1)')
+    saved.get_by_role('button',name='Details of Demo pending').click();slide.get_by_role('button',name='Remove contact').click()
+    expect(slide).to_have_count(0);expect(saved).not_to_contain_text('Demo pending');expect(page.get_by_text('Demo pending was removed.')).to_be_visible()
+    go('Remote nodes');expect(page.get_by_text('No repeaters, room servers or sensors')).to_be_visible()
+    page.get_by_role('button',name='Open contacts').click();expect(saved).to_be_visible()
+    print('Diagnostics and Contacts: readings, failed refresh, decisions, details and announcement: PASS')
+
+def check_remote_nodes(page,go,switch_to):
+    """S6 Remote nodes against the simulated ones of desktop/cmd/remotesim: opened from a contact, refused and accepted
+    login, readings, a checked change, a change that can cut the node off, and passwords that never stay in the page."""
+    switch_to('remote');go('Nodes & map');page.get_by_role('tab',name='Contacts').click()
+    page.get_by_role('button',name='Details of Sim repeater').click();page.get_by_role('button',name='Administer this node').click()
+    nodes=page.get_by_role('navigation',name='Remote nodes');expect(nodes.locator('[aria-current]')).to_contain_text('Sim repeater')
+    node=page.locator('.remote .mb-panel');password=node.get_by_label('Password',exact=True);login=node.get_by_role('button',name='Log in',exact=True)
+    password.fill('é'*8);expect(login).to_have_attribute('aria-disabled','true');both_themes(page,'Remote nodes, login')
+    password.fill('wrong');login.click();expect(password).to_have_value('');expect(node.get_by_text('The node refused the login.',exact=False)).to_be_visible(timeout=60000)
+    password.fill('sim-admin');login.click();expect(node.get_by_text('Logged in to Sim repeater as admin.')).to_be_visible(timeout=60000)
+    expect(nodes.locator('[aria-current]')).to_contain_text('logged in, admin')
+    node.get_by_role('button',name='Ask for status').click();expect(node.get_by_text('Running for')).to_be_visible(timeout=60000);both_themes(page,'Remote nodes, status')
+    node.get_by_role('tab',name='Telemetry').click();node.get_by_role('button',name='Ask for telemetry').click();expect(node.get_by_text('Voltage')).to_be_visible(timeout=60000)
+    node.get_by_role('tab',name='Settings').click();setting=node.get_by_label('Setting',exact=True);read=node.get_by_role('button',name='Read from the node')
+    apply=node.get_by_role('button',name='Apply to the node…')
+    setting.select_option(label='Advert interval, nearby');read.click();expect(node.get_by_text('On the node: 120 min')).to_be_visible(timeout=60000)
+    value=node.get_by_role('textbox',name='New value');value.fill('61');expect(node.locator('.mb-field__error')).to_have_text('Use a multiple of 2.');expect(apply).to_have_attribute('aria-disabled','true')
+    fresh(page);value.fill('240');apply.click();expect(node.get_by_text('“Advert interval, nearby” is now 240 min, checked on the node.')).to_be_visible(timeout=60000)
+    assert page.evaluate('window.testPrompts')==['Change “Advert interval, nearby” of Sim repeater from 120 min to 240 min?']
+    setting.select_option(label='Radio settings');expect(node.get_by_text('This change can cut the node off')).to_be_visible();read.click()
+    expect(node.get_by_role('textbox',name='Frequency (MHz)')).to_be_visible(timeout=60000);node.get_by_label('Coding rate').select_option('6')
+    parts=page.locator('.remote__parts').bounding_box();assert parts['height']<100,('the radio fields are stretched apart',parts)
+    both_themes(page,'Remote nodes, radio settings')
+    fresh(page);apply.click();expect(node.get_by_text('It takes effect when the node restarts.',exact=False)).to_be_visible(timeout=60000)
+    asked=page.evaluate('window.testPrompts');assert len(asked)==2 and 'STRAND RISK' in asked[1],asked
+    node.get_by_role('tab',name='Access').click();node.get_by_label('Password to set').select_option('read-only');node.get_by_label('New password').fill('browser-ro-pw')
+    both_themes(page,'Remote nodes, access');node.get_by_role('button',name='Set password…').click();expect(node.get_by_label('New password')).to_have_value('')
+    expect(node.get_by_text('The read-only password was set.')).to_be_visible(timeout=60000)
+    assert 'browser-ro-pw' not in page.content() and 'sim-admin' not in page.content(),'a password stayed in the page'
+    node.get_by_role('button',name='Log out').click();expect(node.get_by_text('Logged out.')).to_be_visible(timeout=60000);expect(password).to_be_visible()
+    # One node at a time, but the rest of the app stays usable while a request is under way.
+    page.evaluate("window.testDelay={'meshcore/remote/login':4000}");password.fill('sim-admin');login.click();expect(node.get_by_role('progressbar')).to_be_visible()
+    expect(nodes.get_by_role('button').filter(has_text='Sim room')).to_have_attribute('aria-disabled','true');go('Configuration')
+    expect(page.get_by_role('heading',name='Name',exact=True)).to_be_visible();go('Remote nodes');expect(node.get_by_text('Logged in to Sim repeater as admin.')).to_be_visible(timeout=60000)
+    page.evaluate("window.testDelay={}")
+    print('Remote nodes: login, readings, checked change, strand risk, passwords and concurrency: PASS')
+
+def start_remotesim(tmp,url):
+    """Adds the radio "remote" with simulated remote nodes to the running host; it stays until its input closes."""
+    exe=Path(tmp)/('remotesim.exe' if os.name=='nt' else 'remotesim')
+    subprocess.run(['go','build','-tags','meshbridge_native_smoke','-o',str(exe),'./cmd/remotesim'],cwd=Path(__file__).resolve().parents[1]/'desktop',check=True)
+    p=subprocess.Popen([str(exe),'-url',url,'-radio','remote'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    line=p.stdout.readline();assert line.strip()=='ready','remotesim did not start'
+    return p
 
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
@@ -429,6 +568,7 @@ assert (assets/'app.js').is_file(), 'build React assets first'
 opener = build_opener(ProxyHandler({}))
 with tempfile.TemporaryDirectory() as tmp:
     kw={'creationflags':subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=='nt' else {}
+    remote=None
     p=subprocess.Popen([exe,'-no-browser','-profiles',str(Path(tmp)/'profiles.json')],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,**kw)
     web=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(assets)))
     thread=threading.Thread(target=web.serve_forever,daemon=True);thread.start()
@@ -437,14 +577,16 @@ with tempfile.TemporaryDirectory() as tmp:
         u=urlsplit(line.split('Local session: ',1)[1].strip())
         def bridge(route,radio,body):
             request=Request(f'http://{u.netloc}/api/{route}'+('&' if '?' in route else '?')+urlencode({'radio':radio}),data=body.encode() if body else None,headers={'Authorization':'Bearer '+u.fragment,'Content-Type':'application/json'})
-            with opener.open(request,timeout=20) as r:return r.read().decode()
+            try:
+                with opener.open(request,timeout=20) as r:return r.read().decode()
+            except HTTPError as e:raise RuntimeError(e.read().decode().strip()) from None  # the backend's own text, as Wails passes it on
         with sync_playwright() as pw:
             browser=pw.chromium.launch()
             page=browser.new_page(bypass_csp=True);page.set_default_timeout(20000)
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.expose_function('testBridge',bridge)
-            # Native dialogs (Export/OpenBackup/Confirm) are exercised only by the WebView2 smoke; here every
-            # confirmation is accepted and file dialogs are unavailable. Browser dialogs must never appear.
+            # The native dialogs themselves are exercised only by the WebView2 smoke; here every one accepts.
+            # Browser dialogs must never appear.
             page.add_init_script(shim())
             page.on('dialog',lambda d:(errors.append('unexpected browser dialog: '+d.message),d.dismiss()))
             page.goto(f'http://127.0.0.1:{web.server_port}/')
@@ -505,7 +647,9 @@ with tempfile.TemporaryDirectory() as tmp:
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions)
-            check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge);switch_to('default')
+            check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge)
+            check_maintenance(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
+            remote=start_remotesim(tmp,line.split('Local session: ',1)[1].strip());check_remote_nodes(page,go,switch_to);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.
             for scheme in ('dark','light'):
@@ -533,6 +677,10 @@ with tempfile.TemporaryDirectory() as tmp:
             browser.close()
         print('React frontend + browser host native-BLE, MeshCore and Meshtastic administration + real Go backend smoke: PASS (test binding, not Wails)')
     finally:
+        if remote:
+            remote.stdin.close()
+            try:remote.wait(timeout=10)
+            except subprocess.TimeoutExpired:remote.kill();remote.wait()
         web.shutdown();web.server_close();thread.join(timeout=3)
         if p.poll() is None:
             try:p.send_signal(signal.CTRL_BREAK_EVENT if os.name=='nt' else signal.SIGINT);p.wait(timeout=10)

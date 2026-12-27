@@ -38,15 +38,13 @@ test('needsKey matches both one-byte-key refusals', () => {
   assert.equal(needsKey('settings.psk must be exactly 0, 1, 16, 32 bytes (got 3)'), false);
 });
 
-test('remoteError marks timeouts as unknown outcomes and passes other errors through', () => {
-  const e = 'no response from remote node before timeout'; // internal/protocol/meshcore/remote.go
-  assert.equal(
-    remoteError(e),
-    `No response from remote node (timed out). The outcome is unknown; refresh before retrying. (${e})`,
-  );
-  for (const t of ['context deadline exceeded', 'request timed out', 'Timeout'])
-    assert.match(remoteError(t), /^No response from remote node/);
-  assert.equal(remoteError('remote node rejected the login'), 'remote node rejected the login');
+test('remoteError marks timeouts as unknown outcomes and puts common refusals in plain words', () => {
+  // The first text is internal/protocol/meshcore/remote.go errRemoteTimeout.
+  for (const t of ['no response from remote node before timeout', 'context deadline exceeded', 'Timeout'])
+    assert.match(remoteError(t), /did not answer in time. It may or may not have acted/, t);
+  assert.match(remoteError('remote node rejected the login'), /refused the login/);
+  assert.match(remoteError('remote setting changed; refresh before editing'), /changed on the node after you read it/);
+  assert.equal(remoteError('remote node rejected the setting'), 'remote node rejected the setting');
   assert.equal(remoteTimeoutSeconds, 160);
 });
 

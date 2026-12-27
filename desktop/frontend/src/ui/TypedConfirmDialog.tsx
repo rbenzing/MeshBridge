@@ -2,6 +2,7 @@ import React, { useId, useRef, useState } from 'react';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
 import { Banner } from './Banner';
+import { FactList } from './FactList';
 import { TextField } from './TextField';
 import { FieldError } from './Field';
 import './TypedConfirmDialog.css';
@@ -77,14 +78,7 @@ export function TypedConfirmDialog({
           ))}
         </ul>
       </Banner>
-      <dl className="mb-facts">
-        {target.map(([k, v]) => (
-          <React.Fragment key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </React.Fragment>
-        ))}
-      </dl>
+      <FactList facts={target.map(([label, value]) => ({ label, value }))} />
       {/* Enter never confirms: the destructive action needs the button (04 §5.13 default is Cancel). */}
       <form className="mb-typed-confirm" onSubmit={(e) => e.preventDefault()}>
         <label htmlFor={`${id}-input`} className="mb-typed-confirm__label">

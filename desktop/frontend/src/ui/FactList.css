@@ -1,0 +1,31 @@
+.mb-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+/* Each pair has its own box, which only matters when the list flows into columns. */
+.mb-facts > div {
+  display: contents;
+}
+.mb-facts[data-columns] {
+  display: block;
+  columns: 2 300px;
+  column-gap: var(--space-6);
+}
+.mb-facts[data-columns] > div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 16px;
+  padding-bottom: 4px;
+  break-inside: avoid;
+}
+.mb-facts dt {
+  color: var(--color-text-secondary);
+}
+.mb-facts dd {
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}

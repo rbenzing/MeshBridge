@@ -29,10 +29,10 @@ const needs = (version: number, min: number) =>
   version >= min
     ? undefined
     : `Needs newer firmware: companion protocol ${min} or later. This radio has protocol ${version}.`;
-/** The local administration routes also refuse protocol versions MeshBridge has not been checked with. */
-const adminGate = (caps: CoreCapabilities, ok: boolean, min: number) =>
+/** Why a companion does not offer something; undefined when it does. Unchecked protocol versions are refused too. */
+export const adminGate = (caps: CoreCapabilities, ok: boolean, min: number) =>
   !caps.known
-    ? `MeshBridge has not been checked with this radio’s firmware (companion protocol ${caps.version}), so it does not change these settings.`
+    ? `MeshBridge has not been checked with this radio’s firmware (companion protocol ${caps.version}), so this is not available.`
     : ok
       ? undefined
       : needs(caps.version, min);
@@ -173,6 +173,46 @@ const channelSection = (local: string, v: CoreChannel) =>
     { revision: v.revision },
   );
 export const channelUsed = (v: CoreChannel) => v.name !== '' || v.keyConfigured;
+
+/** The settings of a MeshCore backup or of the radio beside it (internal/radios/settings_backup.go localSettings). */
+export type CoreSettings = {
+  identity?: string;
+  version?: number;
+  name?: string;
+  position?: DeviceSettings['position'];
+  policy?: DevicePolicy;
+  rf?: RFSettings;
+  tuning?: CoreTuning;
+  autoAdd?: AutoAdd;
+  radioOptions?: Partial<RadioOptions>;
+  customVars?: CustomVar[];
+  /** One chosen slot, or all of them. Keys are never part of a preview. */
+  channel?: { index: number; name: string; keyConfigured: boolean };
+  channels?: { index: number; name: string; keyConfigured: boolean }[];
+};
+/** One section of such settings in the shape a read has; undefined when they do not hold it. */
+export function sectionOfSettings(section: string, v: CoreSettings): SettingsSection | undefined {
+  const local = v.identity ?? '',
+    index = channelIndex(section);
+  if (index !== undefined) {
+    const slot = v.channels?.find((c) => c.index === index) ?? (v.channel?.index === index ? v.channel : undefined);
+    return slot && channelSection(local, { ...slot, revision: '' });
+  }
+  switch (section) {
+    case 'tuning':
+      return v.tuning && tuningSection(local, v.tuning);
+    case 'autoadd':
+      return v.autoAdd && autoAddSection(local, v.autoAdd);
+    case 'vars':
+      return v.customVars && varsSection(local, v.customVars);
+    case 'repeat':
+      return v.radioOptions && repeatSection(local, { repeatFrequencies: null, ...v.radioOptions });
+  }
+  const { name = '', position, policy, rf, version = 0 } = v;
+  if (!position || !policy || !rf) return undefined;
+  const self = { key: local, name, policy, maxPower: powerLimit, frequency: rf.frequencyKHz / 1000, sf: rf.sf };
+  return deviceSection(section, { self, clock: 0, position, rf }, version);
+}
 
 /** Reads one settings section from the radio. */
 export async function readSection(request: Request, { identity, version }: Companion, section: string) {

@@ -19,19 +19,25 @@
     throw new Error('Timeout: ' + name);
   };
   const visible = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
+  // Design-system buttons that cannot be used stay focusable and say so with aria-disabled instead of disabled.
+  const usable = (e) =>
+    visible(e) &&
+    !e.disabled &&
+    e.getAttribute('aria-disabled') !== 'true' &&
+    e.getAttribute('aria-busy') !== 'true' &&
+    !e.closest('fieldset:disabled');
   const button = (name, root = document) =>
-    [...root.querySelectorAll('button')].find(
-      (e) => visible(e) && e.textContent.trim() === name && !e.disabled && !e.closest('fieldset:disabled'),
-    );
+    [...root.querySelectorAll('button')].find((e) => e.textContent.trim() === name && usable(e));
   // Let React commit the busy state before the next lookup, so no click lands on a stale enabled button.
   const click = async (name, root = document) => {
     (await wait('button ' + name, () => button(name, root))).click();
     await sleep(150);
   };
-  const field = (name, root = document) =>
-    [...root.querySelectorAll('label')]
-      .find((e) => visible(e) && e.firstChild?.textContent.trim() === name)
-      ?.querySelector('input,textarea,select');
+  // A control is inside its label (old views) or named by the label's "for" (design system).
+  const field = (name, root = document) => {
+    const l = [...root.querySelectorAll('label')].find((e) => visible(e) && e.firstChild?.textContent.trim() === name);
+    return l && (l.querySelector('input,textarea,select') ?? document.getElementById(l.htmlFor));
+  };
   const check = (name, root = document) =>
     [...root.querySelectorAll('label.check')]
       .find((e) => visible(e) && e.textContent.trim() === name)
@@ -39,7 +45,7 @@
   const fill = async (name, value, root = document) => {
     const e = await wait('field ' + name, () => {
       const f = field(name, root);
-      return f && !f.disabled && !f.closest('fieldset:disabled') && f;
+      return f && usable(f) && f;
     });
     const proto =
       e.tagName === 'SELECT'
@@ -92,9 +98,11 @@
   };
   const cfgValue = (label) => cfgControl(label)?.value;
   const byAria = (name, root = document) =>
-    [...root.querySelectorAll('button')].find(
-      (e) => visible(e) && e.getAttribute('aria-label') === name && !e.disabled,
-    );
+    [...root.querySelectorAll('button')].find((e) => e.getAttribute('aria-label') === name && usable(e));
+  const clickAria = async (name, root = document) => {
+    (await wait('button ' + name, () => byAria(name, root))).click();
+    await sleep(150);
+  };
   const reviewDialog = () => [...document.querySelectorAll('dialog[open]')].find(visible);
   // Opens the review of every unsent change; returns the dialog.
   const openReview = async () => {
@@ -547,7 +555,14 @@
       },
       60000,
     );
-    await click('Discard');
+    // The radio saved the change before it restarted: the read shows it and nothing is left to send or discard.
+    await wait(
+      'written value read back',
+      () =>
+        cfgValue('Share position every') === '1200' &&
+        document.querySelector('.cfg-footer__summary')?.textContent === 'No unsaved changes',
+    );
+    if (button('Discard')) throw Error('Discard is offered although nothing is unsent');
 
     step('settings search and settings in the command palette');
     await command('hop_limit', 'Hop limit');
@@ -580,26 +595,34 @@
       throw Error('Searching changed a setting');
 
     step('meshtastic full backup and restore');
-    const mtb = 'Full Meshtastic settings backup';
-    await fill('Full backup passphrase (16–1024 bytes)', passphrase);
-    await click('Export full backup');
-    await waitIn(mtb, 'Full Meshtastic backup exported');
+    const making = 'Create a backup',
+      restoring = 'Restore a backup';
+    await page('Maintenance');
+    await fill('Backup passphrase', passphrase);
+    await click('Create backup…');
+    await waitIn(making, 'Backup saved.');
+    await page('Configuration');
     await cfgTab('Radio');
     await cfgSet('Hop limit', 2);
     review = await applyAll();
     if (/restart/i.test(review)) throw Error('Hop limit write asked for a restart: ' + review);
-    await click('Open full backup…');
-    await waitIn(mtb, 'Backup loaded');
-    await fill('Full backup passphrase (16–1024 bytes)', passphrase);
-    await click('Preview full restore');
-    await wait('full preview', () => contains(mtb, 'Review the differences') && contains(mtb, 'hop_limit: 2 →'), 60000);
-    await wait('skipped secret listed', () =>
-      section(mtb)?.querySelector('[aria-label="Skipped fields"]')?.textContent.includes('settings.psk'),
-    );
-    await click('Restore config.lora');
-    await wait('restored', () => contains(mtb, 'Verified config.lora'), 60000);
-    await click('Export reported settings (redacted)');
-    await waitIn('Configuration report', 'Configuration report exported');
+    await page('Maintenance');
+    const compareBackup = async () => {
+      await click('Choose backup file…');
+      await waitIn(restoring, 'Backup file chosen.');
+      await fill('Passphrase of the backup', passphrase);
+      await click('Show differences');
+    };
+    await compareBackup();
+    await wait('differences in words', () => /Hop limit\s*2 → /.test(section(restoring)?.textContent), 60000);
+    if (!contains(restoring, 'The backup was made without keys and passwords.'))
+      throw Error('Skipped channel key not explained: ' + section(restoring).textContent);
+    if (/hop_limit|settings\.psk|config\./.test(section(restoring).textContent))
+      throw Error('Raw field names in the differences: ' + section(restoring).textContent);
+    await clickAria('Restore LoRa radio');
+    await wait('restored', () => contains(restoring, 'LoRa radio was restored and checked.'), 60000);
+    await click('Export configuration report…');
+    await waitIn('Configuration report', 'Report saved.');
 
     step('meshcore radio');
     await page('Radios');
@@ -650,22 +673,22 @@
       throw Error('MeshCore device settings not written: ' + JSON.stringify(written));
 
     step('meshcore contact approval');
-    const contacts = 'Contact administration';
-    await click('Refresh saved and pending contacts');
-    await waitIn(contacts, 'Demo pending');
-    await click('Approve', section(contacts));
+    const savedContacts = () => document.querySelector('[role=region][aria-label="Saved contacts"]')?.textContent ?? '';
+    await page('Nodes & map');
+    await cfgTab('Contacts');
+    await waitIn('New contacts', 'Demo pending');
+    await clickAria('Save Demo pending');
     await wait(
       'approved',
-      () =>
-        section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo pending') &&
-        !section(contacts).querySelector('[aria-label="Pending contacts"]')?.textContent.includes('Demo pending') &&
-        section(contacts).textContent.includes('No pending contacts'),
+      () => savedContacts().includes('Demo pending') && contains('New contacts', 'Nobody is waiting.'),
     );
     await scripted('DeclineNext');
-    await click('Remove', section(contacts));
+    await clickAria('Details of Demo peer');
+    await click('Remove contact');
     await sleep(600);
-    if (!section(contacts)?.querySelector('[aria-label="Saved contacts"]')?.textContent.includes('Demo peer'))
-      throw Error('Declined removal changed contacts');
+    if (!savedContacts().includes('Demo peer')) throw Error('Declined removal changed contacts');
+    await closeSlideOut();
+    await page('Configuration');
 
     step('meshcore channel administration');
     const channelKey = '00112233445566778899aabbccddeeff',
@@ -711,7 +734,6 @@
     if (document.documentElement.outerHTML.includes(channelKey)) throw Error('Channel key left in the page');
 
     step('meshcore local administration');
-    await waitIn('MeshCore local administration', 'Companion protocol v14');
     await cfgTab('Advanced');
     await cfgSet('Airtime factor', 2);
     await applyAll();
@@ -764,189 +786,156 @@
     const options = await direct('meshcore/radio-options');
     if (options.pathHashMode !== 1 || options.clientRepeat !== false)
       throw Error('Repeat options: ' + JSON.stringify(options));
-    await click('Read diagnostics');
-    await wait('diagnostics', () =>
-      section('Diagnostics (read only)')?.querySelector('[aria-label="Diagnostics"]')?.textContent.includes('Battery'),
-    );
-    await click('Read self telemetry');
-    await wait('self telemetry', () =>
-      section('Self telemetry')?.querySelector('[aria-label="Self telemetry"]')?.textContent.includes('21.5'),
-    );
-    await click('Send advert (zero-hop)');
-    await waitIn('Send advertisement', 'Advert sent (zero-hop)');
-    await click('Export this radio’s advert card');
-    await waitIn('Send advertisement', 'This radio’s advert card exported');
-    await fill('Saved contact', '22'.repeat(32));
-    await click('Read contact');
-    await waitIn('Contact detail', 'Demo peer');
-    await click('Reset path');
-    await waitIn('Contact detail', 'Path reset verified');
-    await click('Share contact');
-    await waitIn('Contact detail', 'Contact advert re-sent zero-hop');
-    await click('Export advert card');
-    await waitIn('Contact detail', 'Contact advert card exported');
-    await waitIn('Remote administration', 'No saved repeater, room server or sensor contacts');
+    await page('Diagnostics');
+    await waitIn('Radio', 'Battery');
+    await waitIn('Sensors', '21.5');
+    await page('Nodes & map');
+    const announce = 'Announce this radio',
+      slide = () => document.querySelector('.mb-slideout'),
+      slideSays = (text) => wait('contact: ' + text, () => slide()?.textContent.includes(text));
+    await click('Announce nearby');
+    await waitIn(announce, 'Sent to radios nearby.');
+    await click('Export my contact card…');
+    await waitIn(announce, 'Your contact card was saved.');
+    await clickAria('Details of Demo peer');
+    await slideSays('22'.repeat(32));
+    await click('Reset route', slide());
+    await slideSays('The route was reset.');
+    await click('Share nearby', slide());
+    await slideSays('Sent to radios nearby.');
+    await click('Export contact card…', slide());
+    await slideSays('The contact card was saved.');
+    await closeSlideOut();
+    await page('Remote nodes');
+    await wait('no remote nodes', () => document.body.textContent.includes('No repeaters, room servers or sensors'));
 
     step('meshcore encrypted backup and restore');
-    const backup = 'Encrypted local settings backup';
-    await fill('Backup passphrase (16–1024 bytes)', passphrase);
-    await setCheck('Include all channel slots and secrets', true);
-    await click('Export encrypted backup');
-    await waitIn(backup, 'Encrypted backup exported');
+    await page('Maintenance');
+    await fill('Backup passphrase', passphrase);
+    await fill('Channels in the backup', 'all');
+    await click('Create backup…');
+    await waitIn(making, 'Backup saved.');
+    await page('Configuration');
     await cfgTab('General');
     await wait('name reread', () => cfgValue('Name') === 'Native smoke core');
     await cfgSet('Name', 'Changed before restore');
     await cfgTab('Advanced');
     await cfgSet('Airtime factor', 4);
     await applyAll();
-    await click('Open encrypted backup…');
-    await waitIn(backup, 'Encrypted backup loaded');
-    await fill('Backup passphrase (16–1024 bytes)', passphrase);
-    await click('Preview restore');
-    await waitIn(backup, 'Review differences before restoring.');
+    await page('Maintenance');
+    await compareBackup();
     await wait(
-      'not-restorable list',
-      () => section(backup)?.textContent.includes('Not restorable from a backup') && button('Restore tuning'),
-    );
-    await click('Restore name');
-    await waitIn(backup, 'Verified name');
-    await cfgTab('General');
-    await wait('restored name shown', () => cfgValue('Name') === 'Native smoke core', 30000);
-    await click('Preview restore');
-    await waitIn(backup, 'Review differences before restoring.');
-    await click('Restore tuning');
-    await waitIn(backup, 'Verified tuning');
-
-    step('meshcore remote administration (simulated remote nodes)');
-    const remote = 'Remote administration',
-      node = (b) => b.repeat(32);
-    await radio('remote');
-    await page('Configuration');
-    await wait(
-      'remote nodes',
-      () => field('Remote node') && [...field('Remote node').options].some((o) => o.value === node('44')),
+      'both differences',
+      () => byAria('Restore Tuning') && contains(restoring, 'What a backup never restores'),
       30000,
     );
-    await fill('Remote node', node('44'));
-    await waitIn(remote, 'Disabled: login required');
-    await fill('Remote password (max 15 UTF-8 bytes)', 'é'.repeat(8));
-    await wait(
-      'over-long password refused',
-      () => contains(remote, 'Password exceeds 15 UTF-8 bytes') && !button('Log in', section(remote)),
-    );
-    await fill('Remote password (max 15 UTF-8 bytes)', 'wrong-password');
-    await click('Log in', section(remote));
-    if (field('Remote password (max 15 UTF-8 bytes)')?.value) throw Error('Password input not cleared after submit');
-    await wait('bad password', () => contains(remote, 'remote node rejected the login'), 60000);
-    await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');
-    await click('Log in', section(remote));
-    await wait('admin login', () => contains(remote, 'Logged in to Sim repeater as admin'), 60000);
+    await clickAria('Restore Name');
+    await wait('name restored', () => contains(restoring, 'Name was restored and checked.'), 30000);
+    await page('Configuration');
+    await cfgTab('General');
+    await wait('restored name shown', () => cfgValue('Name') === 'Native smoke core', 30000);
+    await page('Maintenance');
+    // The differences were read again after the restore, so the next part can follow at once.
+    await clickAria('Restore Tuning');
+    await wait('tuning restored', () => contains(restoring, 'Tuning was restored and checked.'), 30000);
+
+    step('meshcore remote administration (simulated remote nodes)');
+    const remote = () => document.querySelector('.remote .mb-panel'),
+      says = (text) => remote()?.textContent.includes(text),
+      node = (name) =>
+        [...document.querySelectorAll('nav[aria-label="Remote nodes"] button')].find(
+          (b) => usable(b) && b.textContent.startsWith(name),
+        ),
+      openNode = async (name) => {
+        (await wait('node ' + name, () => node(name), 30000)).click();
+        await wait('opened ' + name, () => remote()?.querySelector('h2').textContent === name && field('Password'));
+      },
+      login = async (password) => {
+        await fill('Password', password, remote());
+        await click('Log in', remote());
+        if (field('Password')?.value) throw Error('Password input not cleared after submit');
+      };
+    await radio('remote');
+    await page('Remote nodes');
+    await openNode('Sim repeater');
+    await fill('Password', 'é'.repeat(8), remote());
+    await wait('over-long password refused', () => says('This password is too long.') && !button('Log in', remote()));
+    await login('wrong-password');
+    await wait('bad password', () => says('The node refused the login.'), 60000);
+    await login('sim-admin');
+    await wait('admin login', () => says('Logged in to Sim repeater as admin'), 60000);
     if (document.body.textContent.includes('sim-admin')) throw Error('Password echoed in the UI');
-    await click('Request status', section(remote));
-    await wait(
-      'status',
-      () =>
-        contains(remote, 'Status received') &&
-        section(remote).querySelector('[aria-label="Remote status"]')?.textContent.includes('batteryMV'),
-      60000,
-    );
-    await click('Request telemetry', section(remote));
-    await wait(
-      'telemetry',
-      () =>
-        contains(remote, 'Telemetry received') &&
-        section(remote).querySelector('[aria-label="Remote telemetry"]')?.textContent.includes('Channel 1'),
-      60000,
-    );
+    await wait('login listed', () => node('Sim repeater')?.textContent.includes('logged in'));
+    await click('Ask for status', remote());
+    await wait('status', () => says('Running for'), 60000);
+    await cfgTab('Telemetry');
+    await click('Ask for telemetry', remote());
+    await wait('telemetry', () => says('Voltage'), 60000);
     // Strand-risk setting: native strand-risk confirmation, then the deferred effect is shown.
-    await fill('Setting', 'radio');
-    await waitIn(remote, 'carries a strand risk');
-    await click('Get value', section(remote));
-    await wait(
-      'radio read',
-      () => [...section(remote).querySelectorAll('[role=status]')].some((e) => e.textContent.startsWith('radio = ')),
-      60000,
-    );
-    await fill('New value for radio (freq MHz,bw kHz,sf,cr)', '915.0,250,11,5', section(remote));
-    await click('Set and verify', section(remote));
-    await wait(
-      'radio set with pending note',
-      () => contains(remote, 'Verified radio =') && contains(remote, 'Pending:'),
-      60000,
-    );
+    await cfgTab('Settings');
+    await fill('Setting', 'radio', remote());
+    await wait('strand risk note', () => says('This change can cut the node off'));
+    await click('Read from the node', remote());
+    await wait('radio read', () => field('Spreading factor', remote()), 60000);
+    await fill('Spreading factor', '11', remote());
+    await click('Apply to the node…', remote());
+    await wait('radio set with pending note', () => says('It takes effect when the node restarts.'), 60000);
     if (!(await window.go.main.SmokeControl.LastPrompt()).includes('STRAND RISK'))
       throw Error('Strand-risk set without its confirmation');
     // Remote password: sent once, cleared on submit, never echoed.
-    await fill('Password to set', 'read-only');
-    await fill('New remote password', 'smoke-ro-pass');
-    await click('Set remote password', section(remote));
-    if (field('New remote password')?.value) throw Error('Remote password input not cleared');
-    await wait('password set', () => contains(remote, 'The read-only password was set (not shown).'), 60000);
+    await cfgTab('Access');
+    await fill('Password to set', 'read-only', remote());
+    await fill('New password', 'smoke-ro-pass', remote());
+    await click('Set password…', remote());
+    if (field('New password')?.value) throw Error('Remote password input not cleared');
+    await wait('password set', () => says('The read-only password was set.'), 60000);
     if (document.body.textContent.includes('smoke-ro-pass')) throw Error('Remote password echoed');
-    await fill('Setting', 'advert.interval');
-    await click('Get value', section(remote));
-    await wait('remote get', () => contains(remote, 'advert.interval = 120'), 60000);
-    await fill('New value for advert.interval', 240);
-    await click('Set and verify', section(remote));
-    await wait('remote set', () => contains(remote, 'Verified advert.interval = 240'), 60000);
+    await cfgTab('Settings');
+    await fill('Setting', 'advert.interval', remote());
+    await click('Read from the node', remote());
+    await wait('remote get', () => says('On the node: 120 min'), 60000);
+    await fill('New value', 240, remote());
+    await click('Apply to the node…', remote());
+    await wait('remote set', () => says('is now 240 min'), 60000);
     // Stale remote value: changed elsewhere after this UI read it.
-    await click('Get value', section(remote));
-    await wait(
-      'remote reread',
-      () =>
-        [...section(remote).querySelectorAll('[role=status]')].some((e) => e.textContent === 'advert.interval = 240'),
-      60000,
-    );
+    await click('Read again', remote());
+    await wait('remote reread', () => says('On the node: 240 min') && button('Read again', remote()), 60000);
     await window.go.main.Desktop.Request(
       'meshcore/remote/set',
       'remote',
       JSON.stringify({
         identity: JSON.parse(await window.go.main.Desktop.Request('state', 'remote', '')).meshcore.self.key,
-        key: node('44'),
+        key: '44'.repeat(32),
         name: 'advert.interval',
         expected: '240',
         value: '200',
         confirm: true,
       }),
     );
-    await fill('New value for advert.interval', 180);
-    await click('Set and verify', section(remote));
-    await wait(
-      'stale remote value refused',
-      () => contains(remote, 'remote setting changed; refresh before editing'),
-      60000,
-    );
-    await wait('session listed', () =>
-      section(remote).querySelector('[aria-label="Remote sessions"]')?.textContent.includes('Sim repeater'),
-    );
-    await click('Log out', section(remote));
-    await wait('logout', () => contains(remote, 'Logged out') && contains(remote, 'Disabled: login required'), 60000);
+    await fill('New value', 180, remote());
+    await click('Apply to the node…', remote());
+    await wait('stale remote value refused', () => says('changed on the node after you read it'), 60000);
+    await click('Log out', remote());
+    await wait('logout', () => says('Logged out.') && field('Password', remote()), 60000);
     // Local administration over the same browser-BLE lease (blocked by a core deadlock before def9efe).
-    await click('Read diagnostics');
-    await wait(
-      'lease diagnostics',
-      () =>
-        section('Diagnostics (read only)')
-          ?.querySelector('[aria-label="Diagnostics"]')
-          ?.textContent.includes('Battery'),
-      30000,
-    );
+    await page('Diagnostics');
+    await wait('lease diagnostics', () => contains('Radio', 'Battery'), 30000);
+    await page('Configuration');
     await cfgTab('Advanced');
     await wait('lease tuning', () => cfgValue('Airtime factor'), 30000);
-    await fill('Remote node', node('77'));
-    await waitIn(remote, 'Disabled: login required');
-    await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');
-    await click('Log in', section(remote));
-    await wait('legacy reason', () => contains(remote, 'Disabled: legacy login reply; remote CLI disabled'), 60000);
+    await page('Remote nodes');
+    await openNode('Sim legacy');
+    await login('sim-admin');
+    await wait('legacy reason', () => says('too old for MeshBridge to change its settings'), 60000);
     // Silent node: the request times out; the rest of the UI stays usable and the result is never success.
-    await fill('Remote node', node('88'));
-    await waitIn(remote, 'Disabled: login required');
-    await fill('Remote password (max 15 UTF-8 bytes)', 'sim-admin');
-    await click('Log in', section(remote));
-    await wait('progress', () => section(remote).querySelector('progress[aria-label="Remote operation progress"]'));
-    if (!button('Export reported settings (redacted)')) throw Error('Rest of the UI blocked during a remote operation');
-    await wait('no response', () => contains(remote, 'No response from remote node (timed out)'), 120000);
-    if (contains(remote, 'Logged in to Sim silent')) throw Error('Timeout rendered as success');
+    await openNode('Sim silent');
+    await login('sim-admin');
+    await wait('progress', () => remote().querySelector('[role=progressbar]'));
+    await page('Maintenance');
+    if (!button('Export configuration report…')) throw Error('Rest of the UI blocked during a remote operation');
+    await page('Remote nodes');
+    await wait('no response', () => says('The node did not answer in time.'), 120000);
+    if (says('Logged in to Sim silent')) throw Error('Timeout rendered as success');
 
     step('observations: real simulator data with telemetry gaps (radio obs)');
     // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
@@ -1244,7 +1233,7 @@
     window.runtime.EventsEmit('meshbridge:native-smoke-result', 'PASS');
   } catch (e) {
     const radios = await window.go?.main?.Desktop?.Request('radios', 'default', '').catch((x) => String(x));
-    const remotePanel = section('Remote administration')?.textContent ?? '(none)';
+    const remotePanel = document.querySelector('.remote')?.textContent ?? '(none)';
     const mtPanel = (section('Meshtastic settings')?.textContent ?? '(none)').slice(-900);
     const chatPanel = (section('Meshtastic chat')?.textContent ?? '(none)').slice(-900);
     const shown = document.querySelector('nav[aria-label="Pages"] [aria-current="page"]')?.textContent ?? '(none)';

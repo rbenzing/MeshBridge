@@ -35,6 +35,7 @@ import {
   precisionRadiusMetres,
 } from './geo';
 import { MapView } from './map';
+import { mapChoices, type MapChoice } from './maps';
 
 export type { ObserveHost } from './host';
 export { mapRequest } from './host';
@@ -908,7 +909,7 @@ function mapWithPackages(
   const pkgSelect = h('select', { 'aria-label': 'Map package' });
   const canvas = h('div', { className: 'obs-map-canvas' });
   const notice = h('div', { className: 'obs-map-notice', role: 'status' });
-  let packages: MapPackage[] = [];
+  let choices: MapChoice[] = [];
   const map = new MapView(host, canvas, onSelect, (error, usable) =>
     notice.replaceChildren(
       h(
@@ -918,7 +919,7 @@ function mapWithPackages(
       ),
     ),
   );
-  const show = (pkg?: MapPackage) => {
+  const show = (pkg?: MapChoice) => {
     notice.replaceChildren(
       ...(pkg
         ? []
@@ -936,13 +937,13 @@ function mapWithPackages(
     map.show(pkg);
   };
   container.append(h('div', { className: 'toolbar' }, h('label', {}, 'Map package ', pkgSelect)), notice, canvas);
-  pkgSelect.addEventListener('change', () => show(packages.find((p) => p.id === pkgSelect.value)));
+  pkgSelect.addEventListener('change', () => show(choices.find((p) => p.id === pkgSelect.value)));
   const setPackages = (pkgs: MapPackage[]) => {
     const current = pkgSelect.value;
-    packages = pkgs;
-    pkgSelect.replaceChildren(...pkgs.map((p) => h('option', { value: p.id }, p.name)));
+    choices = mapChoices(pkgs);
+    pkgSelect.replaceChildren(...choices.map((p) => h('option', { value: p.id }, p.name)));
     pkgSelect.disabled = !pkgs.length;
-    const keep = pkgs.find((p) => p.id === current) ?? pkgs[0];
+    const keep = choices.find((p) => p.id === current) ?? choices[0];
     if (keep) pkgSelect.value = keep.id;
     show(keep);
   };

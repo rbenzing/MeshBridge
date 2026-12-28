@@ -145,6 +145,32 @@ def plant_stray(data_dir):
     (data_dir / 'maps' / 'stray.pmtiles').write_bytes(b'not indexed')
 
 
+def second_map(host):
+    """Stores another map next to the imported one; returns the function that deletes it again."""
+    status, data = call(host, 'POST', 'maps/import?name=Second%20map', raw=FIXTURE.read_bytes(), content_type='application/octet-stream')
+    assert status == 200, data
+    added = json.loads(data)['id']
+    def delete():
+        status, data = call(host, 'POST', 'maps/delete', body=json.dumps({'id': added, 'confirm': True}))
+        assert status == 200, data
+    return added, delete
+
+
+def check_all_maps(root, choice, reopen, host, first, tile_requests):
+    """Several maps are drawn as one unless a single one is chosen."""
+    second, delete = second_map(host)
+    tile_requests.clear(); reopen()
+    drawn = root.locator('.obs-map-canvas[data-tiles=rendered]')
+    expect(choice.locator('option')).to_have_text(['All maps', re.compile('.+'), re.compile('.+')], timeout=20000)
+    expect(choice.locator('option:checked')).to_have_text('All maps'); expect(drawn).to_have_count(1, timeout=30000)
+    asked = lambda id: any(f'/maps/tile/{id}/' in u for u, _ in tile_requests)
+    wait_for('tiles of both maps', lambda: asked(first) and asked(second), 10)
+    tile_requests.clear(); choice.select_option('Second map')
+    expect(drawn).to_have_count(1, timeout=30000)
+    wait_for('tiles of the chosen map', lambda: asked(second), 10); assert not asked(first), tile_requests
+    delete(); reopen()
+
+
 def check_maps(page, ui, host, tile_requests):
     root = page.locator('.obs-root')
     root.get_by_role('tab', name='Privacy & maps').click()
@@ -167,6 +193,10 @@ def check_maps(page, ui, host, tile_requests):
     wanted = f"/maps/tile/{pkgs[0]['id']}/0/0/0"
     wait_for('tile request', lambda: any(u.endswith(wanted) for u, _ in tile_requests), 10)
     log(f'{ui.label}: offline map rendered from the imported package (tile requests: {len(tile_requests)})')
+    def reopen():
+        for name in ('Hide', 'Show'): page.get_by_role('button', name=name + ' map, topology and telemetry').click()
+    check_all_maps(root, root.get_by_label('Map package', exact=True), reopen, host, pkgs[0]['id'], tile_requests)
+    log(f'{ui.label}: two maps drawn as one, and one of them alone')
     return pkgs[0]
 
 
@@ -542,6 +572,11 @@ def desktop_map(ui, import_file, tile_requests):
     wanted = f"/maps/tile/{pkgs[0]['id']}/0/0/0"
     wait_for('tile request', lambda: any(u.endswith(wanted) for u, _ in tile_requests), 10)
     log(f'{ui.label}: offline map rendered from the imported package (tile requests: {len(tile_requests)})')
+    def reopen():
+        ui.go('Overview'); ui.go('Nodes & map'); ui.tab('Map')
+    check_all_maps(root, root.get_by_role('combobox', name='Map', exact=True), reopen, host, pkgs[0]['id'], tile_requests)
+    expect(root.get_by_role('combobox', name='Map', exact=True)).to_have_count(0); expect(root.locator('.obs-map-canvas[data-tiles=rendered]')).to_have_count(1, timeout=30000)
+    log(f'{ui.label}: two maps drawn as one, and one of them alone')
     # Markers and the list select the same nodes; no location is ever made up.
     placed = {n['node']: n for n in api(host, 'observe/nodes') if n.get('position')}
     assert set(placed) == {DEMO, DISTANT}, sorted(placed)

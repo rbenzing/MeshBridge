@@ -40,7 +40,7 @@ its result, kept in memory only; the theme, the start page, notifications, offli
 observations; first steps, shortcuts and the version. They belong to the application, not to a radio.
 
 **Nodes & map** (0.7, code complete, verification pending; `frontend/src/features/nodes/`): the table of heard nodes
-with their details, offline maps (MapLibre GL JS over locally installed map packages, never an online map) beside a list
+with their details, offline maps (MapLibre GL JS over locally installed map packages, several drawn as one, never an online map) beside a list
 that does the same, topology (direct links versus known routes) as a graph or a list, Meshtastic traceroute / MeshCore
 trace (saved repeaters with a stored path), a request for a Meshtastic node's name and key, readings as a chart or a list, and exports with a location opt-in. Offline
 maps and the limits for stored observations are in the Settings. Rules, geometry, the map and the drawings are shared with the browser host in

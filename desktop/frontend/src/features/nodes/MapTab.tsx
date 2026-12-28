@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../bridge/api';
-import { RANGES, type MapPackage, type ObservedNode, type Position } from '../../observe/contract';
+import { RANGES, type ObservedNode, type Position } from '../../observe/contract';
 import { trailSegments } from '../../observe/geo';
 import { mapRequest } from '../../observe/host';
 import { MapView } from '../../observe/map';
+import { mapChoices, type MapChoice } from '../../observe/maps';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
@@ -54,8 +55,8 @@ export function MapTab({
   const [packageID, setPackageID] = useState(''),
     [track, setTrack] = useState<Track>(),
     [problem, setProblem] = useState<{ error: string; usable: boolean }>();
-  const packages = maps.value?.packages ?? [],
-    shown = packages.find((p) => p.id === packageID) ?? packages[0];
+  const choices = mapChoices(maps.value?.packages ?? []),
+    shown = choices.find((p) => p.id === packageID) ?? choices[0];
   const placed = nodes.filter(isPlaced),
     unplaced = nodes.filter((n) => !isPlaced(n));
   const chosen = selected
@@ -80,12 +81,12 @@ export function MapTab({
   return (
     <div className="nodes__split">
       <div className="nodes__main">
-        {packages.length > 1 && (
+        {choices.length > 1 && (
           <Select
             aria-label="Map"
             value={shown.id}
             onChange={setPackageID}
-            options={packages.map((p) => ({ value: p.id, label: p.name }))}
+            options={choices.map((p) => ({ value: p.id, label: p.name }))}
           />
         )}
         {maps.error && (
@@ -253,7 +254,7 @@ function MapCanvas({
   onSelect,
   onProblem,
 }: {
-  pkg: MapPackage;
+  pkg: MapChoice;
   nodes: PlacedNode[];
   selected: string[];
   positions?: Position[];

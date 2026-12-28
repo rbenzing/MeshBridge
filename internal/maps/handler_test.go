@@ -58,6 +58,9 @@ func TestHandlerTiles(t *testing.T) {
 		{"GET", "/api/maps/tile/../1/0/0", 404},
 		{"GET", "/api/maps/tile/" + vec.ID + "/1/0", 404},
 		{"GET", "/api/maps/style/" + strings.Repeat("0", 32), 404},
+		{"GET", "/api/maps/style/", 404},
+		{"GET", "/api/maps/style/" + vec.ID + "," + png.ID, 200},
+		{"GET", "/api/maps/style/" + vec.ID + "," + strings.Repeat("0", 32), 404},
 		{"GET", "/api/maps/other", 404},
 		{"GET", "/elsewhere/tile/" + vec.ID + "/1/0/0", 404},
 		{"POST", "/api/maps/tile/" + vec.ID + "/1/0/0", 405},
@@ -212,9 +215,10 @@ func TestHandlerStyles(t *testing.T) {
 	}
 
 	// Styles are deterministic.
-	a, _ := s.Style(vec.ID, "http://h/t/{z}/{x}/{y}")
-	b, _ := s.Style(vec.ID, "http://h/t/{z}/{x}/{y}")
-	if !bytes.Equal(a, b) {
+	tileURL := func(id string) string { return "http://h/" + id + "/{z}/{x}/{y}" }
+	a, _ := s.Style([]string{vec.ID, ras.ID}, tileURL)
+	b, _ := s.Style([]string{ras.ID, vec.ID, ras.ID}, tileURL)
+	if len(a) == 0 || !bytes.Equal(a, b) {
 		t.Fatal("style output is not deterministic")
 	}
 
@@ -234,7 +238,7 @@ func TestStyleCapsVectorLayers(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		layers = append(layers, VectorLayer{ID: "l" + strconv.Itoa(i)})
 	}
-	b, err := buildStyle(Package{Kind: "vector", Bounds: [4]float64{0, 0, 0, 0}}, Metadata{VectorLayers: layers}, "http://h/{z}/{x}/{y}")
+	b, err := buildStyle([]stylePart{{Package{Kind: "vector", Bounds: [4]float64{0, 0, 0, 0}}, Metadata{VectorLayers: layers}, "http://h/{z}/{x}/{y}"}})
 	if err != nil {
 		t.Fatal(err)
 	}

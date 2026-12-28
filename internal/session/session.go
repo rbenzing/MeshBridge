@@ -180,7 +180,7 @@ func (m *Manager) ConnectUsing(ctx context.Context, s transport.Spec, open func(
 	m.networkSlots = make(map[uint8]string)
 	m.networkLoRa = ""
 	m.network = ""
-	m.obs.trace = nil
+	m.obs.trace.pending, m.obs.user.pending = nil, nil
 	m.eventLocked("system", "Connected: "+s.Kind+" "+s.Address, nil)
 	if s.Protocol == "meshcore" {
 		observer, radio := m.observer, m.historyRadio

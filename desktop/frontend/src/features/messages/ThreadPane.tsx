@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, message } from '../../bridge/api';
+import { needsRecipientKey } from '../../bridge/delivery';
 import { messageProblem } from '../../bridge/errors';
 import { copyText, save } from '../../bridge/native';
 import type { ConversationList, History, RecordItem } from '../../bridge/types';
@@ -9,6 +10,7 @@ import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { Menu } from '../../ui/Menu';
 import { waitReason } from '../ActionStatus';
+import { requestName } from '../nameRequest';
 import { ProblemBanner } from '../ProblemBanner';
 import { TechnicalDetails } from '../TechnicalDetails';
 import { Composer } from './Composer';
@@ -48,6 +50,7 @@ export function ThreadPane({
   const [thread, setThread] = useState<Thread>(),
     [error, setError] = useState(''),
     [note, setNote] = useState(''),
+    [answer, setAnswer] = useState(''),
     [loading, setLoading] = useState(false);
   const latest = useRef(0),
     route = historyRoute(view);
@@ -111,6 +114,17 @@ export function ThreadPane({
     task().then(setNote, (e) => setError(message(e)));
   };
   const wait = waitReason(op);
+  // The key is asked for at the newest own message only; older ones failed for the same reason.
+  const lastSent = conversation.startsWith('node:') ? thread?.records.find((r) => r.outgoing) : undefined,
+    keyless = lastSent && needsRecipientKey(lastSent.status) ? lastSent.id : undefined;
+  const requestKey = () => {
+    const node = '!' + conversation.slice('node:'.length),
+      name = conversationName(conversation, names);
+    setAnswer('');
+    void op.start(`Asking ${name} for its name and key`, async () =>
+      setAnswer(await requestName(radio, '!' + list.target.identity, node, name)),
+    );
+  };
   return (
     <section className="messages__pane" aria-labelledby="messages-title">
       <header className="messages__head">
@@ -199,6 +213,7 @@ export function ThreadPane({
                   `Transmit this message to ${conversationName(r.conversation, names)} now? It is sent once, with the channel settings the radio has now.`,
                 )
               }
+              onRequestKey={r.id === keyless ? requestKey : undefined}
               onDelete={() =>
                 void op.start(
                   'Deleting a message',
@@ -219,6 +234,15 @@ export function ThreadPane({
       <p className="mb-visually-hidden" role="status">
         {announced}
       </p>
+      <div role="status">
+        {answer && !op.error && (
+          <div className="messages__problem">
+            <Banner variant="info" inline title="Name and key" onDismiss={() => setAnswer('')}>
+              {answer}
+            </Banner>
+          </div>
+        )}
+      </div>
       {op.error && (
         <div className="messages__problem">
           <ProblemBanner problem={messageProblem(op.error)} />

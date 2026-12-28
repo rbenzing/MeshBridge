@@ -19,6 +19,7 @@ export function MessageRow({
   onCopy,
   onReuse,
   onRelease,
+  onRequestKey,
   onDelete,
 }: {
   record: RecordItem;
@@ -33,6 +34,8 @@ export function MessageRow({
   /** Puts the text into the message field again. */
   onReuse?: () => void;
   onRelease: () => void;
+  /** Given when the message failed because the key of the recipient is missing. */
+  onRequestKey?: () => void;
   onDelete: () => void;
 }) {
   const queued = r.status === 'queued';
@@ -74,6 +77,17 @@ export function MessageRow({
           </div>
           <p className="message__text">{r.text}</p>
           <DeliveryState status={r.status} outgoing={r.outgoing} />
+          {onRequestKey && (
+            <div className="message__actions">
+              <Button
+                size="sm"
+                disabledReason={wait ?? (list.ready ? undefined : 'Connect this radio first.')}
+                onClick={onRequestKey}
+              >
+                Request name and key
+              </Button>
+            </div>
+          )}
           {queued && (
             <div className="message__actions">
               <Button size="sm" disabledReason={wait ?? releaseBlocked(r, list.target, list.ready)} onClick={onRelease}>

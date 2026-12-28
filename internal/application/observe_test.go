@@ -193,6 +193,20 @@ func TestObservationsEndToEnd(t *testing.T) {
 		t.Fatalf("route: %+v", route)
 	}
 	h.fails("observe/traceroute", "mt", `{"identity":"`+mtLocal+`","node":"`+mtPeer+`","confirm":true}`, "rate limit")
+	// Name request: confirmation, identity, a node with and one without a key, rate limit, MeshCore refusal.
+	h.fails("meshtastic/request-user", "mt", `{"identity":"`+mtLocal+`","node":"`+mtPeer+`"}`, "confirmation")
+	h.fails("meshtastic/request-user", "mt", `{"identity":"!00000001","node":"`+mtPeer+`","confirm":true}`, "identity")
+	h.fails("meshtastic/request-user", "mt", `{"identity":"`+mtLocal+`","node":"`+mtLocal+`","confirm":true}`, "local node")
+	h.fails("meshtastic/request-user", "mc", `{"identity":"`+mcSelf+`","node":"`+mcPeer+`","confirm":true}`, "not synchronized")
+	var user struct {
+		Answered, HasKey bool
+		Name             string
+	}
+	h.must("meshtastic/request-user", "mt", `{"identity":"`+mtLocal+`","node":"`+mtPeer+`","confirm":true}`, &user)
+	if !user.Answered || user.Name != "Demo peer" || !user.HasKey {
+		t.Fatal(user)
+	}
+	h.fails("meshtastic/request-user", "mt", `{"identity":"`+mtLocal+`","node":"`+mtDistant+`","confirm":true}`, "rate limit")
 	h.fails("observe/traceroute", "mc", `{"identity":"`+mtLocal+`","node":"`+mcPeer+`","confirm":true}`, "identity")
 	// The default MeshCore simulator saves no repeater: a chat contact cannot be traced.
 	h.fails("observe/traceroute", "mc", `{"identity":"`+mcSelf+`","node":"`+mcPeer+`","confirm":true}`, "repeater")

@@ -22,14 +22,9 @@ const (
 type observation struct {
 	sink      func(observe.Batch) // must not block (observe.Store.Ingest)
 	radio     string
-	trace     *pendingTrace // outstanding Meshtastic traceroute
-	coreTrace bool          // a MeshCore trace is running
-	lastTrace time.Time
-}
-
-type pendingTrace struct {
-	id, to uint32
-	reply  chan *pb.RouteDiscovery
+	trace     meshRequest[*pb.RouteDiscovery] // Meshtastic traceroute
+	user      meshRequest[userReply]          // Meshtastic name and key (userinfo.go)
+	coreTrace bool                            // a MeshCore trace is running
 }
 
 // SetObservations routes this radio's observations to sink (nil disables).
@@ -44,13 +39,12 @@ func (m *Manager) SetObservations(radio string, sink func(observe.Batch)) {
 // topologyLocked records a decoded Meshtastic frame and completes a pending
 // traceroute whose reply it carries.
 func (m *Manager) topologyLocked(u mt.Update) {
-	if o, t := u.Observed, m.obs.trace; o != nil && o.Route != nil && t != nil && o.RequestID == t.id && o.From == t.to {
-		select {
-		case t.reply <- o.Route:
-		default:
+	if o := u.Observed; o != nil {
+		if p := m.obs.trace.pending; o.Route != nil && p != nil && o.RequestID == p.id && o.From == p.to {
+			m.obs.trace.complete(o.Route)
 		}
-		m.obs.trace = nil
 	}
+	m.userInfoLocked(u)
 	if m.obs.sink == nil {
 		return
 	}
@@ -84,76 +78,19 @@ func (m *Manager) Traceroute(ctx context.Context, identity, node string) (observ
 	if core != nil {
 		return m.coreTrace(core, identity, node)
 	}
-	target, ok := observe.ParseMeshtasticNode(node)
-	if !ok {
-		return observe.Route{}, errors.New("node must be a Meshtastic node ID (!xxxxxxxx)")
-	}
-	self, ok := observe.ParseMeshtasticNode(identity)
-	id, e := randomID()
+	x, e := exchange(ctx, m, &m.obs.trace, "traceroute", identity, node, func(target, id uint32) ([]byte, error) {
+		return mt.TracerouteRequest(target, id, 0)
+	})
 	if e != nil {
 		return observe.Route{}, e
-	}
-	p, e := mt.TracerouteRequest(target, id, 0)
-	if e != nil {
-		return observe.Route{}, e
-	}
-	f, e := mt.Frame(p)
-	if e != nil {
-		return observe.Route{}, e
-	}
-	m.mu.Lock()
-	switch {
-	case m.spec.Protocol != "meshtastic" || !m.ready || m.link == nil:
-		m.mu.Unlock()
-		return observe.Route{}, errNotSynchronized
-	case !ok || self != m.local:
-		m.mu.Unlock()
-		return observe.Route{}, errors.New("identity does not match the connected radio; refresh")
-	case target == m.local:
-		m.mu.Unlock()
-		return observe.Route{}, errors.New("cannot trace the local node")
-	case m.obs.trace != nil:
-		m.mu.Unlock()
-		return observe.Route{}, errors.New("a traceroute is already running on this radio")
-	case !m.obs.lastTrace.IsZero() && time.Since(m.obs.lastTrace) < TracerouteInterval:
-		m.mu.Unlock()
-		return observe.Route{}, errors.New("traceroute rate limit: wait 30 s between traceroutes on one radio")
-	}
-	t := &pendingTrace{id: id, to: target, reply: make(chan *pb.RouteDiscovery, 1)}
-	m.obs.trace, m.obs.lastTrace = t, time.Now()
-	g, local, sink, radio := m.generation, m.local, m.obs.sink, m.obs.radio
-	m.mu.Unlock()
-	clearPending := func() {
-		m.mu.Lock()
-		if m.obs.trace == t {
-			m.obs.trace = nil
-		}
-		m.mu.Unlock()
-	}
-	start := time.Now()
-	if e = m.write(g, f, true); e != nil {
-		clearPending()
-		return observe.Route{}, e
-	}
-	timer := time.NewTimer(TracerouteTimeout)
-	defer timer.Stop()
-	var r *pb.RouteDiscovery
-	select {
-	case r = <-t.reply:
-	case <-timer.C:
-		clearPending()
-		return observe.Route{}, errors.New("traceroute timed out without a reply (the node may be unreachable)")
-	case <-ctx.Done():
-		clearPending()
-		return observe.Route{}, errors.New("traceroute cancelled; a late reply is discarded")
 	}
 	now := time.Now().UTC()
-	route, back := observe.TracerouteHops(local, target, r)
-	res := observe.Route{Node: node, Route: route, Back: back, ObservedAt: now, DurationMS: now.Sub(start).Milliseconds()}
+	route, back := observe.TracerouteHops(x.local, x.target, x.reply)
+	res := observe.Route{Node: node, Route: route, Back: back, ObservedAt: now, DurationMS: x.took.Milliseconds()}
+	m.mu.Lock()
+	sink, radio, network := m.obs.sink, m.obs.radio, m.network
+	m.mu.Unlock()
 	if sink != nil {
-		m.mu.Lock()
-		network := m.network
-		m.mu.Unlock()
 		sink(observe.Batch{Radio: radio, Firmware: "meshtastic", Network: network, Received: now, Routes: []observe.Route{res},
 			Links: append(observe.RouteLinks(route, now), observe.RouteLinks(back, now)...)})
 	}
@@ -187,11 +124,11 @@ func (m *Manager) coreTrace(c *mc.Client, identity, node string) (observe.Route,
 	case m.obs.coreTrace:
 		m.mu.Unlock()
 		return observe.Route{}, errors.New("a traceroute is already running on this radio")
-	case !m.obs.lastTrace.IsZero() && time.Since(m.obs.lastTrace) < TracerouteInterval:
+	case !m.obs.trace.last.IsZero() && time.Since(m.obs.trace.last) < TracerouteInterval:
 		m.mu.Unlock()
 		return observe.Route{}, errors.New("traceroute rate limit: wait 30 s between traceroutes on one radio")
 	}
-	m.obs.coreTrace, m.obs.lastTrace = true, time.Now()
+	m.obs.coreTrace, m.obs.trace.last = true, time.Now()
 	sink, radio := m.obs.sink, m.obs.radio
 	m.mu.Unlock()
 	defer func() {

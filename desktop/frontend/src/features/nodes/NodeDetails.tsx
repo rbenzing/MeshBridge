@@ -6,8 +6,10 @@ import { seconds, type ObservedNode, type RouteRecord } from '../../observe/cont
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { FactList, type Fact } from '../../ui/FactList';
+import { InfoButton } from '../../ui/InfoButton';
 import { SlideOut } from '../../ui/SlideOut';
 import { peopleOf, personConversation } from '../messages/conversations';
+import { nameRequestSeconds, requestName } from '../nameRequest';
 import { TechnicalDetails } from '../TechnicalDetails';
 import { agoText, batteryText, isPlaced, nodeName, positionText, roleText, sourceText } from './observations';
 import { Outcome } from './Outcome';
@@ -127,6 +129,25 @@ export function NodeDetails({
           <Button icon="route" onClick={onTrace}>
             Trace route
           </Button>
+        )}
+        {!own && n.node.startsWith('!') && (
+          <span className="feature-row-actions">
+            <Button
+              icon="refresh-cw"
+              disabledReason={self && state?.ready ? actions.wait : 'Connect this radio first.'}
+              onClick={() =>
+                actions.run(`Asking ${title} for its name and key`, () => requestName(radio, self!, n.node, title), {
+                  seconds: nameRequestSeconds,
+                })
+              }
+            >
+              Request name and key
+            </Button>
+            <InfoButton label="names and keys">
+              A private message can only be sent when both radios have the key of the other. This sends the name and key
+              of your radio to this node and asks for the same.
+            </InfoButton>
+          </span>
         )}
         {contact && <Button onClick={() => onContact(contact.key)}>Open contact</Button>}
         {contact && remoteRoles.includes(contact.role) && (

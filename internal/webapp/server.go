@@ -394,6 +394,11 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 			return
 		}
 		api.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), radioKey{}, e)))
+		// A route without input leaves the body unread. Closing the connection then would reset it, and the client
+		// could lose the response.
+		if r.Body != nil { // nil only for requests made in this process
+			_, _ = io.CopyN(io.Discard, r.Body, maxUnreadBody)
+		}
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
@@ -408,6 +413,9 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 	})
 }
 
+// maxUnreadBody bounds what is read of a request body that its route did not use.
+const maxUnreadBody = 64 << 10
+
 // LongRoutes are API paths (without "/api/") that wait for a reply relayed from
 // a remote mesh node. The protocol client bounds each at about 150 s
 // (meshcore remoteOpWait); every other route keeps the server's default.
@@ -418,8 +426,8 @@ var LongRoutes = map[string]bool{
 	// (session.DefaultRebootWait); backup and restore read every section.
 	"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
 	"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true,
-	// A traceroute waits for a reply relayed across the mesh (session.TracerouteTimeout).
-	"observe/traceroute": true,
+	// These wait for a reply relayed across the mesh (session.TracerouteTimeout).
+	"observe/traceroute": true, "meshtastic/request-user": true,
 	// A privileged operation may restart the radio and wait for it to return.
 	"admin/execute": true,
 	// Meshtastic remote node administration waits on replies over the mesh.

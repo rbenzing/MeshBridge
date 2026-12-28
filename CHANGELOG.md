@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.36: Request a node's name and key
+- **"Request name and key"** in the details of a Meshtastic node, and below a private message that was not sent because the key of the recipient is missing. It sends the name and key of your radio to that node and asks for the same. Before, only waiting for hours or restarting a radio helped.
+- **It says what came of it, usually within seconds:** the key arrived, the node has your key but did not send its own, or it was not reached. Meshtastic nodes answer the same radio only once in 12 hours.
+- **Clearer text** when the recipient did not have the key of your radio: the radio sends it by itself, so trying again is enough.
+- **Tested with two real radios** (Heltec V3, Meshtastic 2.7.26, both on USB at once): channel and private messages in both directions, delivery confirmations, traceroutes, and this request, which both confirmed. An answer that brings the key has been seen only in the simulator so far.
+- **Fix, local web interface:** about 1 in 50 requests to remove a radio lost its answer when the program that asked closes the connection after each request, as scripts do. The radio was removed all the same. The desktop app was not affected.
+- **Code:** traceroute and this request share one way to ask a node over the mesh (`internal/session/mesh_request.go`). The simulator refuses private messages to unknown nodes, as the firmware does.
+- **Gates:** none changed.
+
 ## 0.6.35: Activity, Settings and Help (UX redesign S6)
 - **Activity** lists what MeshBridge has done since it was started, on every radio: when, what, how it ended and how long it took. Filter it by radio or by result. A change the radio did not confirm is called "Not confirmed", never "Failed". The list is empty again after a restart.
 - **Settings** (Ctrl+,): the theme, the page MeshBridge opens with, and notifications about new messages. The notifications button on the Radios page moved here.

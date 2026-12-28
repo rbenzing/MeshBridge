@@ -274,6 +274,22 @@ test('a message whose sending failed for an unknown reason may have been sent', 
   assert.equal(messageProblem('odd').detail, 'odd');
 });
 
+test('a failed name request reads the same under a message and in the node details', () => {
+  const known: [string, RegExp][] = [
+    ['name request rate limit: wait 30 s between name requests on one radio', /wait a moment/],
+    ['a name request is already running on this radio', /still running/],
+    ['name request failed: DUTY_CYCLE_LIMIT', /sending time/],
+    ['name request failed: MAX_RETRANSMIT', /not reached/],
+    ['name request timed out without a reply (the node may be unreachable)', /not reached/],
+  ];
+  for (const explain of [messageProblem, observationProblem])
+    for (const [error, title] of known) {
+      const p = explain(error);
+      assert.match(p.title, title, error);
+      assert.equal(p.detail, undefined, error);
+    }
+});
+
 test('observationProblem explains maps, traceroutes and exports', () => {
   const known: [string, RegExp][] = [
     ['maps: invalid PMTiles archive: bad magic', /not a map file/],

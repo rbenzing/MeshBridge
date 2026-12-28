@@ -35,7 +35,7 @@ func TestMeshtasticDeliveryLabels(t *testing.T) {
 	}{
 		{simPeerID, "dm-ok", StatusDestinationAck, []string{"Echo: dm-ok"}},
 		{mt.SimOffline, "dm-offline", "routing failed: MAX_RETRANSMIT", nil},
-		{0x01020304, "dm-unknown", "routing failed: MAX_RETRANSMIT", nil},                        // nobody answers
+		{0x01020304, "dm-unknown", "routing failed: PKI_SEND_FAIL_PUBLIC_KEY", nil},              // no key: firmware refuses to send
 		{mt.Broadcast, "channel-post", "submitted to transport", []string{"Echo: channel-post"}}, // broadcasts are not acknowledged
 		{mt.SimDistant, "dm-distant", StatusImplicitAck, nil},                                    // relay heard, destination silent
 	}

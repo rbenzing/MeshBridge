@@ -10,6 +10,7 @@ import (
 	"github.com/rbenzing/meshbridge/internal/maps"
 	"github.com/rbenzing/meshbridge/internal/observe"
 	"github.com/rbenzing/meshbridge/internal/radios"
+	"github.com/rbenzing/meshbridge/internal/session"
 )
 
 var errNoObservations = errors.New("observation history unavailable")
@@ -120,6 +121,9 @@ func registerObserve(api *http.ServeMux, h *radios.Hub, radio func(*http.Request
 	}
 	postRoute(api, "observe/traceroute", func(r *http.Request, v traceRequest) (observe.Route, error) {
 		return h.Traceroute(r.Context(), radio(r), v.Identity, v.Node, v.Confirm)
+	})
+	postRoute(api, "meshtastic/request-user", func(r *http.Request, v traceRequest) (session.UserInfo, error) {
+		return h.RequestUserInfo(r.Context(), radio(r), v.Identity, v.Node, v.Confirm)
 	})
 	postRoute(api, "observe/export", func(r *http.Request, v observe.ExportRequest) (observe.Export, error) {
 		s, e := store()

@@ -92,3 +92,39 @@ func TracerouteRequest(to, id uint32, channel uint8) ([]byte, error) {
 }
 
 var errInvalidTraceroute = errors.New("invalid traceroute destination or channel")
+
+// DecodeOwner decodes the payload of the "owner" section.
+func DecodeOwner(p []byte) (*pb.User, error) {
+	u := new(pb.User)
+	return u, proto.Unmarshal(p, u)
+}
+
+// UserInfoRequest returns an unframed ToRadio NODEINFO_APP request: it tells
+// node to who this radio is and asks for the same (want_response), and to
+// confirm the request if it does not answer (want_ack). Like
+// firmware, it leaves the public key out for licensed operators, who must not
+// encrypt. The deprecated hardware address is never sent.
+func UserInfoRequest(to, id uint32, own *pb.User) ([]byte, error) {
+	if to == 0 || to == Broadcast || id == 0 || own.GetLongName() == "" {
+		return nil, errors.New("invalid name request")
+	}
+	u := proto.Clone(own).(*pb.User)
+	u.Macaddr = nil
+	if u.GetIsLicensed() {
+		u.PublicKey = nil
+	}
+	payload, e := marshal(u)
+	if e != nil {
+		return nil, e
+	}
+	return toRadioPacket(&pb.MeshPacket{
+		To:      to,
+		Id:      id,
+		WantAck: true,
+		PayloadVariant: &pb.MeshPacket_Decoded{Decoded: &pb.Data{
+			Portnum:      pb.PortNum_NODEINFO_APP,
+			Payload:      payload,
+			WantResponse: true,
+		}},
+	})
+}

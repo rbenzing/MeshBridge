@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,6 +78,7 @@ type SimDevice struct {
 	rebootCount uint32
 	commits     int
 	shutdowns   int
+	introduced  map[uint32]bool   // nodes that answered a name request (sim_observe.go)
 	failNext    *pb.Routing_Error // see FailNextSet
 	// Node database (NodeDB): other nodes in firmware order, and the local
 	// node's position (set_fixed_position).
@@ -457,6 +459,10 @@ func (d *SimDevice) packet(pkt *pb.MeshPacket, send func(*pb.FromRadio), texts *
 		if dd.GetWantResponse() {
 			d.traceroute(pkt, send)
 		}
+	case pb.PortNum_NODEINFO_APP:
+		if dd.GetWantResponse() {
+			d.userInfo(pkt, send)
+		}
 	case pb.PortNum_ADMIN_APP:
 		if r := d.remote[pkt.GetTo()]; r != nil {
 			d.remoteAdmin(r, pkt, send)
@@ -720,6 +726,10 @@ func (d *SimDevice) text(pkt *pb.MeshPacket, local uint32, send func(*pb.FromRad
 		if pkt.GetWantAck() {
 			send(simRouting(local, local, id, ch, pb.Routing_NONE))
 		}
+	case !slices.ContainsFunc(d.nodes, func(n *pb.NodeInfo) bool { return n.Num == to }):
+		// Without the recipient's key firmware refuses a direct message (src/mesh/Router.cpp:660-665). The
+		// nodes in the database count as nodes with a key.
+		send(simRouting(local, local, id, ch, pb.Routing_PKI_SEND_FAIL_PUBLIC_KEY))
 	default:
 		if pkt.GetWantAck() {
 			send(simRouting(local, local, id, ch, pb.Routing_MAX_RETRANSMIT))

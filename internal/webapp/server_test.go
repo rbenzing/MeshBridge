@@ -29,6 +29,21 @@ func TestAccess(t *testing.T) {
 	}
 }
 
+// A route without input must not leave the body unread: closing the connection
+// would then reset it, and the client could lose the response.
+func TestUnusedBodyIsRead(t *testing.T) {
+	h := Handler(new(session.Manager), "secret", "localhost", "test")
+	body := strings.NewReader("{}")
+	r := httptest.NewRequest("POST", "http://localhost/api/disconnect", body)
+	r.Header.Set("Authorization", "Bearer secret")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if body.Len() != 0 {
+		t.Fatalf("%d bytes were left unread", body.Len())
+	}
+	r.Body = nil // as made by http.NewRequest without a body
+	h.ServeHTTP(httptest.NewRecorder(), r)
+}
+
 func TestMeshCoreChatAPI(t *testing.T) {
 	m := new(session.Manager)
 	defer m.Disconnect()

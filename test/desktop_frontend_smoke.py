@@ -111,6 +111,15 @@ def check_messages(page,go,bridge):
     node.fill('!0badc0de');page.get_by_role('button',name='Write to this node').click();title('Offline node')
     message.fill('into the void');message.press('Enter')
     expect(row('into the void').locator('.status-failed')).to_have_text('Not delivered: nobody answered after several tries',timeout=30000)
+    # The key of the recipient is missing: it can be asked for under the message, and every outcome is told as it is.
+    page.get_by_role('button',name='New message').click();pane.get_by_text('More options').click();node.fill('0badc0df');node.press('Enter')
+    message.fill('no key');message.press('Enter');expect(row('no key').locator('.status-failed')).to_have_text('Not delivered: the key of the recipient is not known yet',timeout=30000)
+    ask=row('no key').get_by_role('button',name='Request name and key')
+    page.evaluate("""()=>{const d=window.go.main.Desktop,real=d.Request;d.Request=(route,...rest)=>{if(route!=='meshtastic/request-user')return real(route,...rest);
+     d.Request=real;return Promise.resolve('{"answered":false,"hasKey":false,"durationMs":1}')}}""")
+    ask.click();expect(pane.get_by_text('did not send its own')).to_be_visible()
+    for scheme in ('dark','light'):themed(page,scheme);run_axe(page,f'React desktop UI (Message without a key, {scheme} theme)')
+    ask.click();expect(pane.get_by_text('The node was not reached')).to_be_visible();expect(pane.get_by_text('did not send its own')).to_have_count(0)
     page.get_by_role('button',name='New message').click();pane.get_by_text('More options').click();node.fill('0d15ea5e');node.press('Enter')
     message.fill('by relay');message.press('Enter');expect(row('by relay').locator('.status-unconfirmed')).to_contain_text('delivery not confirmed',timeout=30000)
     assert not re.search('MAX_RETRANSMIT|implicit|channel:0|network fingerprint',page.locator('.shell-content').inner_text())

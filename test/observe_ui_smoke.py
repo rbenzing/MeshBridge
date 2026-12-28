@@ -20,6 +20,7 @@ Usage: python test/observe_ui_smoke.py <meshbridge-console.exe> <desktop/fronten
        violations fail the test)
 """
 import argparse, json, math, re, sys, tempfile, time
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -48,12 +49,20 @@ def battery_samples(host, radio='default'):
     return m[0]['count'] if m else 0
 
 
+def longest_interval(host, radio='default'):
+    """Longest time between two battery samples, in seconds."""
+    points = api(host, f'observe/telemetry?node={DEMO}&metric=device.battery_level', radio)['points'] or []
+    times = sorted(datetime.fromisoformat(p['t']).timestamp() for p in points)
+    return max((b - a for a, b in zip(times, times[1:])), default=0)
+
+
 def make_gaps(host, connect_ui, disconnect_ui):
     """Real telemetry gaps: Demo peer sends one battery sample per connection (device time = connect - 20 s).
-    Connections 2 s, 2 s and then 21 s apart give runs split at the long step (seriesRuns: > 3x the median step)."""
-    for pause in (2, 2, 21):
+    Two short steps and then one more than three times as long give runs split at the long step (seriesRuns: > 3x the
+    median step). A slow computer stretches every step, so the long one follows from those measured."""
+    for step in ('short', 'short', 'long'):
         disconnect_ui()
-        time.sleep(pause)
+        time.sleep(2 if step == 'short' else max(21, 3 * longest_interval(host) + 2))
         before = battery_samples(host)
         connect_ui()
         wait_for('battery sample', lambda: battery_samples(host) > before)

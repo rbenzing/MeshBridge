@@ -1093,20 +1093,14 @@
     if (says('Logged in to Sim silent')) throw Error('Timeout rendered as success');
 
     step('observations: real simulator data with telemetry gaps (radio obs)');
-    // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
+    // Every connection gives one real battery sample. The last one comes more than three times as long after the
+    // others as they are apart, which the views must show as a pause. A slow computer stretches every interval, so
+    // the long one follows from those measured.
     await addSimulator('obs', 'meshtastic', 'smoke-obs');
     const connected = () =>
       wait('obs connected', () => document.querySelector('#status')?.textContent === 'Connected', 20000);
     const offline = () =>
       wait('obs disconnected', () => document.querySelector('#status')?.textContent !== 'Connected', 20000);
-    for (const pause of [2500, 2500, 15000]) {
-      await connected();
-      await sleep(pause);
-      await clickAria('Disconnect obs');
-      await offline();
-      await clickAria('Connect obs');
-    }
-    await connected();
     const bridge = async (route, r = 'obs') => JSON.parse(await window.go.main.Desktop.Request(route, r, ''));
     const until = async (name, fn, ms = 30000) => {
       const end = Date.now() + ms;
@@ -1117,10 +1111,23 @@
       }
       throw new Error('Timeout: ' + name);
     };
-    await until(
-      'battery samples',
-      async () => (await bridge('observe/telemetry?node=!87654321&metric=device.battery_level')).points?.length >= 4,
-    );
+    const batterySamples = async (count) => {
+      const times = await until(`battery samples: ${count}`, async () => {
+        const { points } = await bridge('observe/telemetry?node=!87654321&metric=device.battery_level');
+        return points?.length >= count && points.map((p) => Date.parse(p.t)).sort((a, b) => a - b);
+      });
+      return Math.max(0, ...times.slice(1).map((t, i) => t - times[i])); // the longest interval in ms
+    };
+    for (const count of [1, 2, 3]) {
+      await connected();
+      const longest = await batterySamples(count);
+      await sleep(count < 3 ? 2500 : Math.max(15000, 3 * longest + 2000));
+      await clickAria('Disconnect obs');
+      await offline();
+      await clickAria('Connect obs');
+    }
+    await connected();
+    await batterySamples(4);
     const timings = {};
     const ms = (selector) => Number(document.querySelector(selector)?.dataset.renderMs);
     const nodesPage = () => document.querySelector('.nodes');
@@ -1361,7 +1368,8 @@
       .filter(visible)
       .map((h) => h.textContent.trim())
       .join(' | ');
-    const content = (document.querySelector('.shell-content')?.innerText ?? '(none)').slice(-1200);
+    // On one line: CI shows the first line of the failure publicly.
+    const content = (document.querySelector('.shell-content')?.innerText ?? '(none)').replace(/\s+/g, ' ').slice(-1200);
     window.runtime?.EventsEmit(
       'meshbridge:native-smoke-result',
       `step "${current}": ${String(e)}; alert: ${alertText()}; side panel: ${panel()?.textContent ?? '(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; outside input: ${outside.join(', ') || 'none'}; page: ${shown}; status: ${document.querySelector('#status')?.textContent ?? '(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`,

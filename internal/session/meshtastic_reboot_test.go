@@ -43,9 +43,8 @@ func TestRebootOfASlowRadio(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := &simRadio{t: t, m: new(Manager), stop: make(chan struct{}),
+				r := &simRadio{t: t, m: new(Manager),
 					dev: mt.NewSimDevice(mt.SimOptions{RebootDelay: mt.FirmwareRebootDelaySeconds * time.Second, BootTime: c.boot})}
-				r.reconnect.Store(true)
 				first := true
 				r.dial = func(context.Context, transport.Spec) (transport.Link, error) {
 					conn, e := r.dev.Open()
@@ -62,11 +61,9 @@ func TestRebootOfASlowRadio(t *testing.T) {
 					}
 					return link, nil
 				}
-				r.connect()
-				go r.loop()
+				end := r.start()
 				defer func() {
-					close(r.stop)
-					r.m.Disconnect()
+					end()
 					time.Sleep(2 * time.Second) // maintain ends at its next tick
 				}()
 				before, start := r.state(), time.Now()

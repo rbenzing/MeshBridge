@@ -22,17 +22,36 @@ type simRadio struct {
 	m         *Manager
 	dev       *mt.SimDevice
 	reconnect atomic.Bool
-	stop      chan struct{}
 	dial      func(context.Context, transport.Spec) (transport.Link, error) // nil: the plain simulated link
 }
 
 func newSimRadio(t *testing.T) *simRadio {
-	r := &simRadio{t: t, m: new(Manager), dev: mt.NewSimDevice(mt.SimOptions{}), stop: make(chan struct{})}
+	return newSimRadioWith(t, mt.SimOptions{})
+}
+
+// newSimRadioWith is newSimRadio for a radio with options.
+func newSimRadioWith(t *testing.T, o mt.SimOptions) *simRadio {
+	r := &simRadio{t: t, m: new(Manager), dev: mt.NewSimDevice(o)}
+	t.Cleanup(r.start())
+	return r
+}
+
+// start connects and keeps reconnecting until the returned function is called. That function waits for the reconnect
+// loop to end before it disconnects, so that the loop cannot open one more session afterwards.
+func (r *simRadio) start() (end func()) {
+	r.t.Helper()
 	r.reconnect.Store(true)
 	r.connect()
-	go r.loop()
-	t.Cleanup(func() { close(r.stop); r.m.Disconnect() })
-	return r
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		r.loop(stop)
+	}()
+	return func() {
+		close(stop)
+		<-done
+		r.m.Disconnect()
+	}
 }
 
 func (r *simRadio) open(ctx context.Context, s transport.Spec) (transport.Link, error) {
@@ -65,10 +84,10 @@ func (r *simRadio) waitReady() {
 	}
 }
 
-func (r *simRadio) loop() {
+func (r *simRadio) loop(stop <-chan struct{}) {
 	for {
 		select {
-		case <-r.stop:
+		case <-stop:
 			return
 		case <-time.After(20 * time.Millisecond):
 		}

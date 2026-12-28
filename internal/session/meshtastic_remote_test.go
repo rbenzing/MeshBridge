@@ -32,11 +32,8 @@ func newRemoteRadio(t *testing.T, authorised bool, configure func(*mt.SimRemote)
 		configure(rem)
 	}
 	dev.AddRemote(rem)
-	r := &simRadio{t: t, m: new(Manager), dev: dev, stop: make(chan struct{})}
-	r.reconnect.Store(true)
-	r.connect()
-	go r.loop()
-	t.Cleanup(func() { close(r.stop); r.m.Disconnect() })
+	r := &simRadio{t: t, m: new(Manager), dev: dev}
+	t.Cleanup(r.start())
 	r.m.SetMeshtasticRemoteTiming(time.Second, 50*time.Millisecond)
 	return r, mt.RemoteTarget{Node: remoteNode, PublicKey: remoteKey()}
 }

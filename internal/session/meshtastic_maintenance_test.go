@@ -9,16 +9,6 @@ import (
 	mt "github.com/rbenzing/meshbridge/internal/protocol/meshtastic"
 )
 
-// newSimRadioWith is newSimRadio for a radio with options.
-func newSimRadioWith(t *testing.T, o mt.SimOptions) *simRadio {
-	r := &simRadio{t: t, m: new(Manager), dev: mt.NewSimDevice(o), stop: make(chan struct{})}
-	r.reconnect.Store(true)
-	r.connect()
-	go r.loop()
-	t.Cleanup(func() { close(r.stop); r.m.Disconnect() })
-	return r
-}
-
 func (r *simRadio) state() MeshtasticDeviceState {
 	r.t.Helper()
 	st, e := r.m.MeshtasticDeviceState()

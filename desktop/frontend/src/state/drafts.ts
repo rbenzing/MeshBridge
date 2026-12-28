@@ -102,6 +102,12 @@ export function setDraft(radio: string, unit: string, d: Draft | undefined) {
   const key = draftKey(radio, unit);
   draftStore.set((s) => (d ? { ...s, [key]: d } : without(s, key)));
 }
+/** Drops every draft of a radio that was removed: another radio can take its name. */
+export const dropDrafts = (radio: string) =>
+  draftStore.set((s) => {
+    const kept = Object.entries(s).filter(([k]) => !k.startsWith(radio + '|'));
+    return kept.length === Object.keys(s).length ? s : Object.fromEntries(kept);
+  });
 /** Updates an existing draft; does nothing when there is none. */
 export function updateDraft(radio: string, unit: string, change: (d: Draft) => Draft) {
   const key = draftKey(radio, unit);

@@ -469,9 +469,6 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
  SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs='{}';""")
         page.goto(static + '/')
-        def field(name):
-            # React Field: <label>{name}<select|input/></label>; a wrapped select's accessible name includes its value.
-            return page.locator('label:visible', has_text=re.compile('^' + re.escape(name))).locator('input,select').first
         def go(name):
             page.get_by_role('navigation', name='Pages').get_by_role('button', name=name, exact=True).click()
         def on_radios(action):
@@ -479,16 +476,24 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
             go('Radios'); action()
             if observe_open['on']:
                 go('Nodes & map')
+        def react_form(panel, protocol):
+            panel.get_by_role('radio', name='Simulator', exact=True).check()
+            panel.get_by_label('Firmware', exact=True).select_option(protocol)
+            panel.get_by_role('button', name='Connect', exact=True).click()
+            expect(panel).to_have_count(0, timeout=15000)
         def react_connect(protocol):
             def connect():
-                field('Protocol').select_option(protocol)
-                page.get_by_role('button', name='Connect', exact=True).click()
+                radio = active.text_content()
+                page.get_by_role('button', name='Connect ' + radio, exact=True).click()
+                if not next(r for r in api(host, 'radios') if r['id'] == radio)['spec']['kind']:  # never connected: asks how
+                    react_form(page.get_by_role('complementary', name='Connection of ' + radio), protocol)
                 expect(page.locator('#status')).to_have_text('Connected', timeout=15000)
             on_radios(connect)
         def react_disconnect():
             def disconnect():
-                page.get_by_role('button', name='Disconnect', exact=True).click()
-                expect(page.get_by_role('button', name='Connect', exact=True)).to_be_enabled(timeout=15000)
+                radio = active.text_content()
+                page.get_by_role('button', name='Disconnect ' + radio, exact=True).click()
+                expect(page.get_by_role('button', name='Connect ' + radio, exact=True)).to_be_enabled(timeout=15000)
             on_radios(disconnect)
         trigger = page.locator('.shell-switcher-trigger'); active = trigger.locator('.shell-switcher-name')
         sessions = page.get_by_role('listbox', name='Radio sessions')
@@ -503,9 +508,10 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         react_connect('meshtastic')
         wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
         make_gaps(host, lambda: react_connect('meshtastic'), react_disconnect)
-        go('Radios'); field('New radio ID').fill('core'); page.get_by_role('button', name='Add radio').click()
+        go('Radios'); page.get_by_role('button', name='Add radio', exact=True).click()
+        adding = page.get_by_role('complementary', name='Add radio'); adding.get_by_label('Name', exact=True).fill('core')
+        react_form(adding, 'meshcore')
         expect(active).to_have_text('core')
-        react_connect('meshcore')
         wait_for('MeshCore observations', lambda: api(host, 'observe/nodes', 'core'))
         remote = start_remotesim(remotesim_exe, host)
         trigger.click(); expect(sessions.locator('[data-radio="remote"]')).to_have_count(1, timeout=15000)

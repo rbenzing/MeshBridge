@@ -577,3 +577,14 @@ request over the air; so `config/units/remote.ts` was not created. The native co
 stay until S8 replaces `Confirm`. Maintenance has no tab row while backup and the report are all it holds. The pages are
 always in the sidebar and say what they need when the selected radio does not offer it. Open in S6: WP-1, WP-2, the rest
 of WP-3, Activity, Settings and Help of WP-8, and WP-9.
+
+S6 continues with WP-1 (0.6.31): `features/radios`. `connection.ts` holds the rules of the form and of D5,
+`useRadioActions` everything the page does, one action at a time. Points that are easy to miss:
+- The backend forgets the automatic reconnect of a radio at a disconnect; `useRadioActions` keeps it for the next connect.
+- Added radios do not survive a restart, so "Save this connection" is on by default and saves under the radio's name.
+- A radio stays in the list when its first connection fails, and the panel goes on with it.
+Deviations from 03 §4.10: a connection is saved under the name of its radio instead of asking for another name, so D5
+never has to ask for a session name either; the last error is a banner above the table with advice instead of a column;
+a connected radio shows its connection as text instead of locked fields. "Open" leads to the radio's last page until
+there is an Overview. The guided flow with steps stays in S7. Open in S6: WP-2, the rest of WP-3, Activity, Settings and
+Help of WP-8, and WP-9.

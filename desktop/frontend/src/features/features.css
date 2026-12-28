@@ -129,3 +129,24 @@
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-3);
 }
+.feature-actions__end {
+  margin-left: auto;
+}
+.feature-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.feature-details summary {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+.mb-slideout details summary {
+  margin: 0;
+}
+.mb-slideout details[open] > summary {
+  margin-bottom: var(--space-3);
+}
+.mb-slideout .feature-body {
+  padding: 0;
+}

@@ -253,36 +253,6 @@ p.error:empty {
     flex-direction: column;
   }
 }
-.ble-scan {
-  border-top: 1px solid var(--color-border-subtle);
-  margin-top: 16px;
-  padding-top: 4px;
-}
-.ble-scan progress,
-section progress {
-  width: 100%;
-  max-width: 420px;
-  accent-color: var(--color-accent);
-}
-.ble-name {
-  font-weight: var(--weight-semibold);
-}
-/* Callouts: semantic background, a border of the semantic colour, title in that colour, body in text colour. */
-.ble-problem {
-  border: 1px solid color-mix(in srgb, var(--color-danger) 45%, transparent);
-  background: var(--color-danger-bg);
-  border-radius: var(--radius-md);
-  padding: 8px 12px;
-  margin: 12px 0;
-  color: var(--color-text);
-}
-.ble-problem strong {
-  color: var(--color-danger);
-}
-.ble-problem p {
-  margin: 4px 0 0;
-  color: var(--color-text);
-}
 details summary {
   cursor: pointer;
   margin: 12px 0;

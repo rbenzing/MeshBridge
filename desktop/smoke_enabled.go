@@ -324,7 +324,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 		return fmt.Errorf("native BLE scan was not cancelled or failed visibly: %v %s", e, scan)
 	}
 	profiles, e := d.Request("profiles", "default", "")
-	if e != nil || !strings.Contains(profiles, `"name":"native-ble-profile"`) || !strings.Contains(profiles, `"kind":"ble-native"`) {
+	if e != nil || !strings.Contains(profiles, `"name":"fourth"`) || !strings.Contains(profiles, `"kind":"ble-native"`) {
 		return fmt.Errorf("native BLE profile evidence missing: %v %s", e, profiles)
 	}
 	// Expected exports in UI order: the overwrite attempt and the cancelled dialog
@@ -356,7 +356,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	s.mu.Lock()
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
-	for _, want := range []string{"Remove this radio session", "Set the radio clock", "Restore LoRa radio on", "Restore Name on", "as a contact on this radio", "Transmit", "Include every channel key", "location sharing", "Reset the stored route", "Change “Advert interval, nearby” of Sim repeater", "Restore Tuning on",
+	for _, want := range []string{"Remove the radio “fourth”", "Set the radio clock", "Restore LoRa radio on", "Restore Name on", "as a contact on this radio", "Transmit", "Include every channel key", "location sharing", "Reset the stored route", "Change “Advert interval, nearby” of Sim repeater", "Restore Tuning on",
 		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Apply these retention settings now", "Delete all stored observations of Distant node",
 		smokeCloseGuard + "\n\nQuit anyway?"} {
 		if !strings.Contains(prompts, want) {
@@ -439,7 +439,7 @@ func verifyRestart(profilePath string) error {
 		return fmt.Errorf("native restart history missing: %v", e)
 	}
 	p, e := b.Request("profiles", "default", "")
-	if e != nil || !strings.Contains(p, "native-smoke-profile") {
+	if e != nil || !strings.Contains(p, `"name":"second"`) {
 		return fmt.Errorf("native restart profile missing: %v", e)
 	}
 	if m, e := b.Request("maps/packages", "default", ""); e != nil || !strings.Contains(m, `"name":"test_fixture_1.pmtiles"`) {

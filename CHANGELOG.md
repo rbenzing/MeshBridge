@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.31: Radios page (UX redesign S6)
+- **One list of your radios** with status, firmware, connection and unread messages, and Connect, Disconnect and Open in the row. Less common actions are in the "…" menu. The old rows of connection and profile fields are gone.
+- **Add radio** opens a side panel that asks only what your kind of connection needs: USB, Bluetooth, network or simulator. A single USB port is chosen for you, port 4403 is added to a network address without one, and a Bluetooth result also sets the firmware. Speed and typed-in port names are under "More options".
+- **Saved connections** (called profiles before) have their own tab. A radio you add is saved unless you switch that off, because added radios leave the list when MeshBridge closes. "Connect" brings back the radio with the name of the saved connection, with its message history; if it is not in the list, it is added.
+- **Problems in plain words:** a refused, busy or missing connection says what happened and what to do, instead of the text of the operating system. A text MeshBridge does not know is kept under "Technical details".
+- **Combinations that never work are not offered:** MeshCore over the network, and the raw console over Bluetooth.
+- **Connecting blocks nothing:** the other pages stay usable while a radio connects, and the console keeps its log when it connects again.
+- **Fix:** unsaved changes of a removed radio no longer reappear for a new radio with the same name.
+- **Tests:** 209 frontend tests. The browser suite covers the page with accessibility scans in both themes; the native smoke drives the new panel.
+- **Not yet:** the guided "Add radio" with setup steps (S7). "Turn notifications on" stays on this page until there is a Settings page. The Messages and map pages keep their old layout. Tested with simulators and a refused network connection, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.30: Maintenance, Remote nodes, Diagnostics and Contacts pages (UX redesign S6)
 - **The Configuration page holds settings only.** What used to follow below it has its own place now: backup, restore and the report are on **Maintenance**; repeaters, room servers and sensors on **Remote nodes**; battery, signal, traffic and sensors under **Diagnostics › Device health** (the console is the tab beside it); contacts and announcements under **Nodes & map › Contacts** (MeshCore only). Ctrl+1–6 open the pages in the order of the sidebar.
 - **Maintenance:** one form creates a backup and one compares and restores it, for both firmwares. The differences are shown in words ("Hop limit 2 → 3") instead of raw field names and data, and each part is restored with its own button. A restore whose result is not known says "Written, unverified", never "restored".

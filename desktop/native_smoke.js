@@ -103,6 +103,45 @@
     (await wait('button ' + name, () => byAria(name, root))).click();
     await sleep(150);
   };
+  // Radios page (S6): one slide-out holds the connection form of a new radio, a radio in the list or a saved connection.
+  const panel = () => [...document.querySelectorAll('.mb-slideout')].find(visible);
+  const panelSays = (text, ms) => wait('panel: ' + text, () => panel()?.textContent.includes(text), ms);
+  const connectedBy = async (kind) => {
+    const option = await wait('connected by ' + kind, () =>
+      [...(panel()?.querySelectorAll('.mb-segmented__option') ?? [])].find((e) => e.textContent.trim() === kind),
+    );
+    option.querySelector('input').click();
+    await sleep(100);
+  };
+  const moreOptions = async () => {
+    const d = await wait('more options', () => panel()?.querySelector('details'));
+    if (!d.open) d.querySelector('summary').click();
+    await wait('more options open', () => d.open);
+  };
+  const connectPanel = async () => {
+    await click('Connect', panel());
+    await wait('connection panel closed', () => !panel(), 30000);
+  };
+  // Adds a simulated radio, connects it and saves its connection; it becomes the selected radio.
+  const addSimulator = async (name, firmware, address = '') => {
+    await page('Radios');
+    await click('Add radio');
+    await fill('Name', name, await wait('add radio panel', panel));
+    await connectedBy('Simulator');
+    await fill('Firmware', firmware, panel());
+    await moreOptions();
+    if (address) await fill('Name of the simulated radio', address, panel());
+    await connectPanel();
+    await wait(name + ' selected', () => activeRadio() === name);
+  };
+  const radioMenu = async (name, item) => {
+    await clickAria('More for ' + name);
+    const entry = await wait('menu item ' + item, () =>
+      [...document.querySelectorAll('[role=menuitem]')].find((e) => usable(e) && e.textContent.trim() === item),
+    );
+    entry.click();
+    await sleep(150);
+  };
   const reviewDialog = () => [...document.querySelectorAll('dialog[open]')].find(visible);
   // Opens the review of every unsent change; returns the dialog.
   const openReview = async () => {
@@ -282,7 +321,11 @@
     await wait('system theme saved', async () => (await storedTheme()) === 'system');
 
     step('raw console');
-    await click('Connect');
+    await clickAria('Connect default');
+    await panelSays('Connection of default');
+    await connectedBy('Simulator');
+    await fill('Firmware', 'raw', panel());
+    await connectPanel();
     await wait('connected', () => document.querySelector('#status')?.textContent === 'Connected');
     await page('Diagnostics');
     await fill('Input', 'native-raw-smoke');
@@ -304,23 +347,16 @@
     await waitIn('Raw console', 'Export cancelled');
 
     step('second radio and profile');
-    await page('Radios');
-    await fill('New radio ID', 'second');
-    await click('Add radio');
-    await wait('second radio', () => activeRadio() === 'second');
+    await addSimulator('second', 'meshtastic', 'smoke-mt');
     await wait(
       'isolated console',
       () => document.querySelector('[aria-label="Radio console"]') && !consoleText().includes('native-raw-smoke'),
     );
-    await fill('Protocol', 'meshtastic');
-    await fill('Address', 'smoke-mt');
-    await setCheck('Auto reconnect', true);
-    await fill('Profile name', 'native-smoke-profile');
-    await click('Save profile');
-    await wait('profile saved', () => field('Saved profile')?.value === 'native-smoke-profile');
+    await cfgTab('Saved connections');
+    await wait('connection saved', () => byAria('Edit second'));
+    await cfgTab('Radios');
 
     step('meshtastic chat');
-    await click('Connect');
     await page('Messages');
     await waitIn('Meshtastic chat', 'Synchronized');
     await waitIn('Meshtastic chat', 'Demo peer');
@@ -361,14 +397,14 @@
 
     step('offline outbox and explicit release');
     await page('Radios');
-    await click('Disconnect');
+    await clickAria('Disconnect second');
     await page('Messages');
     await waitIn(history, 'offline / not synchronized');
     await fill('Message', 'native-offline-draft', section(history));
     await click('Save to outbox', section(history));
     await waitIn(history, 'native-offline-draft');
     await page('Radios');
-    await click('Connect');
+    await clickAria('Connect second');
     await page('Messages');
     await waitIn(history, 'connected and synchronized');
     await scripted('DeclineNext');
@@ -625,12 +661,7 @@
     await waitIn('Configuration report', 'Report saved.');
 
     step('meshcore radio');
-    await page('Radios');
-    await fill('New radio ID', 'third');
-    await click('Add radio');
-    await wait('third radio', () => activeRadio() === 'third');
-    await fill('Protocol', 'meshcore');
-    await click('Connect');
+    await addSimulator('third', 'meshcore');
     await page('Messages');
     await waitIn('MeshCore companion', 'Synchronized');
     await waitIn('MeshCore companion', 'Demo peer');
@@ -939,24 +970,19 @@
 
     step('observations: real simulator data with telemetry gaps (radio obs)');
     // Uneven reconnects give real battery samples ~3 s apart and then one ~15 s later: a gap the views must show.
-    await page('Radios');
-    await fill('New radio ID', 'obs');
-    await click('Add radio');
-    await wait('obs radio', () => activeRadio() === 'obs');
-    await fill('Protocol', 'meshtastic');
-    await fill('Address', 'smoke-obs');
+    await addSimulator('obs', 'meshtastic', 'smoke-obs');
     const connected = () =>
       wait('obs connected', () => document.querySelector('#status')?.textContent === 'Connected', 20000);
     const offline = () =>
       wait('obs disconnected', () => document.querySelector('#status')?.textContent !== 'Connected', 20000);
-    for (const pause of [2500, 2500, 15000, 0]) {
-      await click('Connect');
+    for (const pause of [2500, 2500, 15000]) {
       await connected();
-      if (!pause) break;
       await sleep(pause);
-      await click('Disconnect');
+      await clickAria('Disconnect obs');
       await offline();
+      await clickAria('Connect obs');
     }
+    await connected();
     const bridge = async (route, r = 'obs') => JSON.parse(await window.go.main.Desktop.Request(route, r, ''));
     const until = async (name, fn, ms = 30000) => {
       const end = Date.now() + ms;
@@ -974,7 +1000,7 @@
     const timings = {};
     const ms = (el) => Number(el?.dataset.renderMs);
     const obsRoot = () => document.querySelector('.obs-root');
-    const panel = (id) => document.getElementById('panel-' + id);
+    const observePanel = (id) => document.getElementById('panel-' + id);
     const obsTab = async (name) => {
       await click(name, obsRoot().querySelector('[role=tablist]'));
     };
@@ -1000,12 +1026,12 @@
     step('observations: map package import through the native open dialog');
     await obsTab('Privacy & maps');
     await scripted('PickBrokenMap');
-    await click('Import map package', panel('privacy'));
-    await wait('broken package refused', () => obsAlert(panel('privacy')).includes('invalid PMTiles archive'));
+    await click('Import map package', observePanel('privacy'));
+    await wait('broken package refused', () => obsAlert(observePanel('privacy')).includes('invalid PMTiles archive'));
     await scripted('PickFixtureMap');
-    await click('Import map package', panel('privacy'));
-    await wait('package imported', () => status(panel('privacy'), 'Imported test_fixture_1.pmtiles'));
-    await wait('package listed', () => has(panel('privacy'), 'attribution not provided by package'));
+    await click('Import map package', observePanel('privacy'));
+    await wait('package imported', () => status(observePanel('privacy'), 'Imported test_fixture_1.pmtiles'));
+    await wait('package listed', () => has(observePanel('privacy'), 'attribution not provided by package'));
     // The production /maps/ asset route serves the style and tiles; the style points only at this origin.
     const pkg = (await bridge('maps/packages', 'default'))[0];
     const style = await (await fetch(`/maps/style/${pkg.id}`)).json();
@@ -1024,7 +1050,7 @@
     if (body[0] === 0x1f && body[1] === 0x8b) throw Error('tile route delivered gzip-compressed bytes to the WebView');
     step('observations: offline tiles, nodes and the dateline trail');
     await obsTab('Map & nodes');
-    const mapPanel = panel('map');
+    const mapPanel = observePanel('map');
     await wait('tiles rendered offline', () => mapPanel.querySelector('.obs-map-canvas[data-tiles=rendered]'), 30000);
     const mapError = [...mapPanel.querySelectorAll('.error')]
       .map((e) => e.textContent)
@@ -1047,7 +1073,7 @@
     await wait('great-circle distance', () => has(mapPanel, 'Great-circle distance Demo peer ↔ Distant node'));
     step('observations: topology and Meshtastic traceroute');
     await obsTab('Topology');
-    const topo = panel('topology');
+    const topo = observePanel('topology');
     await wait('confirmed links', () => topo.querySelectorAll('line.obs-link-confirmed').length === 2);
     await choose('Destination', '!0d15ea5e', topo);
     await click('Send traceroute', topo);
@@ -1065,7 +1091,7 @@
     timings.topology = ms(status(topo, 'link(s) between'));
     step('observations: telemetry gaps');
     await obsTab('Telemetry');
-    const tel = panel('telemetry');
+    const tel = observePanel('telemetry');
     await choose('Node', '!87654321', tel);
     await wait('metrics', () => [...obsField('Metric', tel).options].some((o) => o.value === 'device.battery_level'));
     await choose('Metric', 'device.battery_level', tel);
@@ -1074,7 +1100,7 @@
     if (!has(tel, 'gap: no samples')) throw Error('telemetry table does not mark the gap');
     step('observations: export location opt-in');
     await obsTab('Export');
-    const ex = panel('export');
+    const ex = observePanel('export');
     const loc = check('Include location (off by default)', ex);
     if (!loc || loc.checked) throw Error('location opt-in must default to off');
     await choose('Data', 'positions', ex);
@@ -1095,7 +1121,7 @@
     );
     step('observations: retention and delete');
     await obsTab('Privacy & maps');
-    const priv = panel('privacy');
+    const priv = observePanel('privacy');
     for (const [n, v] of [
       ['Positions (days)', 45],
       ['Telemetry (days)', 46],
@@ -1124,19 +1150,19 @@
       () =>
         obsRoot() &&
         has(obsRoot(), 'Observations for radio "third" only') &&
-        has(panel('map'), 'Demo peer') &&
-        !has(panel('map'), 'Distant node'),
+        has(observePanel('map'), 'Demo peer') &&
+        !has(observePanel('map'), 'Distant node'),
       20000,
     );
     await obsTab('Topology');
     await wait('MeshCore trace note', () =>
-      has(panel('topology'), 'Only saved repeaters with a stored path can be traced'),
+      has(observePanel('topology'), 'Only saved repeaters with a stored path can be traced'),
     );
     await radio('remote');
     await page('Nodes & map');
     await wait('remote radio', () => obsRoot() && has(obsRoot(), 'Observations for radio "remote" only'), 20000);
     await obsTab('Topology');
-    const rt = panel('topology');
+    const rt = observePanel('topology');
     await wait(
       'route paths',
       () =>
@@ -1172,50 +1198,47 @@
       'meshbridge:native-smoke-step',
       'observe render timings (ms, real simulator data): ' + JSON.stringify(timings),
     );
-    step('remove radio with native confirmation');
-    await page('Radios');
-    await fill('New radio ID', 'fourth');
-    await click('Add radio');
-    await wait('fourth radio', () => activeRadio() === 'fourth');
-    step('native Bluetooth scan controls (no device required)');
-    const conn = 'Connection & profiles';
-    await fill('Transport', 'ble-native');
-    await wait(
-      'firmware picker',
-      () => field('Firmware') && ![...field('Firmware').options].some((o) => o.value === 'raw'),
-    );
-    if (button('Connect')) throw Error('Connect enabled without a selected Bluetooth radio');
-    await fill('Scan duration (seconds)', 30);
-    await click('Scan for radios');
+    step('native Bluetooth search in a saved connection (no device required)');
+    await addSimulator('fourth', 'meshtastic');
+    await cfgTab('Saved connections');
+    await clickAria('Edit fourth');
+    await panelSays('Saved connection fourth');
+    await connectedBy('Bluetooth');
+    if ([...field('Firmware', panel()).options].some((o) => o.value === 'raw'))
+      throw Error('Raw console offered for Bluetooth');
+    await click('Save', panel());
+    await panelSays('Search for your radio and choose it.');
+    await click('Search for radios', panel());
     // With the adapter off the OS ends the scan within milliseconds, so settle before choosing the path.
-    await wait('scan running or failed', () => contains(conn, 'Scanning…') || contains(conn, 'Scan failed'));
+    const adapterOff = 'Bluetooth adapter off or unavailable';
+    await wait(
+      'search running or failed',
+      () => button('Stop searching', panel()) || panel().textContent.includes(adapterOff),
+    );
     await sleep(1500);
-    const scanState = contains(conn, 'Scanning…') ? 'running' : 'failed';
-    if (scanState === 'running') {
-      await wait('scan progress', () => section(conn).querySelector('progress[aria-label="Scan progress"]'));
-      await click('Cancel scan');
-      await waitIn(conn, 'Scan cancelled');
-      const list = section(conn).querySelector('[aria-label="Bluetooth scan results"]');
-      if (!list && !contains(conn, 'No Meshtastic or MeshCore radios found'))
-        throw Error('Cancelled empty scan did not render its empty state');
+    if (button('Stop searching', panel())) {
+      if (!panel().querySelector('[role=progressbar][aria-label="Searching for radios"]'))
+        throw Error('Bluetooth search without progress');
+      await click('Stop searching', panel());
+      await panelSays('Search stopped.');
     } else {
-      // No usable adapter on this host: the failure must be classified, not shown as an empty success.
-      await waitIn(conn, 'Scan failed');
-      await waitIn(conn, 'Bluetooth adapter off or unavailable');
-      if (button('Cancel scan')) throw Error('Cancel offered after the scan ended');
+      // No usable adapter on this host: the failure must be explained, not shown as an empty success.
+      await panelSays(adapterOff);
+      if (!button('Search for radios', panel())) throw Error('Search not offered again after it failed');
     }
-    await fill('Bluetooth address (identifier)', 'AA:BB:CC:DD:EE:FF');
-    await fill('Firmware', 'meshcore');
-    await fill('Profile name', 'native-ble-profile');
-    await setCheck('Auto reconnect', true);
-    await click('Save profile');
-    await wait('BLE profile saved', () => field('Saved profile')?.value === 'native-ble-profile');
+    await moreOptions();
+    await fill('Bluetooth address', 'AA:BB:CC:DD:EE:FF', panel());
+    await fill('Firmware', 'meshcore', panel());
+    await click('Save', panel());
+    await wait('saved connection changed', () => !panel());
 
+    step('remove radio with native confirmation');
+    await cfgTab('Radios');
     await scripted('DeclineNext');
-    await click('Remove radio');
+    await radioMenu('fourth', 'Remove radio…');
     await sleep(600);
     if (activeRadio() !== 'fourth') throw Error('Declined removal removed the radio');
-    await click('Remove radio');
+    await radioMenu('fourth', 'Remove radio…');
     await wait('radio removed', () => activeRadio() === 'default');
     await openSwitcher();
     await wait(
@@ -1244,7 +1267,7 @@
     const content = (document.querySelector('.shell-content')?.innerText ?? '(none)').slice(-1200);
     window.runtime?.EventsEmit(
       'meshbridge:native-smoke-result',
-      `step "${current}": ${String(e)}; alert: ${alertText()}; bluetooth panel: ${document.querySelector('.ble-scan')?.textContent ?? '(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; outside input: ${outside.join(', ') || 'none'}; page: ${shown}; status: ${document.querySelector('#status')?.textContent ?? '(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`,
+      `step "${current}": ${String(e)}; alert: ${alertText()}; side panel: ${panel()?.textContent ?? '(none)'}; remote panel: ${remotePanel}; meshtastic panel: ${mtPanel}; chat panel: ${chatPanel}; outside input: ${outside.join(', ') || 'none'}; page: ${shown}; status: ${document.querySelector('#status')?.textContent ?? '(none)'}; visible headings: ${headings}; page text: ${content}; radios: ${radios}`,
     );
   } finally {
     window.removeEventListener('error', record);

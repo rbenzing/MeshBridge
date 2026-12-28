@@ -32,8 +32,8 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `send` (raw terminal) | yes | yes | NS |
 | `chat` (Meshtastic) | yes | yes | NS, NS-Go |
 | `meshcore/chat` | yes | yes | NS (channel message and simulator reply) |
-| `radios/add`, `radios/remove` | yes | yes | NS (add x3, declined + accepted removal) |
-| `profiles/save`, `profiles/delete` | yes | yes | save: NS, NS-Go after restart; delete: Code |
+| `radios/add`, `radios/remove` | yes | yes (page Radios) | NS (add x4, declined + accepted removal), PW |
+| `profiles/save`, `profiles/delete` | yes | yes | save: NS, PW, NS-Go after restart; delete: PW |
 | `notifications` (GET/POST) | yes | yes (`notifications/set`) | Code; native notification display is owned by the notifications engineer |
 | `history`, `history/queue`, `history/dispatch`, `history/read`, `history/delete` | yes | yes | queue/dispatch/read/search: NS, NS-Go; delete: Code; PW (queue/release) |
 | `settings/report` | yes | yes | NS (exported file checked by NS-Go) |
@@ -78,10 +78,10 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
 | Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |
 | Reconnect/last-error details | yes | yes | Code |
-| Saved connection profiles (select/save/delete) | yes | yes (delete asks for native confirmation) | NS save; Code delete |
+| Saved connection profiles (select/save/delete) | yes | yes (Radios › Saved connections: connect, edit, delete; delete asks for native confirmation) | NS save and edit; PW connect, edit and delete |
 | Transports: simulator / TCP / USB-COM with baud, auto-reconnect | yes | yes | NS simulator; TCP/USB: Code (no hardware) |
 | Serial port scan | yes | yes | Code |
-| Bluetooth (native): transport option, firmware picker (no raw console), scan with progress/cancel, results with name/RSSI/firmware and address shown only as identifier, select → connect, auto-reconnect, save as profile | yes | yes | NS, PW; connecting to a real radio: not verified (none attached) |
+| Bluetooth (native): transport option, firmware picker (no raw console), scan with progress/cancel, results with name/RSSI/firmware and address shown only as identifier, select → connect, auto-reconnect, save as profile | yes | yes (the desktop search always takes 10 s, the browser host lets you choose 1–30 s) | NS, PW (the search needs a powered adapter to show results) |
 | Native BLE error guidance: pairing required (pair and enter PIN in Windows Settings › Bluetooth), firmware profile mismatch, link lost, payload too large, adapter off, timeout, unsupported OS | yes | yes | Adapter off: NS, PW; others: Code (classification of core error text) |
 | Web Bluetooth lease (browser-owned GATT) | yes | n/a | n/a (desktop uses native Bluetooth) |
 | Raw terminal: send, hex input, append LF, hex view, clear | yes | yes | NS (send, hex view); Code (hex input, LF) |

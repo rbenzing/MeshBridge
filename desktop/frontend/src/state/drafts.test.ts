@@ -14,6 +14,7 @@ import {
   setDraft,
   updateDraft,
   draftsFor,
+  dropDrafts,
   unsavedCount,
   afterApply,
 } from './drafts.ts';
@@ -144,4 +145,15 @@ test('drafts can be limited to the units of one protocol', () => {
   assert.deepEqual(Object.keys(draftsFor('base', undefined, 'mc:')), ['mc:name']);
   assert.equal(unsavedCount('base', undefined, 'mt:'), 1);
   assert.equal(unsavedCount('base'), 2);
+});
+
+test('removing a radio drops its drafts and no others', () => {
+  setDraft('gone', 'mt:owner', withEdit(newDraft(base({ long_name: 'a' })), 'long_name', 'b'));
+  setDraft('gone-2', 'mt:owner', withEdit(newDraft(base({ long_name: 'a' })), 'long_name', 'b'));
+  dropDrafts('gone');
+  assert.equal(unsavedCount('gone'), 0);
+  assert.equal(unsavedCount('gone-2'), 1);
+  const before = draftStore.get();
+  dropDrafts('gone');
+  assert.equal(draftStore.get(), before, 'nothing to drop, nothing to redraw');
 });

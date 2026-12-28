@@ -65,10 +65,14 @@ shown), sessions, status, telemetry (undecoded records counted), allowlisted set
 get), passwords, logout. Remote requests can take up to 160 s; they show progress, leave the rest of the UI usable, and
 a timeout is reported as "did not answer", never as success.
 
-**Bluetooth**: the desktop uses the Go-native OS Bluetooth central (`ble-native`, `internal/transport`). The
-Connection panel offers "Bluetooth (native)" with a firmware picker, a scan (1–30 s) with progress and cancel
-showing name, RSSI and firmware (the address is shown only as an identifier), select → connect with optional
-auto-reconnect, and saving the endpoint as a profile. Failures are explained distinctly: pairing required (pair
+**Radios** (`features/radios/`): the radios in the list and the saved connections (`profiles`). One side panel holds the
+connection form for a new radio, a radio in the list and a saved connection; its rules are in `connection.ts`. "Connect"
+on a saved connection uses the radio with its name again, or adds it. Errors of a connection are put in words by
+`connectionProblem` in `bridge/errors.ts`; a text it does not know is shown under "Technical details".
+
+**Bluetooth**: the desktop uses the Go-native OS Bluetooth central (`ble-native`, `internal/transport`). The connection
+form searches for 10 s with progress and a stop button and shows name, signal and firmware of each radio (the address
+is shown only as an identifier). Failures are explained distinctly: pairing required (pair
 the radio and enter its PIN in Windows Settings › Bluetooth & devices), firmware profile mismatch, link lost,
 payload too large, adapter off/unavailable, timeout. The browser-only Web Bluetooth lease (`kind: ble`) is not
 available in the desktop; the bridge refuses it. The browser **Web Notification API** is replaced by the native
@@ -132,11 +136,11 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
 - **Native smoke** (`-NativeSmoke`) builds a separate executable with the `meshbridge_native_smoke` tag. It opens
   a real WebView2 window with the production React bundle and runs `native_smoke.js` through the real Wails
   binding and Go core against isolated simulator radios: raw terminal (send, hex view), console/history/report/
-  backup exports (including refused overwrite and cancelled dialog), profiles, Meshtastic chat, display and
+  backup exports (including refused overwrite and cancelled dialog), saved connections, Meshtastic chat, display and
   device/position/power configuration, Meshtastic extended backup and restore, history search/read/export,
   offline outbox with declined and accepted release, MeshCore chat, rename/clock/position/power/policy, contact
-  approval, channel slot write, all-channel backup and restore, native Bluetooth scan controls (start, status,
-  settled outcome; no device required) and a `ble-native` profile, and radio removal with declined and accepted
+  approval, channel slot write, all-channel backup and restore, native Bluetooth search (start, status,
+  settled outcome; no device required) and a `ble-native` saved connection, and radio removal with declined and accepted
   confirmation. MeshCore local administration (tuning incl. a stale-value refusal, auto-add, custom
   variable, path hash mode, client-repeat refusal, diagnostics, advert, contact operations and advert-card
   exports, tuning backup/restore) and remote administration against simulated remote nodes connected through a

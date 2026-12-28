@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nodeID, parseNode, sameTarget, targetText } from './identity.ts';
+import { nodeID, parseNode, sameTarget } from './identity.ts';
 import type { Target } from './types.ts';
 
 test('nodeID formats Meshtastic node numbers as !xxxxxxxx', () => {
@@ -30,14 +30,4 @@ test('sameTarget requires identity, network and the same endpoint', () => {
   assert.equal(sameTarget(base, { ...base, network: 'def' }), false);
   assert.equal(sameTarget({ ...base, network: '' }, { ...base, network: '' }), false);
   assert.equal(sameTarget({ ...base, identity: '' }, { ...base, identity: '' }), false);
-});
-
-test('targetText describes the recorded identity', () => {
-  assert.equal(targetText(base), 'meshtastic · !12345678 · simulator / demo · network fingerprint recorded');
-  assert.equal(
-    targetText({ ...base, address: '', network: '' }),
-    'meshtastic · !12345678 · simulator · network unverified',
-  );
-  assert.equal(targetText(undefined), 'No verified identity');
-  assert.equal(targetText({}), 'No verified identity');
 });

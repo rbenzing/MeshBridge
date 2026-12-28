@@ -80,12 +80,18 @@ func HandlerWith(h *radios.Hub, p *radios.Profiles, token, host, version string,
 			q := r.URL.Query()
 			limit, _ := strconv.Atoi(q.Get("limit"))
 			before, _ := strconv.Atoi(q.Get("before"))
-			var filter *chat.Target
-			if q.Get("current") == "1" && t.Valid() {
-				filter = &t
-			}
-			items, next, unread := store.List(e.ID, q.Get("q"), q.Get("conversation"), filter, limit, before)
+			items, next, unread := store.List(e.ID, q.Get("q"), q.Get("conversation"), currentTarget(r, t), limit, before)
 			respond(w, map[string]any{"target": t, "ready": ready, "records": items, "next": next, "unread": unread, "conversations": store.Conversations(e.ID)}, nil)
+		})
+		api.HandleFunc("GET /api/history/conversations", func(w http.ResponseWriter, r *http.Request) {
+			e := radio(r)
+			t, ready, err := h.HistoryTarget(e)
+			if err != nil {
+				respond(w, nil, err)
+				return
+			}
+			conversations, hidden := store.Summaries(e.ID, currentTarget(r, t))
+			respond(w, map[string]any{"target": t, "ready": ready, "conversations": conversations, "hidden": hidden}, nil)
 		})
 		api.HandleFunc("POST /api/history/queue", func(w http.ResponseWriter, r *http.Request) {
 			var v struct {
@@ -550,6 +556,14 @@ type radioKey struct{}
 // bleScanner is the process-wide OS scanner; tests substitute a fake backend.
 var bleScanner = transport.DefaultBLEScanner
 
+// currentTarget is the filter of the history routes: with current=1 only
+// records of the radio's verified target, otherwise every record (nil).
+func currentTarget(r *http.Request, t chat.Target) *chat.Target {
+	if r.URL.Query().Get("current") == "1" && t.Valid() {
+		return &t
+	}
+	return nil
+}
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return errors.New("expected JSON")

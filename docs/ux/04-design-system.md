@@ -603,6 +603,9 @@ prompts contain today (the native smoke checks these strings, [07 §9](07-implem
 
 ### 5.26 Delivery state indicator
 
+Since 0.6.32 the desktop shows these labels in words (`deliveryText` in `bridge/delivery.ts`); icon, colour and class
+still follow the backend label below. The browser host keeps the labels.
+
 | Backend label (shown verbatim) | Icon | Colour token | Class kept for tests |
 |---|---|---|---|
 | "acknowledged by destination", "mesh acknowledged…" | `circle-check` | success | `status-delivered` |

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.32: Messages page (UX redesign S6)
+- **One page for all messages:** your conversations on the left, the selected one on the right with the newest message at the bottom, and one text field that is always in sight. The separate "live chat" and "persistent chat & outbox" with their two text fields are gone.
+- **The list shows where something is new:** each conversation has its last message, the time and its unread count. Channels nobody has written on yet are listed too.
+- **Names instead of numbers:** channels, nodes and contacts are shown by name, also while the radio is not connected. "New message" (Ctrl+N) finds a person or a channel by name; a Meshtastic node that was never heard can be reached by its ID under "More options".
+- **Enter sends.** Without a connection the same field saves to the outbox and says so; "Release to radio" on the message sends it later. The limit is counted in bytes while you type, and a message that is too long cannot be sent.
+- **Delivery in plain words:** "Delivered", "Passed on by another radio, delivery not confirmed", "Not delivered: nobody answered after several tries". Only a confirmed delivery reads "Delivered". A message that may or may not have been sent says so and keeps your text.
+- **Read marks work by themselves:** what you have seen for a second is read, and so is what is above it in that conversation. "Mark all as read" is in the menu.
+- **Search covers every conversation** (Ctrl+F) and leads from a result to its conversation. Older messages load at the top without moving the one you read.
+- **Hidden messages are mentioned:** messages from an earlier connection, for example Bluetooth instead of USB, or from before a channel change were silently left out. The page now says how many there are and shows them on request.
+- **Code:** `features/messages`, with its rules in tested modules. New route `history/conversations` (`internal/chat/summary.go`) with the newest record and the unread and queued counts of each conversation. It is additive; no other backend behaviour changed.
+- **Tests:** 230 frontend tests and a Go test of the summaries. The browser suite covers the page on both firmwares with accessibility scans in both themes; the native smoke drives it.
+- **Not yet:** the map pages keep their old layout. The questions before releasing and deleting a message are still Windows message boxes. Tested with simulators only, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.31: Radios page (UX redesign S6)
 - **One list of your radios** with status, firmware, connection and unread messages, and Connect, Disconnect and Open in the row. Less common actions are in the "…" menu. The old rows of connection and profile fields are gone.
 - **Add radio** opens a side panel that asks only what your kind of connection needs: USB, Bluetooth, network or simulator. A single USB port is chosen for you, port 4403 is added to a network address without one, and a Bluetooth result also sets the firmware. Speed and typed-in port names are under "More options".

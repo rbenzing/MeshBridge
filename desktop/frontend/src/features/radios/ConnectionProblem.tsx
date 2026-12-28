@@ -1,7 +1,6 @@
 import React, { type ReactNode } from 'react';
 import { connectionProblem } from '../../bridge/errors';
-import { Banner } from '../../ui/Banner';
-import { TechnicalDetails } from '../TechnicalDetails';
+import { ProblemBanner } from '../ProblemBanner';
 
 /** Why a radio is not connected, and what to do about it. */
 export function ConnectionProblem({
@@ -16,12 +15,15 @@ export function ConnectionProblem({
   retrying?: boolean;
   actions?: ReactNode;
 }) {
-  const { title, help, detail } = connectionProblem(error);
+  const problem = connectionProblem(error);
   return (
-    <Banner variant="error" raised inline title={radio ? `${radio}: ${title}` : title} actions={actions}>
-      {help}
-      {retrying && ' MeshBridge keeps trying.'}
-      {detail && <TechnicalDetails>{detail}</TechnicalDetails>}
-    </Banner>
+    <ProblemBanner
+      problem={{
+        ...problem,
+        title: radio ? `${radio}: ${problem.title}` : problem.title,
+        help: retrying ? `${problem.help} MeshBridge keeps trying.` : problem.help,
+      }}
+      actions={actions}
+    />
   );
 }

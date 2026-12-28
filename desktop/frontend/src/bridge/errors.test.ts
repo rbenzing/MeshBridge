@@ -14,6 +14,7 @@ import {
   bleProblem,
   connectionProblem,
   remoteTimeoutSeconds,
+  messageProblem,
 } from './errors.ts';
 
 test('isUnverified matches the session error and its wrapped forms only', () => {
@@ -243,4 +244,31 @@ test('connectionProblem keeps the text of an error it does not know', () => {
   const p = connectionProblem('GetCommState: The parameter is incorrect.');
   assert.equal(p.detail, 'GetCommState: The parameter is incorrect.');
   assert.ok(!p.title.includes('GetCommState') && !p.help.includes('GetCommState'));
+});
+
+test('messageProblem explains what happened to a message', () => {
+  const saved = (cause: string) => `message saved as 0123; check history before resending: ${cause}`;
+  const known: [string, RegExp][] = [
+    [saved('unknown contact or ambiguous public-key prefix'), /does not know this contact/],
+    [saved('network settings changed; message not sent'), /channels changed/],
+    ['message not queued for this verified radio', /channels changed/],
+    ['radio target changed; refresh', /channels changed/],
+    ['network configuration unavailable; reconnect before saving an outbox draft', /not known yet/],
+    ['history record limit reached; export and delete old messages', /history is full/],
+    ['radio not synchronized for selected protocol', /not ready/],
+    ['message in flight', /being sent/],
+  ];
+  for (const [error, title] of known) {
+    const p = messageProblem(error);
+    assert.match(p.title, title, error);
+    assert.equal(p.detail, undefined, error);
+  }
+});
+
+test('a message whose sending failed for an unknown reason may have been sent', () => {
+  const error = 'message saved as 0123; check history before resending: write COM3: broken';
+  const p = messageProblem(error);
+  assert.match(p.title, /may not have been sent/);
+  assert.equal(p.detail, error);
+  assert.equal(messageProblem('odd').detail, 'odd');
 });

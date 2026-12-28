@@ -67,6 +67,119 @@ def check_bluetooth_search(page,panel):
         print('Bluetooth search failed (no usable adapter); checking the explanation')
         expect(off).to_be_visible();expect(panel.get_by_role('button',name='Search for radios')).to_be_visible()
 
+def check_messages(page,go,bridge):
+    """S6: Messages (03 §4.4) on the connected Meshtastic simulator "second": sending with Enter, a slow send, the byte
+    limit, delivery in words, a new conversation by name and by node ID, unread marks, search, export, older pages, the
+    outbox with its release, a message that may not have been sent, and messages of an earlier connection."""
+    pane=page.locator('.messages__pane');message=page.get_by_label('Message',exact=True);send=page.get_by_role('button',name='Send',exact=True)
+    conversations=page.get_by_role('listbox',name='Conversations');entry=lambda name:conversations.get_by_role('option').filter(has=page.locator('.mb-listbox__label',has_text=re.compile('^'+name+r'(, \d+ unread)?$')))
+    row=lambda text:pane.get_by_role('listitem').filter(has=page.get_by_text(text,exact=True));title=lambda name:expect(pane.get_by_role('heading',name=name,exact=True)).to_be_visible()
+    unread=lambda name:next(c['unread'] for c in json.loads(bridge('history/conversations','second',''))['conversations'] if c['conversation']==name)
+    # The simulator answers a channel message twice: another node in the channel, and Demo peer directly.
+    heard='Chatty peer heard: '
+    def until(name,ok):
+        for _ in range(60):
+            if ok():return
+            page.wait_for_timeout(100)
+        raise AssertionError(name)
+    def command(name,at=None):
+        (at or pane.locator('.messages__head')).get_by_role('button',name=re.compile('^More for')).click();page.get_by_role('menuitem',name=name).click()
+    go('Messages');title('Demo');expect(entry('Demo')).to_have_attribute('aria-selected','true')
+    message.fill('desktop-message');message.press('Enter');expect(row(heard+'desktop-message')).to_be_visible();expect(entry('Demo peer')).to_contain_text('Echo: desktop-message')
+    expect(row('desktop-message')).to_contain_text('You');expect(message).to_have_value('')
+    # A reply can arrive before the send's own response; text typed meanwhile must survive the send finishing.
+    page.evaluate("window.testDelay={chat:1500}");message.fill('slow-send');send.click();expect(row(heard+'slow-send')).to_be_visible()
+    message.fill('typed-during-send');page.evaluate("window.testDelay={}");page.wait_for_timeout(1600)
+    expect(send).to_be_enabled();expect(message).to_have_value('typed-during-send')
+    # The limit counts bytes, not letters.
+    message.fill('ä'*101);expect(pane.get_by_text('202 / 200 bytes')).to_be_visible();expect(send).to_have_attribute('aria-disabled','true')
+    message.press('Enter');expect(row('ä'*101)).to_have_count(0);message.fill('')
+    # What was seen for a second is read; what arrives in another conversation is marked there.
+    until('seen messages are read',lambda:unread('channel:0')==0);assert unread('node:87654321')>0,'a message out of sight was marked as read'
+    page.keyboard.press('Control+n');title('New message');to=page.get_by_role('combobox',name='To');expect(to).to_be_focused()
+    for scheme in ('dark','light'):themed(page,scheme);run_axe(page,f'React desktop UI (New message, {scheme} theme)')
+    to.press_sequentially('demo pe');page.get_by_role('listbox',name='Recipients').get_by_role('option',name=re.compile('^Demo peer')).click()
+    title('Demo peer');expect(message).to_be_focused();expect(pane.get_by_text('!87654321',exact=True)).to_be_visible()
+    message.fill('hello peer');message.press('Enter');expect(row('hello peer').locator('.status-delivered')).to_have_text('Delivered')
+    bridge('chat','second',json.dumps({'to':4294967295,'channel':0,'text':'elsewhere'}))
+    expect(entry('Demo').filter(has_text='unread')).to_be_visible();expect(row('Echo: elsewhere')).to_be_visible();expect(row(heard+'elsewhere')).to_have_count(0)
+    until('the conversation is read',lambda:unread('node:87654321')==0);assert unread('channel:0')==1
+    # Somebody the radio has not heard: by node ID. Outcomes are in words, and only a confirmed one reads "Delivered".
+    page.get_by_role('button',name='New message').click();pane.get_by_text('More options').click();node=page.get_by_role('textbox',name='Node ID',exact=True)
+    for bad in ('nobody','0','ffffffff'):
+        node.fill(bad);node.press('Enter');expect(pane.get_by_text('This is not a node ID.')).to_be_visible()
+    node.fill('!0badc0de');page.get_by_role('button',name='Write to this node').click();title('Offline node')
+    message.fill('into the void');message.press('Enter')
+    expect(row('into the void').locator('.status-failed')).to_have_text('Not delivered: nobody answered after several tries',timeout=30000)
+    page.get_by_role('button',name='New message').click();pane.get_by_text('More options').click();node.fill('0d15ea5e');node.press('Enter')
+    message.fill('by relay');message.press('Enter');expect(row('by relay').locator('.status-unconfirmed')).to_contain_text('delivery not confirmed',timeout=30000)
+    assert not re.search('MAX_RETRANSMIT|implicit|channel:0|network fingerprint',page.locator('.shell-content').inner_text())
+    # All messages name their conversation and lead to it; the search covers every conversation.
+    entry('All messages').click();title('All messages');expect(row('into the void')).to_be_visible();until('all are read',lambda:unread('channel:0')==0)
+    page.keyboard.press('Control+f');search=page.get_by_role('searchbox',name='Search messages');expect(search).to_be_focused()
+    search.fill('no-such-message');expect(pane.get_by_text('Nothing found')).to_be_visible()
+    search.fill('hello peer');expect(row('hello peer')).to_be_visible();expect(row('into the void')).to_have_count(0)
+    row('hello peer').get_by_role('button',name='Demo peer').click();title('Demo peer');expect(search).to_have_value('')
+    exports=page.evaluate('window.testExports.length');command('Export the messages shown here…');expect(pane.get_by_text('The messages are exported.')).to_be_visible()
+    kind,text=page.evaluate('window.testExports.at(-1)');assert page.evaluate('window.testExports.length')==exports+1 and kind=='history' and 'hello peer' in text and 'into the void' not in text
+    # The field and its button stay in sight at every window size; only the list and the messages scroll.
+    before=page.viewport_size;entry('Demo').click();title('Demo')
+    for i in range(60):bridge('chat','second',json.dumps({'to':4294967295,'channel':0,'text':f'bulk {i}'}))
+    expect(row(heard+'bulk 59')).to_be_visible();scroll=page.locator('.messages__scroll')
+    for size in ((1280,800),(1024,700),(960,600)):
+        page.set_viewport_size({'width':size[0],'height':size[1]});expect(send).to_be_in_viewport()
+        fits=page.evaluate("()=>{const e=document.querySelector('.shell-content');return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth}");assert fits,size
+    page.set_viewport_size(before)
+    for scheme in ('dark','light'):themed(page,scheme);run_axe(page,f'React desktop UI (Messages, {scheme} theme)')
+    # Older messages are added above without moving the one being read.
+    entry('Demo peer').click();entry('Demo').click();rows=pane.get_by_role('listitem');expect(rows).to_have_count(100);until('what is above the messages in sight is read too',lambda:unread('channel:0')==0);scroll.evaluate('e=>{e.scrollTop=0}');page.wait_for_timeout(100)
+    first=rows.first.locator('.message__text').inner_text();top=rows.first.bounding_box()['y'];page.get_by_role('button',name='Load older messages').click()
+    expect(row('desktop-message')).to_have_count(1);moved=pane.locator('.message').filter(has=page.get_by_text(first,exact=True)).bounding_box()['y']
+    assert abs(moved-top)<60,(top,moved);page.wait_for_timeout(1700);assert rows.count()>100
+    scroll.evaluate('e=>{e.scrollTop=0}');bridge('chat','second',json.dumps({'to':4294967295,'channel':0,'text':'below'}));expect(row(heard+'below')).to_have_count(1)
+    page.wait_for_timeout(2500);assert unread('channel:0')==1,'a message below the visible part was marked as read';scroll.evaluate('e=>{e.scrollTop=e.scrollHeight}')
+    until('seen at the end',lambda:unread('channel:0')==0)
+    # A send that failed for an unknown reason is not reported as "not sent", and the text stays.
+    page.evaluate("window.testFail={chat:'message saved as 0123abcd; check history before resending: write COM3: broken'}")
+    message.fill('uncertain');message.press('Enter');expect(pane.get_by_text('The message may not have been sent')).to_be_visible()
+    expect(message).to_have_value('uncertain');expect(pane.get_by_text('0123abcd')).to_be_hidden()
+    page.evaluate("window.testFail={}");message.fill('');expect(pane.get_by_text('The message may not have been sent')).to_have_count(0)
+    # Offline the text waits in the outbox until it is released, only to the radio it was written for.
+    go('Radios');page.get_by_role('button',name='Disconnect second',exact=True).click();go('Messages');entry('Demo').click()
+    expect(pane.get_by_text('Not connected: the message is kept in the outbox')).to_be_visible()
+    message.fill('queued-desktop');page.get_by_role('button',name='Save to outbox').click();queued=row('queued-desktop')
+    expect(queued).to_contain_text('In outbox');release=queued.get_by_role('button',name='Release to radio');expect(release).to_have_attribute('aria-disabled','true')
+    themed(page,'light');run_axe(page,'React desktop UI (Messages offline with an outbox entry, light theme)')
+    message.fill('changed my mind');message.press('Enter');command('Delete from the outbox…',row('changed my mind'));expect(row('changed my mind')).to_have_count(0)
+    # What went wrong is said where there is no text field too, and does not follow into another conversation.
+    message.fill('not deleted');message.press('Enter');expect(row('not deleted')).to_be_visible();entry('All messages').click()
+    page.evaluate("window.testFail={'history/delete':'message in flight'}");command('Delete from the outbox…',row('not deleted'))
+    expect(pane.get_by_text('This message is being sent')).to_be_visible();page.evaluate("window.testFail={}")
+    entry('Demo').click();title('Demo');expect(pane.get_by_text('This message is being sent')).to_have_count(0)
+    spec=json.loads(bridge('state','second',''))['spec'];other={**spec,'address':'pw-other','auto':False};bridge('connect','second',json.dumps(other))
+    # Another connection is another history. What is hidden is said, and the draft cannot go out over the wrong radio.
+    note=pane.page.get_by_text('from an earlier connection or other channel settings are hidden');expect(note).to_be_visible();expect(row('queued-desktop')).to_have_count(0)
+    page.get_by_role('button',name='Show them').click();expect(queued).to_be_visible();expect(release).to_have_attribute('aria-disabled','true');page.get_by_role('button',name='Hide them').click()
+    bridge('disconnect','second','{}');bridge('connect','second',json.dumps({**spec,'auto':False}))
+    entry('Demo').click();expect(release).to_be_enabled();release.click();expect(row(heard+'queued-desktop')).to_be_visible();expect(release).to_have_count(0)
+    print('Messages: sending, delivery in words, unread, search, paging, outbox and earlier connections: PASS')
+
+def check_messages_meshcore(page,go,switch_to):
+    """Messages on the MeshCore simulator "core": channel names read from the radio, a contact by name, a node that
+    cannot be written to, and the shorter byte limit."""
+    pane=page.locator('.messages__pane');message=page.get_by_label('Message',exact=True)
+    row=lambda text:pane.get_by_role('listitem').filter(has=page.get_by_text(text,exact=True))
+    switch_to('core');go('Messages');message.fill('core-channel');message.press('Enter');expect(row('core-channel')).to_contain_text('Sent, delivery not confirmed')
+    expect(pane.get_by_text('/ 133 bytes')).to_be_visible();expect(pane.get_by_text('Demo channel reply').first).to_be_visible()
+    page.get_by_role('button',name='New message').click();to=page.get_by_role('combobox',name='To');to.press('ArrowDown')
+    print('MeshCore recipients:',page.get_by_role('listbox',name='Recipients').get_by_role('option').all_inner_texts());expect(pane.get_by_text('More options')).to_have_count(0)
+    page.get_by_role('listbox',name='Recipients').get_by_role('option',name=re.compile('^Demo peer')).click();expect(pane.get_by_role('heading',name='Demo peer')).to_be_visible()
+    message.fill('core-direct');message.press('Enter');expect(row('core-direct').locator('.mb-delivery')).to_have_text(re.compile('Delivered|waiting for confirmation'))
+    expect(row('core-direct').locator('.status-delivered')).to_have_text('Delivered',timeout=15000)
+    themed(page,'dark');run_axe(page,'React desktop UI (Messages, MeshCore, dark theme)')
+    # A radio that was never connected has no conversations; the page says what to do.
+    print('Messages on MeshCore: PASS')
+
 def check_radios_page(page,go,switch_to,bridge):
     """S6: Radios (03 §4.10) with a simulator and a closed local port: what the form refuses, a failed connection in
     plain words, saved connections and the radio they bring back, automatic reconnect that survives a disconnect, and
@@ -706,39 +819,13 @@ with tempfile.TemporaryDirectory() as tmp:
             add_radio(page,go,'second','meshtastic')
             expect(page.get_by_label('Radio console')).not_to_contain_text('desktop-raw')
             page.get_by_role('tab',name='Saved connections').click();expect(page.get_by_role('rowheader',name='second')).to_be_visible();page.get_by_role('tab',name='Radios',exact=True).click()
-            go('Messages')
-            mesh=page.locator('section').filter(has=page.get_by_role('heading',name='Meshtastic chat'))
-            expect(mesh).to_contain_text('Synchronized')
-            mesh.get_by_label('Message',exact=True).fill('desktop-message')
-            mesh.get_by_role('button',name='Send',exact=True).click()
-            expect(mesh).to_contain_text('Echo: desktop-message')
-            # A reply can arrive before the send's own response; text typed meanwhile must survive the send finishing.
-            page.evaluate("window.testDelay={chat:1500}")
-            mesh.get_by_label('Message',exact=True).fill('slow-send')
-            mesh.get_by_role('button',name='Send',exact=True).click()
-            expect(mesh).to_contain_text('Echo: slow-send')
-            mesh.get_by_label('Message',exact=True).fill('typed-during-send')
-            expect(mesh.get_by_role('button',name='Send',exact=True)).to_be_enabled()
-            page.evaluate("window.testDelay={}")
-            expect(mesh.get_by_label('Message',exact=True)).to_have_value('typed-during-send')
-            mesh.get_by_label('Message',exact=True).fill('')
-            history=page.locator('section').filter(has=page.get_by_role('heading',name='Persistent chat & outbox'))
-            expect(history).to_contain_text('Echo: desktop-message')
-            go('Radios');page.get_by_role('button',name='Disconnect second',exact=True).click();go('Messages')
-            expect(history).to_contain_text('offline / not synchronized')
-            history.get_by_label('Message',exact=True).fill('queued-desktop')
-            history.get_by_role('button',name='Save to outbox').click()
-            expect(history).to_contain_text('queued-desktop')
-            go('Radios');page.get_by_role('button',name='Connect second',exact=True).click();go('Messages')
-            expect(history).to_contain_text('connected and synchronized')
-            history.get_by_role('button',name='Release to radio').click()
-            expect(history).to_contain_text('Echo: queued-desktop')
+            check_messages(page,go,bridge)
             switch_to('default')
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions);check_radios_page(page,go,switch_to,bridge)
             check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge)
-            check_maintenance(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
+            check_messages_meshcore(page,go,switch_to);check_maintenance(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
             remote=start_remotesim(tmp,line.split('Local session: ',1)[1].strip());check_remote_nodes(page,go,switch_to);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.

@@ -250,14 +250,78 @@ const connectionProblems: [string[], Problem][] = [
   ],
   [['radio ID already exists'], { title: 'This name is taken', help: 'Give the radio another name.' }],
 ];
+const problemIn = (list: [string[], Problem][], error: string) =>
+  list.find(([parts]) => parts.some((p) => error.includes(p)))?.[1];
+const unknownProblem = (error: string): Problem => ({
+  title: 'That did not work',
+  help: 'MeshBridge could not finish this. The technical details can help to find out why.',
+  detail: error,
+});
 /** Why a radio could not be connected or saved. */
-export function connectionProblem(error: string): Problem {
-  const known = bleProblem(error) ?? connectionProblems.find(([parts]) => parts.some((p) => error.includes(p)))?.[1];
+export const connectionProblem = (error: string): Problem =>
+  bleProblem(error) ?? problemIn(connectionProblems, error) ?? unknownProblem(error);
+
+// Errors of sending, releasing and deleting messages: internal/radios/history.go, internal/chat/store.go and the
+// clients of both firmwares.
+const messageProblems: [string[], Problem][] = [
+  [
+    ['unknown contact or ambiguous public-key prefix'],
+    {
+      title: 'The radio does not know this contact',
+      help: 'Nothing was sent. Add the person under Nodes & map › Contacts, then send the message again.',
+    },
+  ],
+  [
+    [
+      'network settings changed',
+      'network not verified',
+      'not queued for this verified radio',
+      'radio identity changed',
+      'radio target changed',
+    ],
+    {
+      title: 'The radio or its channels changed',
+      help: 'Nothing was sent, because the message was meant for the settings before. Check the recipient, then send the text again.',
+    },
+  ],
+  [
+    ['network configuration unavailable'],
+    {
+      title: 'The channels of this radio are not known yet',
+      help: 'Connect the radio once, so that MeshBridge can read them. Then a message can wait in the outbox.',
+    },
+  ],
+  [
+    ['history storage limit', 'history record limit', 'history deletion limit'],
+    { title: 'The message history is full', help: 'Export the messages you want to keep, then delete old ones.' },
+  ],
+  [
+    ['invalid or oversized'],
+    { title: 'The message is too long', help: 'Nothing was sent. Shorten the text and try again.' },
+  ],
+  [
+    ['radio rejected message'],
+    { title: 'The radio refused the message', help: 'It is kept in the conversation. Nothing was sent over the air.' },
+  ],
+  [
+    ['message in flight'],
+    { title: 'This message is being sent', help: 'It can be deleted when the radio has answered.' },
+  ],
+  [
+    ['not synchronized', 'MeshCore not connected'],
+    { title: 'The radio is not ready', help: 'Nothing was sent. Wait until it is connected and try again.' },
+  ],
+];
+/** Why a message was not sent, saved or deleted. One that may have been sent never reads as "not sent". */
+export function messageProblem(error: string): Problem {
   return (
-    known ?? {
-      title: 'That did not work',
-      help: 'MeshBridge could not finish this. The technical details can help to find out why.',
-      detail: error,
-    }
+    problemIn(messageProblems, error) ??
+    (error.includes('check history before resending')
+      ? {
+          title: 'The message may not have been sent',
+          help: 'It is kept in the conversation. Check whether it arrived before you send it again.',
+          detail: error,
+        }
+      : unknownProblem(error))
   );
 }

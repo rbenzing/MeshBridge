@@ -35,7 +35,8 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `radios/add`, `radios/remove` | yes | yes (page Radios) | NS (add x4, declined + accepted removal), PW |
 | `profiles/save`, `profiles/delete` | yes | yes | save: NS, PW, NS-Go after restart; delete: PW |
 | `notifications` (GET/POST) | yes | yes (`notifications/set`) | Code; native notification display is owned by the notifications engineer |
-| `history`, `history/queue`, `history/dispatch`, `history/read`, `history/delete` | yes | yes | queue/dispatch/read/search: NS, NS-Go; delete: Code; PW (queue/release) |
+| `history/conversations` (0.6.32) | no | yes | NS, PW; Go: `internal/chat/summary_test.go`, `internal/application/bridge_test.go` |
+| `history`, `history/queue`, `history/dispatch`, `history/read`, `history/delete` | yes | yes | queue/dispatch/read/search: NS, NS-Go; queue/release/read/delete: PW |
 | `settings/report` | yes | yes | NS (exported file checked by NS-Go) |
 | `settings/backup`, `settings/restore` (preview + apply) | MeshCore | MeshCore | NS, NS-Go (name, tuning, all channels); Meshtastic uses the full backup below |
 | `meshtastic/display[/set]`, `meshtastic/config[/set]` (legacy) | no (replaced) | no (replaced) | Both UIs now use the section API; legacy routes stay for API clients |
@@ -86,13 +87,13 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Web Bluetooth lease (browser-owned GATT) | yes | n/a | n/a (desktop uses native Bluetooth) |
 | Raw terminal: send, hex input, append LF, hex view, clear | yes | yes | NS (send, hex view); Code (hex input, LF) |
 | Console log export | browser download | native save dialog, new file only | NS (export, overwrite refused, cancel), NS-Go, UT |
-| Meshtastic chat, nodes with SNR/position/battery/voltage/utilization | yes | yes | NS (echo, "Demo peer" node) |
+| Meshtastic chat (desktop: page Messages, 0.6.32: conversations by name, delivery in words); nodes with SNR/position/battery/voltage/utilization (desktop: Nodes & map, Diagnostics) | yes | yes | NS (channel, direct, three delivery outcomes), PW (with axe) |
 | Meshtastic channel list with role names (Channels tab, opens a slot in a slide-out) | yes (section list) | yes (0.6.26) | NS ("Primary", slot rows, Edit) |
 | Meshtastic received configuration sections, OLED diagnostics | yes | no (0.6.26: the Display panel shows the display settings; the received-sections line is gone) | n/a |
 | Meshtastic Configuration page (0.6.26): tabs of panels, rows from the field catalog with editors from field metadata (enum select of allowed options, integer bounds with firmware-default and extra values, byte limits and exact key lengths, bool); read-only and secret fields shown distinctly; drafts across tabs; one reviewed apply. Differs from the browser host, which keeps the section picker and reveals stored secrets per read: the desktop never reveals a stored secret and accepts a new one only for the write being made | section picker | tabs and review | NS (enum options, bounds refusal in the row and the review, key length refusal, secret never shown), PW (a write through the review) |
 | Meshtastic restart named in the review (acknowledgement required), Bluetooth drop and network-change callouts; progress during the write, continue in background; "written, unverified" as a distinct warning that stays on the panel; mqtt/serial over Bluetooth refusal shown | native confirmation text | review dialog | NS (restart, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
 | Meshtastic channels (8 slots, role, name, key) and owner (long/short name, restart noted) | yes | yes | NS (slots 0–2, owner), PW-host |
-| MeshCore companion chat (channel/direct), contacts list | yes | yes | NS (channel); Code (direct) |
+| MeshCore companion chat (channel/direct; desktop: page Messages), contacts list (desktop: Nodes & map › Contacts) | yes | yes | NS (channel), PW (channel, direct with confirmation) |
 | MeshCore device: read, rename, clock sync | yes | yes | NS, NS-Go |
 | MeshCore advertised position | yes | yes | NS, NS-Go |
 | MeshCore RF modem (freq/BW/SF/CR) and TX power | yes | yes | frequency and power: NS, PW; BW/SF/CR: UT (request body) |
@@ -107,8 +108,8 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Encrypted settings backup export (selected slot / all channels / Meshtastic extended) | download | native save dialog | NS, NS-Go (extended, all channels); selected slot: Code |
 | Backup restore import | `<input type=file>` | native open dialog; Go reads ≤64 KiB, exact `{"bundle"}` shape | NS, UT |
 | Restore preview diff and per-section restore with confirmation | yes | yes | NS, NS-Go |
-| History: search, conversation filter, current-identity filter, paging (Latest/Older) | yes | yes | search: NS; others: Code |
-| Outbox: offline draft, explicit release with confirmation, cancel/delete | yes | yes | NS (declined + accepted release), PW; delete: Code |
+| History: search, conversation list (desktop: with unread counts), messages of earlier connections, older pages | yes | yes | search: NS; all: PW |
+| Outbox: offline draft, explicit release with confirmation, cancel/delete | yes | yes | NS (declined + accepted release), PW (release, delete, refused over another connection) |
 | History page export JSON | download | native save dialog | NS, NS-Go |
 | Destructive/transmit confirmations | `window.confirm` | native Win32 Yes/No (default No) via `Confirm` | NS (decline and accept paths), UT |
 | Browser notifications (Web Notification API) | yes | n/a (replaced by native notifications toggle) | n/a |

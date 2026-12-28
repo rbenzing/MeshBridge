@@ -33,21 +33,6 @@ export function Check({
     </label>
   );
 }
-/** Scrollable, keyboard-focusable list of device-supplied records (rendered as text only). */
-export function Records({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="records" role="list" aria-label={label} tabIndex={0}>
-      {children}
-    </div>
-  );
-}
-export function Item({ children }: { children: ReactNode }) {
-  return (
-    <div className="record" role="listitem">
-      {children}
-    </div>
-  );
-}
 export function Status({ children }: { children: ReactNode }) {
   return (
     <p role="status" className="statusline">

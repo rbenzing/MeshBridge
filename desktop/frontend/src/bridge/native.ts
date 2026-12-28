@@ -18,6 +18,8 @@ export type Native = {
 declare global {
   interface Window {
     go?: { main?: { Desktop?: Native } };
+    /** The part of the Wails runtime that is used; absent in the tests that run in a plain browser. */
+    runtime?: { ClipboardSetText?: (text: string) => Promise<boolean> };
   }
 }
 export function binding(): Native {
@@ -36,6 +38,12 @@ export function openBackup() {
 /** Native Yes/No confirmation (default No). */
 export function ask(message: string) {
   return binding().Confirm(message);
+}
+/** Puts text on the clipboard. Never used for secrets. */
+export async function copyText(text: string) {
+  const native = window.runtime?.ClipboardSetText;
+  if (!native) return navigator.clipboard.writeText(text);
+  if (!(await native(text))) throw Error('The clipboard is not available');
 }
 export function setUnreadTitle(total: number) {
   return binding().SetUnreadTitle(total);

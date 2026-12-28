@@ -134,13 +134,33 @@
     await connectPanel();
     await wait(name + ' selected', () => activeRadio() === name);
   };
-  const radioMenu = async (name, item) => {
-    await clickAria('More for ' + name);
+  const chooseItem = async (item) => {
     const entry = await wait('menu item ' + item, () =>
       [...document.querySelectorAll('[role=menuitem]')].find((e) => usable(e) && e.textContent.trim() === item),
     );
     entry.click();
     await sleep(150);
+  };
+  const radioMenu = async (name, item) => {
+    await clickAria('More for ' + name);
+    await chooseItem(item);
+  };
+  // Messages page (S6): the conversation list beside one thread with its text field.
+  const thread = () => [...document.querySelectorAll('.messages__pane')].find(visible);
+  const threadSays = (text, ms) => wait('messages: ' + text, () => thread()?.textContent.includes(text), ms);
+  const messageRow = (text) =>
+    [...(thread()?.querySelectorAll('.message') ?? [])].find(
+      (e) => e.querySelector('.message__text')?.textContent === text,
+    );
+  const openConversation = async (name) => {
+    const option = await wait('conversation ' + name, () =>
+      [...document.querySelectorAll('[aria-label="Conversations"] [role=option]')].find(
+        // The unread count follows the name in a node of its own.
+        (e) => e.querySelector('.mb-listbox__label')?.firstChild.textContent === name,
+      ),
+    );
+    option.click();
+    await wait(name + ' open', () => thread()?.querySelector('h2')?.textContent === name);
   };
   const reviewDialog = () => [...document.querySelectorAll('dialog[open]')].find(visible);
   // Opens the review of every unsent change; returns the dialog.
@@ -358,62 +378,73 @@
 
     step('meshtastic chat');
     await page('Messages');
-    await waitIn('Meshtastic chat', 'Synchronized');
-    await waitIn('Meshtastic chat', 'Demo peer');
-    await fill('Message', 'native-chat-smoke', section('Meshtastic chat'));
-    await click('Send', section('Meshtastic chat'));
-    await waitIn('Meshtastic chat', 'Echo: native-chat-smoke');
+    // The simulator answers a channel message in the channel and, as "Demo peer", directly.
+    await wait('channel open', () => thread()?.querySelector('h2')?.textContent === 'Demo');
+    await fill('Message', 'native-chat-smoke');
+    await click('Send');
+    await threadSays('Chatty peer heard: native-chat-smoke');
+    await openConversation('Demo peer');
+    await threadSays('Echo: native-chat-smoke');
     // Delivery outcomes from the simulator's routing: destination ACK, implicit relay ACK (unconfirmed), routing failure.
     for (const [dest, text, cls] of [
-      ['87654321', 'acknowledged by destination', 'status-delivered'],
-      ['0d15ea5e', 'relayed (implicit acknowledgment; delivery unconfirmed)', 'status-unconfirmed'],
-      ['0badc0de', 'routing failed: MAX_RETRANSMIT', 'status-failed'],
+      ['87654321', 'Delivered', 'status-delivered'],
+      ['0d15ea5e', 'Passed on by another radio, delivery not confirmed', 'status-unconfirmed'],
+      ['0badc0de', 'Not delivered: nobody answered after several tries', 'status-failed'],
     ]) {
-      await fill('Destination', dest, section('Meshtastic chat'));
-      await fill('Message', 'dlv-' + dest, section('Meshtastic chat'));
-      await click('Send', section('Meshtastic chat'));
+      await click('New message');
+      const more = await wait('more options', () => thread()?.querySelector('details'));
+      if (!more.open) more.querySelector('summary').click();
+      await fill('Node ID', dest, thread());
+      await click('Write to this node');
+      await fill('Message', 'dlv-' + dest);
+      await click('Send');
       await wait(
         'delivery ' + dest,
-        () =>
-          [...section('Meshtastic chat').querySelectorAll('[role=listitem]')].some(
-            (r) => r.textContent.includes('dlv-' + dest) && r.querySelector('.' + cls)?.textContent === text,
-          ),
+        () => messageRow('dlv-' + dest)?.querySelector('.' + cls)?.textContent === text,
         30000,
       );
     }
-    await fill('Destination', 'ffffffff', section('Meshtastic chat'));
 
     step('history, search and export');
-    const history = 'Persistent chat & outbox';
-    await waitIn(history, 'Echo: native-chat-smoke');
-    await fill('Search', 'no-such-message-text');
-    await wait('search filters', () => !contains(history, 'Echo: native-chat-smoke'));
-    await fill('Search', '');
-    await waitIn(history, 'Echo: native-chat-smoke');
-    await click('Mark page read');
-    await waitIn(history, '0 unread in this radio session');
-    await click('Export page JSON');
-    await waitIn(history, 'History page exported');
+    await openConversation('All messages');
+    await threadSays('Echo: native-chat-smoke');
+    const messageSearch = document.querySelector('[aria-label="Search messages"]');
+    const searchFor = async (text) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(messageSearch, text);
+      messageSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(80);
+    };
+    await searchFor('no-such-message-text');
+    await threadSays('Nothing found');
+    await searchFor('');
+    await threadSays('Echo: native-chat-smoke');
+    await clickAria('More for these messages');
+    await chooseItem('Mark all as read');
+    await threadSays('All are marked as read.');
+    await clickAria('More for these messages');
+    await chooseItem('Export the messages shown here…');
+    await threadSays('The messages are exported.');
 
     step('offline outbox and explicit release');
     await page('Radios');
     await clickAria('Disconnect second');
     await page('Messages');
-    await waitIn(history, 'offline / not synchronized');
-    await fill('Message', 'native-offline-draft', section(history));
-    await click('Save to outbox', section(history));
-    await waitIn(history, 'native-offline-draft');
+    await openConversation('Demo');
+    await threadSays('Not connected: the message is kept in the outbox');
+    await fill('Message', 'native-offline-draft');
+    await click('Save to outbox');
+    await wait('draft in the outbox', () => messageRow('native-offline-draft')?.textContent.includes('In outbox'));
     await page('Radios');
     await clickAria('Connect second');
     await page('Messages');
-    await waitIn(history, 'connected and synchronized');
+    await openConversation('Demo');
     await scripted('DeclineNext');
     await click('Release to radio');
     await sleep(600);
-    if (contains(history, 'Echo: native-offline-draft') || !button('Release to radio'))
+    if (messageRow('Chatty peer heard: native-offline-draft') || !button('Release to radio'))
       throw Error('Declined release still transmitted');
     await click('Release to radio');
-    await waitIn(history, 'Echo: native-offline-draft');
+    await threadSays('Chatty peer heard: native-offline-draft');
 
     step('meshtastic settings: direct channel write and secrets');
     await page('Configuration');
@@ -663,11 +694,10 @@
     step('meshcore radio');
     await addSimulator('third', 'meshcore');
     await page('Messages');
-    await waitIn('MeshCore companion', 'Synchronized');
-    await waitIn('MeshCore companion', 'Demo peer');
-    await fill('Message', 'native-core-smoke', section('MeshCore companion'));
-    await click('Send', section('MeshCore companion'));
-    await waitIn('MeshCore companion', 'Demo channel reply');
+    await wait('channel name read from the radio', () => thread()?.querySelector('h2')?.textContent === 'Public');
+    await fill('Message', 'native-core-smoke');
+    await click('Send');
+    await threadSays('Demo channel reply');
 
     step('meshcore device administration');
     await page('Configuration');
@@ -1258,7 +1288,7 @@
     const radios = await window.go?.main?.Desktop?.Request('radios', 'default', '').catch((x) => String(x));
     const remotePanel = document.querySelector('.remote')?.textContent ?? '(none)';
     const mtPanel = (section('Meshtastic settings')?.textContent ?? '(none)').slice(-900);
-    const chatPanel = (section('Meshtastic chat')?.textContent ?? '(none)').slice(-900);
+    const chatPanel = (thread()?.textContent ?? '(none)').slice(-900);
     const shown = document.querySelector('nav[aria-label="Pages"] [aria-current="page"]')?.textContent ?? '(none)';
     const headings = [...document.querySelectorAll('h1,h2,h3')]
       .filter(visible)

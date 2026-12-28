@@ -588,3 +588,18 @@ never has to ask for a session name either; the last error is a banner above the
 a connected radio shows its connection as text instead of locked fields. "Open" leads to the radio's last page until
 there is an Overview. The guided flow with steps stays in S7. Open in S6: WP-2, the rest of WP-3, Activity, Settings and
 Help of WP-8, and WP-9.
+
+S6 continues with WP-2 (0.6.32): `features/messages`. `conversations.ts` holds names, recipients, limits and what the
+text field may do; `thread.ts` how polled and older pages become one thread. `history/conversations` is the route that
+§5.6 asked for. Points that are easy to miss:
+- `MessagesPage` stays while another page is open and keeps the unsent texts and the running send; `MessagesView` does all
+  reading and exists only while the page is shown.
+- MeshCore channels have no list route. `useNames` reads the slots one after another through `coreRequest`, and sends go
+  through it as well, because a companion refuses overlapping requests.
+- A record belongs to a target (identity, transport, address, network). The same radio over another connection is another
+  target, so the filter hides messages people expect; the page counts them instead of only filtering.
+Deviations from 03 §4.4 and 04 §5.26: delivery states are shown in words (`deliveryText`), not as the backend's labels;
+messages above the last one seen count as read, not only those in sight; "All messages" has no text field, and a
+recipient is chosen under "New message", which opens the conversation. A MeshCore public key cannot be typed in, because
+the radio refuses anyone who is not a contact. Below 1024 px the list stays beside the thread. Open in S6: the rest of
+WP-3, Activity, Settings and Help of WP-8, and WP-9.

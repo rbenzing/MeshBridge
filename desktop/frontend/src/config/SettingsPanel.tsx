@@ -43,6 +43,8 @@ export type SettingsPanelProps = {
   /** Catalog paths found by the settings search: only these rows show, and a panel without one is not drawn. */
   filter?: ReadonlySet<string>;
   arrival?: Arrival;
+  /** Shown outside the Configuration page: `filter` picks the rows instead of marking what a search found. */
+  embedded?: boolean;
 };
 /** A row the page was sent to, by catalog path. */
 export type Arrival = { path: string; focus: boolean; onDone: () => void };
@@ -81,6 +83,7 @@ export function SettingsPanel({
   onClearNotice,
   filter,
   arrival,
+  embedded = false,
 }: SettingsPanelProps) {
   const unit = model.unitPrefix + section,
     mounted = useMounted();
@@ -183,7 +186,7 @@ export function SettingsPanel({
     const tags = (
       <>
         {restarts.has(name) && <Tag tone="warning">Restarts radio</Tag>}
-        {filter && entry.level === 'advanced' && <Tag>Advanced</Tag>}
+        {filter && !embedded && entry.level === 'advanced' && <Tag>Advanced</Tag>}
       </>
     );
     const common = {
@@ -193,7 +196,7 @@ export function SettingsPanel({
       tags,
       error: error || undefined,
       disabledReason: reason,
-      highlighted: !!filter,
+      highlighted: !!filter && !embedded,
       // Several rows can share an entry (the custom variables); the first one is the place to arrive at.
       arrival:
         entry.path === target?.path && field === entries.find((e) => e.entry.path === entry.path)?.field
@@ -270,7 +273,7 @@ export function SettingsPanel({
   return (
     <Panel
       title={heading}
-      id={`cfg-${catalogSection(section)}`}
+      id={embedded ? undefined : `cfg-${catalogSection(section)}`}
       meta={alwaysRestarts ? 'Any change here restarts the radio' : undefined}
     >
       {notes}

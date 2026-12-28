@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.37: Guided setup (UX redesign S7)
+- **The first start guides you to a connected radio:** choose USB, Bluetooth, network or the simulator, find the radio, set its region and name, done. "Try the simulator" is one click. "Skip setup" ends it, and the sidebar leads away from it at any time.
+- **"Add radio" uses the same steps** instead of a form at the side. The connection is saved for next time unless you switch that off.
+- **The settings step offers what a new radio needs:** region (never guessed) and name for Meshtastic; name, location sharing and clock for MeshCore. They go through the same review as on the Configuration page, and the last step shows what the radio confirmed. Without a region it says that the radio cannot send yet.
+- **Run it again** from Help ("Set up your radio") or the search ("Run setup again"). If you already have a saved connection, it does not open by itself.
+- **Fix, several changes that restart a Meshtastic radio:** the second one was always refused with "A setting in this section changed on the radio", because its values had been read before the first restart. MeshBridge now reads the section again and writes only if it still holds what you reviewed. The refused change was not written.
+- **Fix, simulator without a name:** it came back from a restart as a different radio, so no change that restarts it could be confirmed. It now takes the name of the radio in the list.
+- **Window title:** the automated Windows test no longer opens a window titled "NATIVE SMOKE"; it uses the normal title and ignores clicks and keys, so that using it by mistake cannot fail the test. The released app never had that text.
+- **Code:** `features/setup`; reviewing and applying changes moved from the Configuration page to `config/useReview.tsx`, which both use.
+- **Tests:** 269 frontend tests. The browser suite covers the first start and the setup for both firmwares, with accessibility scans in both themes; the native smoke adds its radios through the setup. Tested with simulators, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.36: Request a node's name and key
 - **"Request name and key"** in the details of a Meshtastic node, and below a private message that was not sent because the key of the recipient is missing. It sends the name and key of your radio to that node and asks for the same. Before, only waiting for hours or restarting a radio helped.
 - **It says what came of it, usually within seconds:** the key arrived, the node has your key but did not send its own, or it was not reached. Meshtastic nodes answer the same radio only once in 12 hours.

@@ -2,9 +2,10 @@
 // baseline read, never from user input, and secrets are sent only when edited in this draft.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionRoute, planBody, setBody } from './meshtastic.ts';
-import { baselineOf, clientErrors } from '../section.ts';
+import { sectionRoute, planBody, renewed, setBody } from './meshtastic.ts';
+import { baselineOf, clientErrors, type SettingsSection } from '../section.ts';
 import { newDraft, withEdit, withSecret } from '../../state/drafts.ts';
+import { isStale } from '../../bridge/errors.ts';
 import type { MtSection, MtPlan } from '../../bridge/types.ts';
 
 const read: MtSection = {
@@ -107,4 +108,26 @@ test('client errors cover edited values and secrets, keyed by field path', () =>
     'settings.psk': 'settings.psk must be exactly 0, 1, 16, 32 bytes (got 2)',
   });
   assert.deepEqual(clientErrors(read, withEdit(newDraft(baselineOf(read)), 'settings.name', 'ok')), {});
+});
+
+test('after a restart an unchanged section is written with the revision of the new read', () => {
+  const d = withSecret(withEdit(newDraft(baselineOf(read)), 'settings.name', 'smoke'), 'settings.psk', 'AQ==');
+  const again = renewed(read, d, { ...read, revision: 'rev-2' });
+  assert.deepEqual(setBody(read, again, plan(false)), { ...setBody(read, d, plan(false)), revision: 'rev-2' });
+});
+
+test('after a restart a section that differs from the reviewed one is stale and is not written', () => {
+  const d = withEdit(newDraft(baselineOf(read)), 'settings.name', 'smoke');
+  const changed = (path: string, change: object): SettingsSection => ({
+    ...read,
+    revision: 'rev-2',
+    fields: read.fields.map((f) => (f.path === path ? { ...f, ...change } : f)),
+  });
+  const stale = (e: Error) => isStale(e.message);
+  assert.throws(() => renewed(read, d, changed('settings.name', { value: 'theirs' })), stale, 'the edited setting');
+  assert.throws(() => renewed(read, d, changed('role', { value: 'SECONDARY' })), stale, 'another setting');
+  assert.throws(() => renewed(read, d, changed('settings.psk', { set: false })), stale, 'a removed secret');
+  assert.throws(() => renewed(read, d, { ...read, local: 8 }), stale, 'another radio');
+  assert.throws(() => renewed(read, d, { ...read, fields: [] }), stale, 'a missing setting');
+  assert.doesNotThrow(() => renewed(read, d, changed('settings.id', { value: 10 })), 'read-only values may move');
 });

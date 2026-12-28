@@ -27,6 +27,8 @@ import type { PanelTarget } from './features/radios/ConnectionPanel';
 import { ConnectionProblem } from './features/radios/ConnectionProblem';
 import { RadiosPage } from './features/radios/RadiosPage';
 import { useRadioActions, type RadioActions } from './features/radios/useRadioActions';
+import { SetupPage } from './features/setup/SetupPage';
+import { startKind, type SetupTarget } from './features/setup/setup';
 import { SettingsPage, type StartPage } from './features/settings/SettingsPage';
 import type { SettingsTab } from './features/settings/tabs';
 import { TechnicalDetails } from './features/TechnicalDetails';
@@ -62,7 +64,9 @@ function App({ startupError = '' }: { startupError?: string }) {
   const [switcherOpen, setSwitcherOpen] = useState(false),
     [paletteOpen, setPaletteOpen] = useState(false),
     [announcement, setAnnouncement] = useState(''),
-    [radioPanel, setRadioPanel] = useState<PanelTarget>();
+    [radioPanel, setRadioPanel] = useState<PanelTarget>(),
+    // The guided setup takes the place of the page until it is left. Every start is a new one.
+    [setup, setSetup] = useState<SetupTarget & { start: number }>();
   const running = useRef(false),
     newestReload = useRef<Promise<void>>(),
     restored = useRef(false);
@@ -126,8 +130,16 @@ function App({ startupError = '' }: { startupError?: string }) {
       setError(`Preferences were not saved: ${message(e)}`),
     );
   }, []);
+  const openSetup = useCallback((target: SetupTarget) => setSetup({ ...target, start: Date.now() }), []);
+  /** A decision about the setup is kept, so that it opens by itself only once. */
+  const rememberSetup = useCallback(
+    (state: 'completed' | 'dismissed', reason = '') =>
+      remember((p) => (p.onboarding ? {} : { onboarding: { state, reason, at: new Date().toISOString() } })),
+    [remember],
+  );
   const navigate = useCallback(
     (p: PageId) => {
+      setSetup(undefined);
       setPage(p);
       remember((s) => ({ lastByRadio: rememberPage(s.lastByRadio, active, p) }));
     },
@@ -136,6 +148,7 @@ function App({ startupError = '' }: { startupError?: string }) {
   // Switching keeps each radio's last page (docs/ux/03 §4.1); a radio without one keeps the current page.
   const switchRadio = useCallback(
     (id: string, announce = true, next = pageFor(currentPreferences().lastByRadio, id, isPageId, page)) => {
+      setSetup(undefined);
       setActive(id);
       setPage(next);
       remember((s) => ({
@@ -160,6 +173,7 @@ function App({ startupError = '' }: { startupError?: string }) {
   /** Shows how a radio is doing. */
   const openRadio = useCallback(
     (id: string) => {
+      setSetup(undefined);
       setActive(id);
       setPage('overview');
       remember((s) => ({ lastRadio: id, lastByRadio: rememberPage(s.lastByRadio, id, 'overview') }));
@@ -173,6 +187,10 @@ function App({ startupError = '' }: { startupError?: string }) {
     if (!radios.length) return;
     if (!restored.current) {
       restored.current = true;
+      // Unreadable preferences are reported and left alone; they do not make someone a new user.
+      const kind = startupError ? 'returning' : startKind(currentPreferences(), radios, profiles);
+      if (kind === 'existing-data') rememberSetup('dismissed', kind);
+      if (kind === 'first') openSetup({ radio: 'default', welcome: true });
       const last = currentPreferences().lastRadio;
       if (last && last !== active && radios.some((r) => r.id === last)) {
         switchRadio(last, false, startPageFor(currentPreferences(), last, isPageId, 'overview'));
@@ -180,11 +198,12 @@ function App({ startupError = '' }: { startupError?: string }) {
       }
     }
     if (!radios.some((r) => r.id === active)) switchRadio('default', false);
-  }, [radios, active, switchRadio]);
+  }, [radios, profiles, active, switchRadio, startupError, rememberSetup, openSetup]);
   const addRadio = useCallback(() => {
     navigate('radios');
-    setRadioPanel({ kind: 'add' });
-  }, [navigate]);
+    openSetup({});
+  }, [navigate, openSetup]);
+  const setupRadio = () => openSetup({ radio: active });
   const setTheme = useCallback(
     (t: ThemePreference) => {
       applyTheme(t);
@@ -246,13 +265,21 @@ function App({ startupError = '' }: { startupError?: string }) {
     },
     onRadio: (id) => switchRadio(id),
     onAddRadio: addRadio,
+    onSetup: setupRadio,
     onTheme: setTheme,
     onNotifications: toggleNotifications,
   });
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
-  const info = pageOf(page);
-  const crumbs =
-    info.group === 'workspace' ? [{ label: active, onSelect: () => navigate('radios') }, { label: info.title }] : [];
+  // No page is shown while the setup is open; the sidebar still tells where it was opened.
+  const shown = setup ? undefined : page,
+    info = pageOf(page);
+  const crumbs = setup
+    ? setup.radio
+      ? []
+      : [{ label: 'Radios', onSelect: () => navigate('radios') }, { label: 'Add radio' }]
+    : info.group === 'workspace'
+      ? [{ label: active, onSelect: () => navigate('radios') }, { label: info.title }]
+      : [];
   const switcher = (
     <RadioSwitcher
       radios={radios}
@@ -273,29 +300,53 @@ function App({ startupError = '' }: { startupError?: string }) {
         <main className="shell-content">
           {/* A single crumb would only repeat the page title, so application pages show none. */}
           {crumbs.length > 1 && <Breadcrumb items={crumbs} />}
-          <PageTitle
-            page={page}
-            tools={<div ref={setSearchSlot} className="cfg-search" hidden={page !== 'configuration'} />}
-          />
+          {setup ? (
+            <PageTitle
+              title={setup.welcome ? 'Welcome to MeshBridge' : setup.radio ? 'Radio setup' : 'Add radio'}
+              description="A few steps. You can leave at any time and change everything later."
+            />
+          ) : (
+            <PageTitle
+              title={info.title}
+              description={info.description}
+              tools={<div ref={setSearchSlot} className="cfg-search" hidden={page !== 'configuration'} />}
+            />
+          )}
           {/* Errors from any page's action stay visible whichever page is open. */}
           <p className="error" role="alert">
             {error}
           </p>
           {bleProblem(error) && <ConnectionProblem error={error} />}
+          {setup && (
+            <SetupPage
+              key={setup.start}
+              target={setup}
+              radios={radios}
+              saved={profiles}
+              actions={radioActions}
+              onCompleted={() => rememberSetup('completed')}
+              onLeave={() => {
+                rememberSetup('dismissed', 'skipped');
+                setSetup(undefined);
+              }}
+              onPage={navigate}
+            />
+          )}
           <RadiosPage
-            shown={page === 'radios'}
+            shown={shown === 'radios'}
             radios={radios}
             saved={profiles}
             active={active}
             unread={unread}
             panel={radioPanel}
             onPanel={setRadioPanel}
+            onAdd={addRadio}
             actions={radioActions}
             onOpen={openRadio}
           />
-          {page === 'activity' && <ActivityPage />}
+          {shown === 'activity' && <ActivityPage />}
           <SettingsPage
-            shown={page === 'settings'}
+            shown={shown === 'settings'}
             tab={settingsTab}
             onTab={setSettingsTab}
             radios={radios}
@@ -311,7 +362,7 @@ function App({ startupError = '' }: { startupError?: string }) {
             onNotifications={toggleNotifications}
             busyReason={busy ? 'Another action is running.' : undefined}
           />
-          {page === 'help' && <HelpPage version={version} onAddRadio={addRadio} onPage={navigate} />}
+          {shown === 'help' && <HelpPage version={version} onSetup={setupRadio} onPage={navigate} />}
           <div role="status">
             {selected?.asleep && (
               <Banner variant="info" title="The radio is asleep to save power" testId="radio-asleep">
@@ -323,7 +374,7 @@ function App({ startupError = '' }: { startupError?: string }) {
           <RadioWorkspace
             key={active}
             radio={active}
-            page={page}
+            page={shown}
             onPage={navigate}
             initial={selected}
             saved={profiles}
@@ -333,6 +384,7 @@ function App({ startupError = '' }: { startupError?: string }) {
               navigate('radios');
               setRadioPanel({ kind: 'radio', id: active });
             }}
+            onSetup={setupRadio}
             onSettings={(tab) => {
               setSettingsTab(tab);
               navigate('settings');
@@ -371,13 +423,15 @@ function RadioWorkspace({
   actions,
   notificationError,
   onConnection,
+  onSetup,
   onSettings,
   searchSlot,
   run,
   busy,
 }: {
   radio: string;
-  page: PageId;
+  /** The page on screen, if one is. */
+  page?: PageId;
   onPage: (p: PageId) => void;
   initial?: Radio;
   saved: Profile[];
@@ -385,6 +439,7 @@ function RadioWorkspace({
   notificationError?: string;
   /** Opens the connection settings of this radio. */
   onConnection: () => void;
+  onSetup: () => void;
   onSettings: (tab: SettingsTab) => void;
   /** The place in the page header for the settings search. */
   searchSlot: HTMLElement | null;
@@ -450,6 +505,7 @@ function RadioWorkspace({
         actions={actions}
         notificationError={notificationError}
         onSettings={onConnection}
+        onSetup={onSetup}
         onGo={go}
       />
       <DiagnosticsPage

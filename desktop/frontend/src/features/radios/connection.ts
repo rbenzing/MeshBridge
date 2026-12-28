@@ -88,8 +88,13 @@ export function addressProblem(c: Connection): string | undefined {
   }
 }
 
-export function toSpec(c: Connection): Spec {
-  const address = c.kind === 'tcp' ? networkAddress(c.address) : c.address.trim();
+/**
+ * `radio` is the name in the list. A simulated radio without a name of its own takes it: a nameless one would come back
+ * from a restart as another radio, and no change that restarts it could be verified.
+ */
+export function toSpec(c: Connection, radio: string): Spec {
+  const typed = c.address.trim(),
+    address = c.kind === 'tcp' ? networkAddress(typed) : c.kind === 'simulator' ? typed || radio : typed;
   return { kind: c.kind, address, baud: c.baud, protocol: c.protocol };
 }
 

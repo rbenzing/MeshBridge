@@ -644,3 +644,16 @@ Deviations from 03 §4.11–4.13: Settings has two tabs, General with the theme,
 experience level or collapsible sidebar yet; observations of one node are deleted from its details; Activity has no
 context menu; the licence and the third-party notices are named, not shown in full. "Run setup again" comes with S7, the
 audit log and the diagnostic report with 0.8.
+
+S7 (0.6.37): `features/setup`. `setup.ts` holds when the setup opens by itself, its steps and what the last one reports.
+Points that are easy to miss:
+- `useReview` (`config/useReview.tsx`) is shared with the Configuration page; the setup passes `only`, so unsent changes of
+  other sections stay untouched.
+- A Meshtastic read belongs to one connection. After a restart by an earlier change of the same review, `renew` reads the
+  next section again and refuses it when anything editable differs from what was reviewed.
+- The tests start with onboarding dismissed, except those of the first start.
+Deviations from 05 §2: four steps instead of eight, because finding the radio includes firmware, name and saving, and the
+settings are one step; the connection is saved while connecting, under the name of the radio; the simulator and the raw
+console are offered too; the region is always shown, not only when it is unset; there is no "Setup not finished" on the
+Overview, which already warns about a missing region; going to another page ends the setup; "Skip setup" is offered up to
+the step that finds the radio. The confirmation for setting the clock stays native until S8.

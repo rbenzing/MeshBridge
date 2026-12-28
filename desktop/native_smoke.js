@@ -103,7 +103,7 @@
     (await wait('button ' + name, () => byAria(name, root))).click();
     await sleep(150);
   };
-  // Radios page (S6): one slide-out holds the connection form of a new radio, a radio in the list or a saved connection.
+  // Radios page (S6): one slide-out holds the connection form of a radio in the list or a saved connection.
   const panel = () => [...document.querySelectorAll('.mb-slideout')].find(visible);
   const panelSays = (text, ms) => wait('panel: ' + text, () => panel()?.textContent.includes(text), ms);
   const connectedBy = async (kind) => {
@@ -113,26 +113,39 @@
     option.querySelector('input').click();
     await sleep(100);
   };
-  const moreOptions = async () => {
-    const d = await wait('more options', () => panel()?.querySelector('details'));
+  const moreOptions = async (root = panel) => {
+    const d = await wait('more options', () => root()?.querySelector('details'));
     if (!d.open) d.querySelector('summary').click();
     await wait('more options open', () => d.open);
   };
-  const connectPanel = async () => {
-    await click('Connect', panel());
-    await wait('connection panel closed', () => !panel(), 30000);
+  // Guided setup (S7): it takes the place of the page. Every step has a heading of its own.
+  const setup = () => [...document.querySelectorAll('.setup')].find(visible);
+  const setupStep = (heading, ms) =>
+    wait('setup step: ' + heading, () => setup()?.querySelector('h2')?.textContent === heading, ms);
+  const chooseSimulator = async () => {
+    const choice = await wait('simulator offered', () =>
+      [...(setup()?.querySelectorAll('.setup__choices button') ?? [])].find(
+        (e) => e.querySelector('strong').textContent === 'Simulator',
+      ),
+    );
+    choice.click();
+    await setupStep('Choose a simulated radio');
   };
   // Adds a simulated radio, connects it and saves its connection; it becomes the selected radio.
   const addSimulator = async (name, firmware, address = '') => {
     await page('Radios');
     await click('Add radio');
-    await fill('Name', name, await wait('add radio panel', panel));
-    await connectedBy('Simulator');
-    await fill('Firmware', firmware, panel());
-    await moreOptions();
-    if (address) await fill('Name of the simulated radio', address, panel());
-    await connectPanel();
+    await chooseSimulator();
+    await fill('Name in MeshBridge', name, setup());
+    await fill('Firmware', firmware, setup());
+    await moreOptions(setup);
+    if (address) await fill('Name of the simulated radio', address, setup());
+    await click('Connect', setup());
+    await setupStep('Set up your radio', 30000);
     await wait(name + ' selected', () => activeRadio() === name);
+    await click('Continue', setup());
+    await setupStep('Your radio is connected');
+    await page('Radios');
   };
   const chooseItem = async (item) => {
     const entry = await wait('menu item ' + item, () =>
@@ -231,16 +244,22 @@
   window.addEventListener('error', record);
   window.addEventListener('unhandledrejection', record);
   // A person using this window changes what the script sees. The script's own events are never trusted, so a trusted one is
-  // real input: a failure names it (what was clicked or that a key was pressed, not which key).
+  // real input: it is kept from the page, and a failure names it (what was clicked or that a key was pressed, not which key).
   const outside = [];
-  const recordInput = (e) => {
-    if (e.isTrusted && outside.length < 20)
+  const inputEvents =
+    'pointerdown pointerup mousedown mouseup click auxclick dblclick contextmenu keydown keypress keyup wheel'.split(
+      ' ',
+    );
+  const blockInput = (e) => {
+    if (!e.isTrusted) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (['pointerdown', 'keydown'].includes(e.type) && outside.length < 20)
       outside.push(
         `${e.type === 'keydown' ? 'key press' : `click on "${e.target.closest?.('button,a,label,input,select')?.textContent.trim().slice(0, 40) ?? ''}"`} in "${current}"`,
       );
   };
-  window.addEventListener('pointerdown', recordInput, true);
-  window.addEventListener('keydown', recordInput, true);
+  for (const type of inputEvents) window.addEventListener(type, blockInput, { capture: true, passive: false });
   try {
     await wait('native binding', () => {
       const d = window.go?.main?.Desktop;
@@ -265,6 +284,11 @@
         document.querySelector('.shell-brand')?.textContent.trim() === 'MeshBridge' &&
         document.querySelector('.shell-brand img').naturalWidth > 0,
     );
+
+    step('first start');
+    await setupStep('Connect your first radio');
+    // Not before: with a connected radio in the list this would not be a first start.
+    await window.go.main.SmokeControl.StartRemote();
 
     step('preferences, window theme and close guard');
     const desktop = window.go.main.Desktop;
@@ -355,14 +379,18 @@
     await page('Overview');
 
     step('raw console');
-    // A new installation opens on the Overview, which leads to the first connection.
+    // The setup was left through the sidebar; the Overview of a radio that was never connected leads back to it.
     await click('Connect a radio');
-    await panelSays('Connection of default');
-    await connectedBy('Simulator');
-    await fill('Firmware', 'raw', panel());
-    await connectPanel();
+    await chooseSimulator();
+    await fill('Firmware', 'raw', setup());
+    await click('Connect', setup());
+    await setupStep('Your radio is connected', 30000);
     await wait('connected', () => document.querySelector('#status')?.textContent === 'Connected');
-    await page('Diagnostics');
+    await wait(
+      'setup remembered',
+      async () => JSON.parse(await desktop.GetPreferences()).onboarding?.state === 'completed',
+    );
+    await click('Open the console');
     await fill('Input', 'native-raw-smoke');
     await click('Send');
     await wait('raw echo', () => consoleText().includes('[RX] native-raw-smoke'));
@@ -1304,7 +1332,6 @@
   } finally {
     window.removeEventListener('error', record);
     window.removeEventListener('unhandledrejection', record);
-    window.removeEventListener('pointerdown', recordInput, true);
-    window.removeEventListener('keydown', recordInput, true);
+    for (const type of inputEvents) window.removeEventListener(type, blockInput, true);
   }
 })();

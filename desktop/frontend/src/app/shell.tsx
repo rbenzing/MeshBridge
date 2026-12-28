@@ -170,14 +170,13 @@ export function Sidebar({
   );
 }
 
-/** Page header: title and the page's fixed one-line description, with the page's own tools at the right. */
-export function PageTitle({ page, tools }: { page: PageId; tools?: ReactNode }) {
-  const p = pageOf(page);
+/** Page header: a title and a fixed one-line description, with the page's own tools at the right. */
+export function PageTitle({ title, description, tools }: { title: string; description: string; tools?: ReactNode }) {
   return (
     <div className="shell-page-title">
       <div>
-        <h1>{p.title}</h1>
-        <p>{p.description}</p>
+        <h1>{title}</h1>
+        <p>{description}</p>
       </div>
       {tools}
     </div>

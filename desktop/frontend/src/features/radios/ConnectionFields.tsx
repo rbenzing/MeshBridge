@@ -5,14 +5,13 @@ import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { InfoButton } from '../../ui/InfoButton';
-import { Segmented } from '../../ui/Segmented';
 import { Select } from '../../ui/Select';
 import { Switch } from '../../ui/Switch';
 import { TextField } from '../../ui/TextField';
 import { TechnicalDetails } from '../TechnicalDetails';
 import { useReading } from '../useReading';
 import { BluetoothPicker } from './BluetoothPicker';
-import { addressProblem, baudRates, firmwareChoices, kinds, portLabel, withKind, type Connection } from './connection';
+import { addressProblem, baudRates, firmwareChoices, portLabel, type Connection } from './connection';
 
 type FieldsProps = {
   value: Connection;
@@ -21,7 +20,7 @@ type FieldsProps = {
   checked: boolean;
 };
 
-/** How a radio is reached. Only the fields of the chosen kind are shown; what few people need is under More options. */
+/** How a radio is reached by the chosen kind of connection. What few people need is under More options. */
 export function ConnectionFields({
   value,
   onChange,
@@ -38,7 +37,6 @@ export function ConnectionFields({
     problem = checked ? addressProblem(value) : undefined;
   return (
     <>
-      <Segmented legend="Connected by" value={kind} options={kinds} onChange={(k) => onChange((c) => withKind(c, k))} />
       {kind === 'serial' && <PortField value={value} onChange={onChange} checked={checked} />}
       {kind === nativeBLE && (
         <>

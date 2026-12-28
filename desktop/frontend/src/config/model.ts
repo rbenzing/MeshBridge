@@ -12,7 +12,7 @@ import { coreReviewUnit, mtReviewUnit, type ReviewInput } from './review.ts';
 import { meshcoreSearch, meshtasticSearch, type SettingsSearch } from './search.ts';
 import { clientErrors, type SettingsSection } from './section.ts';
 import { applyCore, channelUsed, coreErrors, coreOrder, readSection, type Companion } from './units/meshcore.ts';
-import { planBody, sectionRoute } from './units/meshtastic.ts';
+import { planBody, renewed, sectionRoute } from './units/meshtastic.ts';
 
 /** One row of the channel list. */
 export type ChannelSlot = {
@@ -45,6 +45,8 @@ export type ConfigModel = {
   review: (input: ReviewInput) => ReviewUnit;
   /** Writes one reviewed unit; resolves only with the section as the radio has it after a verified read-back. */
   apply: (radio: string, view: SettingsSection, draft: Draft, plan?: MtPlan) => Promise<SettingsSection>;
+  /** Prepares a reviewed draft for a write after an earlier one restarted the radio, where that ends its read. */
+  renew?: (radio: string, view: SettingsSection, draft: Draft) => Promise<Draft>;
   /** The order in which changed sections are written. */
   order: (sections: string[], draftOf: (section: string) => Draft) => string[];
   /** How a failed write ended, from the server's error text. */
@@ -84,6 +86,7 @@ export const meshtasticModel: ConfigModel = {
     if (!plan) throw Error('This section was not reviewed; nothing was sent');
     return (await applyMeshtastic(requestTo(radio), view, draft, plan)).after;
   },
+  renew: async (radio, view, draft) => renewed(view, draft, await meshtasticModel.read(radio, view.section)),
   order: (sections) => sections,
   outcome: writeOutcome,
   plain: plainRefusal,

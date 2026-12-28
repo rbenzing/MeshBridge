@@ -85,10 +85,38 @@ func (s *smokeDialogs) dialogs() nativeDialogs {
 	}
 }
 
-// SmokeControl scripts the answer to the next OS prompt.
+// SmokeControl scripts the answer to the next OS prompt and starts the simulator with remote nodes.
 type SmokeControl struct {
 	s    *smokeDialogs
+	d    *Desktop
 	hold simulatorHold
+
+	mu         sync.Mutex
+	stopRemote func()
+}
+
+// StartRemote connects the radio "remote". The script asks for it once it has seen the first start: with a connected
+// radio in the list, MeshBridge rightly does not take the user for a new one.
+func (c *SmokeControl) StartRemote() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopRemote != nil {
+		return errors.New("the remote simulator already runs")
+	}
+	stop, err := startRemoteSim(c.d)
+	if err != nil {
+		return fmt.Errorf("remote simulator: %w", err)
+	}
+	c.stopRemote = stop
+	return nil
+}
+
+func (c *SmokeControl) shutdown() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopRemote != nil {
+		c.stopRemote()
+	}
 }
 
 func (c *SmokeControl) set(flag *bool) { c.s.mu.Lock(); *flag = true; c.s.mu.Unlock() }
@@ -147,11 +175,9 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 	d.dialogs = scripted.dialogs()
 	// Awaitable from JS (window.go.main.SmokeControl), so a scripted answer is set
 	// before the action that triggers the next prompt. Exists only in this build.
-	opts.Bind = append(opts.Bind, &SmokeControl{s: scripted})
-	opts.Title = "MeshBridge NATIVE SMOKE (simulators only)"
+	control := &SmokeControl{s: scripted, d: d}
+	opts.Bind = append(opts.Bind, control)
 	run := &smokeRun{}
-	var mu sync.Mutex
-	var stopRemote func()
 	var once sync.Once
 	// The production close handling (close guard, geometry) still decides; the smoke only records a close that
 	// it did not ask for, so an interrupted run names the step it was in instead of failing without a reason.
@@ -202,24 +228,12 @@ func configureNativeSmoke(d *Desktop, opts *options.App) (func() error, error) {
 					complete(errors.New("native WebView smoke timed out"))
 				}
 			}()
-			stop, e := startRemoteSim(d)
-			if e != nil {
-				complete(fmt.Errorf("remote simulator: %w", e))
-				return
-			}
-			mu.Lock()
-			stopRemote = stop
-			mu.Unlock()
 			wruntime.WindowExecJS(ctx, smokeScript)
 		})
 	}
 	return func() error {
 		defer os.RemoveAll(dir)
-		mu.Lock()
-		if stopRemote != nil {
-			stopRemote()
-		}
-		mu.Unlock()
+		control.shutdown()
 		if e := run.err(); e != nil {
 			return e
 		}

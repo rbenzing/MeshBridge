@@ -22,11 +22,12 @@ const shortcuts: [keys: string, what: string][] = [
 /** Help (docs/ux/03 §4.13): first steps, what to try, the shortcuts, and what this program is. */
 export function HelpPage({
   version,
-  onAddRadio,
+  onSetup,
   onPage,
 }: {
   version: string;
-  onAddRadio: () => void;
+  /** Opens the guided setup for the selected radio. */
+  onSetup: () => void;
   onPage: (p: PageId) => void;
 }) {
   const go = (page: PageId, label: string) => (
@@ -40,14 +41,14 @@ export function HelpPage({
         <Panel title="First steps">
           <ol className="help__list">
             <Entry
-              title="Connect your radio"
+              title="Set up your radio"
               action={
-                <Button size="sm" onClick={onAddRadio}>
-                  Add radio
+                <Button size="sm" onClick={onSetup}>
+                  Run setup again
                 </Button>
               }
             >
-              By USB cable, Bluetooth or network. It needs Meshtastic or MeshCore firmware.
+              Step by step: the connection, the region and the name. Values that are already set stay as they are.
             </Entry>
             <Entry title="Choose your region" action={go('configuration', 'Open Configuration')}>
               It is under Radio and decides which frequencies are used. Take the one for your country.

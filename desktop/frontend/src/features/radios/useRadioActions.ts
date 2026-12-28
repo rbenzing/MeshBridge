@@ -52,7 +52,7 @@ export function useRadioActions({
       ...questions,
     );
   const saveAs = (name: string, c: Connection) =>
-    api('profiles/save', 'default', { name, spec: toSpec(c), auto: c.auto });
+    api('profiles/save', 'default', { name, spec: toSpec(c, name), auto: c.auto });
   const connectionOfRadio = (r: Radio) => connectionOf(r.spec, r.auto || !!lastAuto.current[r.id]);
 
   /** Connects `id`, adding it first when it is new; `onAdded` and `onConnected` report how far that came. */
@@ -65,10 +65,10 @@ export function useRadioActions({
       if (options.add) {
         await api('radios/add', 'default', { id });
         options.onAdded?.();
-      } else if (radios.find((r) => r.id === id)?.retrying) await api('disconnect', id, {}); // ends the old attempts
+      } else if (radios.some((r) => r.id === id && (r.connected || r.retrying))) await api('disconnect', id, {}); // ends the old connection or attempts
       lastAuto.current[id] = c.auto;
       attempt.current = id;
-      await api('connect', id, { ...toSpec(c), auto: c.auto });
+      await api('connect', id, { ...toSpec(c, id), auto: c.auto });
       attempt.current = '';
       if (options.select) {
         await reload(); // a radio can only be selected once it is in the list

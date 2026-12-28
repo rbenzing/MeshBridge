@@ -23,7 +23,8 @@ export function ClockPanel({
   reloadKey,
   filter,
   arrival,
-}: SectionPanelProps & { radio: string; companion: Companion }) {
+  embedded = false,
+}: SectionPanelProps & { radio: string; companion: Companion; embedded?: boolean }) {
   const [entry] = meshcoreLayout.entries('clock'),
     title = meshcoreLayout.panelTitle('clock');
   const mounted = useMounted();
@@ -70,7 +71,7 @@ export function ClockPanel({
   };
   if (filter && !filter.has(entry.path)) return null;
   return (
-    <Panel title={title} id="cfg-clock" loading={!reading && !problem}>
+    <Panel title={title} id={embedded ? undefined : 'cfg-clock'} loading={!reading && !problem}>
       {problem && (
         <Banner
           variant="error"

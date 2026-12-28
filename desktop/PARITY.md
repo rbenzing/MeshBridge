@@ -78,6 +78,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Overview (0.6.34): state of the radio, what needs a look, key settings, latest messages, connect and disconnect | no (desktop only) | yes | NS (state, settings, opening a setting), PW (with axe) |
 | Activity (0.6.35): every action of this session with its result, filters by radio and result | no (desktop only) | yes | PW (with axe) |
 | Settings (0.6.35): theme, start page, notifications; offline maps, limits and deletion of observations | maps and data only (Privacy & maps) | yes | NS (theme, start page, maps, limits), PW (with axe) |
+| Guided setup (0.6.37): first start, Add radio, run again; region and name (Meshtastic), name, location sharing and clock (MeshCore) | no (plain form) | yes | NS (first start, adding radios), PW (both firmwares, with axe) |
 | Help (0.6.35): first steps, shortcuts, version and licence | no (desktop only) | yes | NS (opens with F1), PW (with axe) |
 | Breadcrumb, last page per radio, Ctrl+1–7, command palette (Ctrl+K), long operations listed as jobs in the status bar | no (desktop only) | yes | PW (with axe); NS (jobs) |
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |

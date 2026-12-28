@@ -36,6 +36,8 @@ export type OverviewProps = {
   notificationError?: string;
   /** Opens the connection settings of this radio. */
   onSettings: () => void;
+  /** Opens the guided setup for this radio. */
+  onSetup: () => void;
   onGo: (to: Destination) => void;
 };
 type LastRead = { at: Date; rows: SummaryRow[] };
@@ -75,7 +77,7 @@ function OverviewView({
   onGo,
   last,
   onRead,
-}: OverviewProps & { last?: LastRead; onRead: (last: LastRead) => void }) {
+}: Omit<OverviewProps, 'onSetup'> & { last?: LastRead; onRead: (last: LastRead) => void }) {
   const { id } = r,
     { protocol } = r.spec,
     raw = protocol === 'raw',

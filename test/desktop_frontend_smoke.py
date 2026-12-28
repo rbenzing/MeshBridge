@@ -41,12 +41,17 @@ def fill_connection(panel,by,firmware,address=None):
     if address is not None:panel.get_by_label('Address',exact=True).fill(address)
     panel.get_by_label('Firmware',exact=True).select_option(firmware)
 
+def choose_connection(page,by):
+    """The first step of the guided setup: how the radio is connected."""
+    page.get_by_role('button',name=re.compile('^'+by+' ')).click()
+
 def add_radio(page,go,name,firmware,by='Simulator'):
-    """Adds a radio on the Radios page and connects it; the panel closes and the radio becomes the selected one."""
-    go('Radios');page.get_by_role('button',name='Add radio',exact=True).click()
-    panel=page.get_by_role('complementary',name='Add radio');panel.get_by_label('Name',exact=True).fill(name)
-    fill_connection(panel,by,firmware);panel.get_by_role('button',name='Connect',exact=True).click()
-    expect(panel).to_have_count(0);expect(page.locator('.shell-switcher-name').first).to_have_text(name)
+    """Adds a radio with the guided setup and connects it; it becomes the selected one. Ends on the Radios page."""
+    go('Radios');page.get_by_role('button',name='Add radio',exact=True).click();choose_connection(page,by)
+    page.get_by_label('Name in MeshBridge',exact=True).fill(name);page.get_by_label('Firmware',exact=True).select_option(firmware)
+    page.get_by_role('button',name='Connect',exact=True).click()
+    expect(page.get_by_role('heading',name='Set up your radio')).to_be_focused();expect(page.locator('.shell-switcher-name').first).to_have_text(name)
+    page.get_by_role('button',name='Continue',exact=True).click();expect(page.get_by_role('heading',name='Your radio is connected')).to_be_focused();go('Radios')
 
 def check_bluetooth_search(page,panel):
     """Bluetooth search in the connection panel against the real OS scanner, like check_native_ble_scan."""
@@ -198,27 +203,25 @@ def check_radios_page(page,go,switch_to,bridge):
     button=lambda name:page.get_by_role('button',name=name,exact=True)
     tab=lambda name:page.get_by_role('tab',name=name,exact=True).click()
     status=lambda name:page.get_by_role('region',name='Radios',exact=True).get_by_role('row').filter(has=page.get_by_role('rowheader',name=re.compile('^'+name)))
-    go('Radios');tab('Radios');button('Add radio').click()
-    panel=page.get_by_role('complementary',name='Add radio');connect=panel.get_by_role('button',name='Connect',exact=True)
-    expect(panel.get_by_role('heading',name='Add radio')).to_be_focused()
+    go('Radios');tab('Radios');button('Add radio').click();step=page.locator('.setup');connect=step.get_by_role('button',name='Connect',exact=True)
     # The form says what is missing only once it is sent, and sends nothing.
-    name=panel.get_by_label('Name',exact=True);assert re.fullmatch(r'radio-\d+',name.input_value()),name.input_value()
-    before=radios();panel.get_by_role('radio',name='Network',exact=True).check()
-    assert 'meshcore' not in panel.get_by_label('Firmware',exact=True).locator('option').evaluate_all('o=>o.map(x=>x.value)')
-    expect(panel.locator('.mb-field__error')).to_have_count(0)
+    choose_connection(page,'Network');expect(step.get_by_role('heading',name='Find your radio')).to_be_focused()
+    name=step.get_by_label('Name in MeshBridge',exact=True);assert re.fullmatch(r'radio-\d+',name.input_value()),name.input_value()
+    before=radios();address=step.get_by_label('Address',exact=True);firmware=step.get_by_label('Firmware',exact=True)
+    assert 'meshcore' not in firmware.locator('option').evaluate_all('o=>o.map(x=>x.value)')
+    expect(step.locator('.mb-field__error')).to_have_count(0)
     name.fill('default');connect.click()
-    expect(panel.get_by_text('Another radio has this name.')).to_be_visible();expect(panel.get_by_text('Enter the address of your radio.')).to_be_visible()
-    name.fill('my lab');expect(panel.get_by_text('without spaces')).to_be_visible();assert radios()==before
-    for scheme in ('dark','light'):
-        themed(page,scheme);run_axe(page,f'React desktop UI (Add radio, {scheme} theme)')
-    # A refused connection is explained; the radio is in the list and the form goes on with it.
-    name.fill('lab');panel.get_by_role('switch',name='Reconnect automatically').click();fill_connection(panel,'Network','meshtastic','127.0.0.1:1');connect.click()
-    problem=panel.get_by_role('alert').filter(has_text='The radio refused the connection');expect(problem).to_be_visible(timeout=15000)
-    assert 'dial' not in panel.inner_text() and radios()['lab']['spec']['address']=='127.0.0.1:1' and 'lab' not in saved()
-    panel.get_by_role('button',name='Cancel').click()
+    expect(step.get_by_text('Another radio has this name.')).to_be_visible();expect(step.get_by_text('Enter the address of your radio.')).to_be_visible()
+    name.fill('my lab');expect(step.get_by_text('without spaces')).to_be_visible();assert radios()==before
+    both_themes(page,'Add radio')
+    # A refused connection is explained; the radio is in the list and the setup goes on with it.
+    name.fill('lab');step.get_by_role('switch',name='Reconnect automatically').click();address.fill('127.0.0.1:1');connect.click()
+    problem=step.get_by_role('alert').filter(has_text='The radio refused the connection');expect(problem).to_be_visible(timeout=15000);expect(name).to_have_count(0)
+    assert 'dial' not in step.inner_text() and radios()['lab']['spec']['address']=='127.0.0.1:1' and 'lab' not in saved()
+    step.get_by_role('button',name='Cancel').click();expect(step).to_have_count(0)
     expect(status('lab')).to_contain_text('Connection failed');expect(page.get_by_text('lab: The radio refused the connection')).to_be_visible()
     themed(page,'light');run_axe(page,'React desktop UI (Radios with a failed connection, light theme)')
-    # Its connection is changed in the same panel, saved, and connected from the list.
+    # Its connection is changed in the side panel, saved, and connected from the list.
     button('Check the connection of lab').click();panel=page.get_by_role('complementary',name='Connection of lab')
     expect(panel.get_by_label('Address',exact=True)).to_have_value('127.0.0.1:1')
     fill_connection(panel,'Simulator','meshtastic');panel.get_by_role('switch',name='Reconnect automatically').click()
@@ -304,14 +307,14 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     expect(trigger).to_contain_text('Meshtastic · Simulator')
     trigger.click();sessions.locator('[data-radio="default"]').click()
     expect(active).to_have_text('default');current('Configuration')
-    # Esc closes the list and returns focus; "Add radio…" opens Radios with the panel for a new radio.
+    # Esc closes the list and returns focus; "Add radio…" opens the guided setup, which any page leads away from.
     trigger.click();expect(sessions).to_be_visible()
     for scheme in ('dark','light'):
         themed(page,scheme);run_axe(page,f'React desktop UI (radio switcher open, {scheme} theme)')
     page.keyboard.press('Escape');expect(sessions).to_have_count(0);expect(trigger).to_be_focused()
     trigger.click();page.get_by_role('button',name='Add radio…').click()
-    current('Radios');adding=page.get_by_role('complementary',name='Add radio')
-    expect(adding.get_by_role('heading',name='Add radio')).to_be_focused();page.keyboard.press('Escape');expect(adding).to_have_count(0)
+    current('Radios');expect(page.get_by_role('heading',name='How is the radio connected?')).to_be_focused();expect(crumbs).to_have_text(re.compile(r'^Radios\s*/\s*Add radio$'))
+    crumbs.get_by_role('link',name='Radios').click();expect(page.locator('.setup')).to_have_count(0);expect(page.get_by_role('heading',name='Radios',exact=True,level=1)).to_be_visible()
     prefs=json.loads(page.evaluate('window.testPrefs'))
     assert prefs['lastRadio']=='default' and prefs['lastByRadio']['second']=={'page':'messages','tab':''} and prefs['lastByRadio']['default']=={'page':'radios','tab':''},prefs
     # Ctrl+1…7 open the workspace pages in sidebar order.
@@ -587,11 +590,61 @@ def ask_about_contacts(bridge):
     if not device['policy']['manualContacts']:
         bridge('meshcore/device/set','core',json.dumps({'identity':device['key'],'expectedName':device['name'],'name':'','syncClock':False,'confirm':True,'expectedPolicy':device['policy'],'policy':{**device['policy'],'manualContacts':1}}))
 
-def check_first_overview(page):
-    """What a new user sees first: the Overview of a radio that was never connected, which leads to its connection."""
+def check_first_start(browser,url,bridge):
+    """A first start that skips the setup: it asks nothing twice, and the Overview of a radio that was never connected
+    leads back to it. Nothing is stored before a decision."""
+    page=browser.new_page(bypass_csp=True);page.set_default_timeout(20000);page.add_init_script(shim());page.expose_function('testBridge',bridge);page.goto(url)
+    expect(page.get_by_role('heading',name='Welcome to MeshBridge')).to_be_visible();expect(page.get_by_role('heading',name='Connect your first radio')).to_be_focused()
+    assert page.evaluate('window.testPrefs')=='{}';both_themes(page,'Welcome')
+    page.get_by_role('button',name='Skip setup').click();expect(page.locator('.setup')).to_have_count(0)
+    page.wait_for_function("JSON.parse(window.testPrefs).onboarding");kept=json.loads(page.evaluate('window.testPrefs'))['onboarding'];assert (kept['state'],kept['reason'])==('dismissed','skipped'),kept
     expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible();expect(page.locator('.overview__strip')).to_have_count(0)
     both_themes(page,'Overview before the first connection')
-    page.get_by_role('button',name='Connect a radio',exact=True).click();expect(page.get_by_role('complementary',name='Connection of default')).to_be_visible()
+    page.get_by_role('button',name='Connect a radio',exact=True).click();expect(page.get_by_role('heading',name='Radio setup')).to_be_visible();both_themes(page,'Setup, kind of connection')
+    page.get_by_role('button',name='Cancel').click();expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible();page.close()
+
+def check_setup(page,go,bridge):
+    """S7 guided setup (05 §2) on simulated radios: the region and the name of a radio after a factory reset, written after
+    one review; what is offered on MeshCore; a radio that does not send its settings; and that nothing is lost by going back."""
+    button=lambda name:page.get_by_role('button',name=name,exact=True);step=page.locator('.setup');region=lambda name:step.get_by_role('region',name=name,exact=True)
+    heading=lambda name:expect(step.get_by_role('heading',name=name,exact=True)).to_be_focused()
+    value=lambda section,path:next(f['value'] for f in json.loads(bridge('meshtastic/section?section='+section,'fresh',''))['fields'] if f['path']==path)
+    again=lambda:(page.keyboard.press('F1'),button('Run setup again').click())
+    def fits(name):
+        for size in ((1280,800),(960,600)):
+            page.set_viewport_size({'width':size[0],'height':size[1]});over=page.evaluate("()=>{const e=document.querySelector('.shell-content');return e.scrollWidth-e.clientWidth}");assert over<=0,(name,size,over)
+    before=page.viewport_size
+    add_radio(page,go,'fresh','meshtastic')
+    device=json.loads(bridge('meshtastic/device-state','fresh',''))
+    reset={'operation':'meshtastic.factory-reset-config','params':{'local':device['local'],'revision':device['revision']}}
+    approval=json.loads(bridge('admin/plan','fresh',json.dumps(reset)));bridge('admin/execute','fresh',json.dumps({**reset,'approval':approval['token'],'acknowledgement':approval['acknowledgement']}))
+    assert value('config.lora','region')=='UNSET'
+    # A connected radio starts at its settings. Without a region the last step says what that means and leads back.
+    again();expect(page.get_by_role('heading',name='Radio setup')).to_be_visible();heading('Set up your radio');expect(step.get_by_role('list',name='Setup steps').locator('[aria-current=step]')).to_contain_text('Settings')
+    button('Continue').click();heading('Your radio is connected');expect(step.get_by_text('No region is set')).to_be_visible();both_themes(page,'Setup done without a region');button('Set the region').click()
+    # Only the settings a new radio needs, not marked as search results.
+    expect(region('Region').locator('.mb-row')).to_have_count(1);expect(region('Name').locator('.mb-row')).to_have_count(2);expect(step.locator('[data-highlighted]')).to_have_count(0)
+    region('Region').get_by_label('Region',exact=True).select_option('EU_868');region('Name').get_by_label('Long name',exact=True).fill('Setup radio');fits('settings');both_themes(page,'Setup, settings')
+    button('Change later').click();heading('Your radio is connected');assert value('config.lora','region')=='UNSET';button('Set the region').click()
+    expect(region('Name').get_by_label('Long name',exact=True)).to_have_value('Setup radio')
+    button('Review and apply…').click();review=page.get_by_role('dialog');expect(review.get_by_text('Setup radio')).to_be_visible()
+    for box in review.get_by_role('checkbox').all():box.check()
+    review.get_by_role('button',name='Apply 2 changes').click();expect(review.get_by_text('Verified',exact=True)).to_have_count(2,timeout=60000);review.get_by_role('button',name='Close').click()
+    assert value('config.lora','region')=='EU_868' and value('owner','long_name')=='Setup radio'
+    button('Continue').click();heading('Your radio is connected');expect(region('Summary')).to_contain_text('European Union 868 MHz');expect(region('Summary')).to_contain_text('Setup radio');expect(step.get_by_text('No region is set')).to_have_count(0)
+    expect(step.get_by_text('This radio is simulated')).to_be_visible();fits('done');both_themes(page,'Setup done');button('Open the map').click();expect(page.get_by_role('heading',name='Nodes & map',exact=True)).to_be_visible();expect(step).to_have_count(0)
+    # Back to the connection and connecting again ends the old connection first.
+    again();button('Back').click();heading('Choose a simulated radio');expect(step.get_by_label('Name in MeshBridge')).to_have_count(0);button('Connect').click();heading('Set up your radio')
+    # The switcher, the sidebar and the shortcuts lead away from the setup.
+    page.keyboard.press('Control+1');expect(step).to_have_count(0);expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
+    # MeshCore: name, location and clock.
+    add_radio(page,go,'freshcore','meshcore');again();heading('Set up your radio')
+    for name,rows in (('Name',1),('Location',1),('Clock',1)):expect(region(name).locator('.mb-row')).to_have_count(rows)
+    both_themes(page,'Setup, MeshCore settings');button('Continue').click();expect(region('Summary')).to_contain_text('Share location in adverts')
+    for radio in ('fresh','freshcore'):bridge('radios/remove',radio,'{}');bridge('profiles/delete','default',json.dumps({'name':radio}))
+    page.set_viewport_size(before);expect(page.locator('.shell-switcher-name').first).to_have_text('default')
+    assert json.loads(page.evaluate('window.testPrefs'))['onboarding']['state']=='completed'
+    print('Guided setup: PASS')
 
 def check_overview(page,go,switch_to,bridge):
     """S6 Overview (03 §4.3): the state of the radio, links to what it shows, what needs a look, a connection that is
@@ -773,8 +826,7 @@ def check_application_pages(page,go,switch_to,bridge):
     page.get_by_label('Result',exact=True).select_option('running');expect(content).to_contain_text('Nothing matches these filters.')
     page.keyboard.press('F1');heading('Help');expect(content).to_contain_text('GPL-3.0-only');expect(content).to_contain_text(page.locator('.shell-status-end ~ span').last.inner_text().lstrip('v'))
     both_themes(page,'Help');fits('Help')
-    button('Open Activity').click();heading('Activity');page.keyboard.press('F1');button('Add radio').click();heading('Radios')
-    adding=page.get_by_role('complementary',name='Add radio');expect(adding).to_be_visible();page.keyboard.press('Escape');expect(adding).to_have_count(0)
+    button('Open Activity').click();heading('Activity');page.keyboard.press('F1');button('Run setup again').click();expect(page.locator('.setup')).to_be_visible();go('Help')
     # The smallest window still shows every page in the sidebar.
     page.set_viewport_size({'width':800,'height':600});over=page.evaluate("()=>{const e=document.querySelector('.shell-sidebar');return e.scrollHeight-e.clientHeight}");assert over<=0,('the sidebar needs scrolling',over)
     page.set_viewport_size(before);page.evaluate("window.testPrefs=JSON.stringify({...JSON.parse(window.testPrefs),startPage:'last'})")
@@ -783,13 +835,17 @@ def check_application_pages(page,go,switch_to,bridge):
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
     follows it live, and an unreadable preferences value falls back to the defaults with a visible reason. The app
-    never writes preferences on its own at start-up."""
-    for prefs,scheme,want in [('{}','dark','dark'),('{}','light','light'),('{"version":1,"theme":"dark"}','light','dark'),('{"version":1,"theme":"light"}','dark','light')]:
+    writes preferences on its own at start-up only once: that someone who used it before needs no setup."""
+    page=browser.new_page(bypass_csp=True);page.add_init_script(shim());page.expose_function('testBridge',bridge);page.goto(url)
+    page.wait_for_function("JSON.parse(window.testPrefs).onboarding");own=json.loads(page.evaluate('window.testPrefs'));assert set(own)=={'version','onboarding'} and (own['onboarding']['state'],own['onboarding']['reason'])==('dismissed','existing-data'),own
+    expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible();expect(page.locator('.setup')).to_have_count(0);page.close()
+    known={'version':1,'onboarding':{'state':'dismissed','reason':'','at':'2026-12-11T10:00:00Z'}};system=json.dumps(known);theme=lambda t:json.dumps({**known,'theme':t})
+    for prefs,scheme,want in [(system,'dark','dark'),(system,'light','light'),(theme('dark'),'light','dark'),(theme('light'),'dark','light')]:
         page=browser.new_page(bypass_csp=True,color_scheme=scheme);page.add_init_script(shim(prefs));page.expose_function('testBridge',bridge)
         page.goto(url);expect(page.locator('html')).to_have_attribute('data-theme',want)
         expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
         assert page.evaluate('window.testPrefs')==prefs,'preferences written at start-up'
-        if prefs=='{}':
+        if prefs==system:
             page.emulate_media(color_scheme='light' if scheme=='dark' else 'dark')
             expect(page.locator('html')).to_have_attribute('data-theme','light' if scheme=='dark' else 'dark')
         page.close()
@@ -952,12 +1008,12 @@ with tempfile.TemporaryDirectory() as tmp:
             sessions=page.get_by_role('listbox',name='Radio sessions')
             def switch_to(radio):
                 trigger.click();sessions.locator(f'[data-radio="{radio}"]').click();expect(active).to_have_text(radio)
-            # The app opens on the Overview. A radio that was never connected asks how; other pages keep their state meanwhile.
-            check_first_overview(page)
-            first=page.get_by_role('complementary',name='Connection of default');fill_connection(first,'Simulator','raw')
-            first.get_by_role('button',name='Connect',exact=True).click()
-            expect(page.locator('#status')).to_have_text('Connected')
-            go('Diagnostics')
+            # The app opens on the setup. A raw console has no settings, so the setup ends once it is connected.
+            check_first_start(browser,f'http://127.0.0.1:{web.server_port}/',bridge)
+            page.get_by_role('button',name='Connect a radio',exact=True).click();choose_connection(page,'Simulator')
+            page.get_by_label('Firmware',exact=True).select_option('raw');page.get_by_role('button',name='Connect',exact=True).click()
+            expect(page.get_by_role('heading',name='Your radio is connected')).to_be_focused();expect(page.locator('#status')).to_have_text('Connected')
+            assert json.loads(page.evaluate('window.testPrefs'))['onboarding']['state']=='completed';page.get_by_role('button',name='Open the console').click()
             page.get_by_label('Input',exact=True).fill('desktop-raw')
             page.get_by_role('button',name='Send',exact=True).click()
             expect(page.get_by_label('Radio console')).to_contain_text('[RX] desktop-raw')
@@ -968,7 +1024,7 @@ with tempfile.TemporaryDirectory() as tmp:
             switch_to('default')
             go('Diagnostics')
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
-            check_shell_navigation(page,nav,go,trigger,active,sessions);check_radios_page(page,go,switch_to,bridge)
+            check_shell_navigation(page,nav,go,trigger,active,sessions);check_setup(page,go,bridge);check_radios_page(page,go,switch_to,bridge)
             check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge)
             check_messages_meshcore(page,go,switch_to);check_maintenance(page,go,switch_to,bridge);check_overview(page,go,switch_to,bridge);check_application_pages(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
             remote=start_remotesim(tmp,line.split('Local session: ',1)[1].strip());check_remote_nodes(page,go,switch_to);switch_to('default')

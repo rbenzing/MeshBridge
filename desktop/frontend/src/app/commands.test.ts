@@ -30,6 +30,7 @@ function sources(over: Partial<CommandSources> = {}) {
     onSetting: (path) => calls.push('setting ' + path),
     onRadio: (id) => calls.push('radio ' + id),
     onAddRadio: () => calls.push('add'),
+    onSetup: () => calls.push('setup'),
     onTheme: (t) => calls.push('theme ' + t),
     onNotifications: () => calls.push('notifications'),
     ...over,

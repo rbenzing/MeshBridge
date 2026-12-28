@@ -35,6 +35,7 @@ export function RadiosPage({
   unread,
   panel,
   onPanel,
+  onAdd,
   actions,
   onOpen,
 }: {
@@ -43,9 +44,10 @@ export function RadiosPage({
   saved: Profile[];
   active: string;
   unread?: UnreadSummary;
-  /** The open side panel; the switcher and the command palette open it too. */
+  /** The open side panel; the Overview opens it too. */
   panel?: PanelTarget;
   onPanel: (target?: PanelTarget) => void;
+  onAdd: () => void;
   actions: RadioActions;
   /** Selects a radio and shows its pages. */
   onOpen: (id: string) => void;
@@ -55,9 +57,7 @@ export function RadiosPage({
   const troubled = radios.filter((r) => r.lastError);
   // A radio or saved connection that was removed takes its panel with it.
   const open =
-    panel &&
-    (panel.kind === 'add' ||
-      (panel.kind === 'radio' ? radios.some((r) => r.id === panel.id) : saved.some((p) => p.name === panel.name)))
+    panel && (panel.kind === 'radio' ? radios.some((r) => r.id === panel.id) : saved.some((p) => p.name === panel.name))
       ? panel
       : undefined;
   return (
@@ -65,7 +65,7 @@ export function RadiosPage({
       <Tabs label="Radios" prefix="radios" tabs={tabs} selected={tab} onSelect={setTab} />
       <div className="feature-page" {...tabPanelProps('radios', tab)}>
         <div className="feature-actions">
-          <Button variant="primary" icon="plus" onClick={() => onPanel({ kind: 'add' })}>
+          <Button variant="primary" icon="plus" onClick={onAdd}>
             Add radio
           </Button>
         </div>

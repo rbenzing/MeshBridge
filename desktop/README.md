@@ -31,6 +31,10 @@ Feature-by-feature parity with the browser host, and how each row is verified: [
 the latest messages. It only reads; `overview.ts` decides what is mentioned and where each entry leads. It is the page the
 app opens on, and offers the saved connections before the first connection.
 
+**Guided setup** (`frontend/src/features/setup/`): the way to a first radio, another radio ("Add radio") or the first
+settings of a connected one, in four steps. It opens by itself only on a first start without saved connections
+(`startKind` in `setup.ts`) and never blocks the app. Its settings use the panels and the review of the Configuration page.
+
 **Activity, Settings and Help** (`frontend/src/features/activity/`, `settings/`, `help/`): every action of this session with
 its result, kept in memory only; the theme, the start page, notifications, offline maps and the limits for stored
 observations; first steps, shortcuts and the version. They belong to the application, not to a radio.
@@ -56,7 +60,9 @@ server plans it first, and only a write that reboots the radio asks (natively) f
 reboot fields, reason and Bluetooth drop (firmware source references stay in the docs and code, never in the UI). Rebooting writes show progress, keep the UI usable and
 are verified after the automatic reconnect; "written, unverified" is shown as a distinct warning. Channels (8 slots)
 and owner names have their own panels. The full encrypted backup (secrets opt-in) is on the Maintenance page. Rebooting writes need automatic
-reconnect; a simulator keeps its settings across reconnects only when given a name in Address.
+reconnect; a simulator keeps its settings across reconnects under its name in Address, or else the name of the radio.
+When one review restarts the radio more than once, each later section is read again and written only if it still holds
+what was reviewed (`renewed` in `config/units/meshtastic.ts`).
 
 **MeshCore settings** (Configuration page of a synchronized MeshCore radio): the same page with panels for tuning,
 automatic contact add, custom sensor variables and radio options (client repeat, path hash mode), gated on what the
@@ -79,7 +85,8 @@ get), passwords, logout. Remote requests can take up to 160 s; they show progres
 a timeout is reported as "did not answer", never as success.
 
 **Radios** (`features/radios/`): the radios in the list and the saved connections (`profiles`). One side panel holds the
-connection form for a new radio, a radio in the list and a saved connection; its rules are in `connection.ts`. "Connect"
+connection form for a radio in the list and a saved connection; a new radio is added through the guided setup, which uses
+the same fields. The rules of the form are in `connection.ts`. "Connect"
 on a saved connection uses the radio with its name again, or adds it. Errors of a connection are put in words by
 `connectionProblem` in `bridge/errors.ts`; a text it does not know is shown under "Technical details".
 

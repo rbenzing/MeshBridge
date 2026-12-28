@@ -64,7 +64,7 @@ The Wails/React desktop preview and its build instructions are in [`desktop/`](d
 ## 🚀 Use
 
 1. Start MeshBridge using the command above.
-2. Add a radio session, choose its protocol and transport, then connect.
+2. Add a radio session, choose its protocol and transport, then connect. The desktop app guides you through this on its first start and under **Radios › Add radio**.
 3. Wait for synchronization before using protocol features that require it. For simulator testing, choose the simulator and use its echo function.
 
 For MeshCore, use companion firmware rather than repeater or room-server firmware. For USB serial, close other programs using the port before connecting. For TCP, connect only to a device you trust.

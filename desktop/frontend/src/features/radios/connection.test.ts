@@ -73,13 +73,18 @@ test('addressProblem says what is missing for each kind', () => {
 });
 
 test('toSpec sends the address the backend expects and leaves out the form’s own fields', () => {
-  assert.deepEqual(toSpec(connection({ kind: 'tcp', address: ' 192.0.2.7 ' })), {
+  assert.deepEqual(toSpec(connection({ kind: 'tcp', address: ' 192.0.2.7 ' }), 'base'), {
     kind: 'tcp',
     address: '192.0.2.7:4403',
     baud: 115200,
     protocol: 'meshtastic',
   });
-  assert.equal(toSpec(connection({ address: ' COM5 ' })).address, 'COM5');
+  assert.equal(toSpec(connection({ address: ' COM5 ' }), 'base').address, 'COM5');
+});
+
+test('a simulated radio without a name takes the one in the list, so that it survives a restart', () => {
+  assert.equal(toSpec(connection({ kind: 'simulator' }), 'base').address, 'base');
+  assert.equal(toSpec(connection({ kind: 'simulator', address: 'demo' }), 'base').address, 'demo');
 });
 
 test('names follow the backend rule and must be free', () => {
@@ -92,7 +97,7 @@ test('names follow the backend rule and must be free', () => {
 });
 
 test('a saved connection uses the radio of its name again (decision D5)', () => {
-  const saved: Profile = { name: 'base', spec: toSpec(newConnection()), auto: true };
+  const saved: Profile = { name: 'base', spec: toSpec(newConnection(), 'base'), auto: true };
   const radio = (over: Partial<Radio>): Radio[] => [
     { id: 'base', spec: saved.spec, connected: false, ready: false, auto: false, retrying: false, ...over },
   ];

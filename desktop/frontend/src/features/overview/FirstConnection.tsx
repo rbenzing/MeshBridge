@@ -11,11 +11,12 @@ import type { RadioActions } from '../radios/useRadioActions';
 export function FirstConnection({
   saved,
   actions,
-  onSettings,
+  onSetup,
 }: {
   saved: Profile[];
   actions: RadioActions;
-  onSettings: () => void;
+  /** Opens the guided setup for this radio. */
+  onSetup: () => void;
 }) {
   return (
     <>
@@ -23,7 +24,7 @@ export function FirstConnection({
         icon="radio"
         title="Connect a radio"
         action={
-          <Button variant="primary" onClick={onSettings}>
+          <Button variant="primary" onClick={onSetup}>
             Connect a radio
           </Button>
         }

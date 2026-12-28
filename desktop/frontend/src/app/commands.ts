@@ -27,6 +27,7 @@ export type CommandSources = {
   onPage: (id: string) => void;
   onRadio: (id: string) => void;
   onAddRadio: () => void;
+  onSetup: () => void;
   onTheme: (t: ThemePreference) => void;
   onNotifications: () => void;
 };
@@ -75,6 +76,15 @@ export function buildCommands(s: CommandSources): Command[] {
       location: 'Radios',
       aliases: ['new radio', 'session'],
       run: s.onAddRadio,
+    },
+    {
+      id: 'action:setup',
+      group: 'Actions',
+      label: 'Run setup again…',
+      icon: 'wrench',
+      location: 'Selected radio',
+      aliases: ['wizard', 'first steps', 'getting started', 'welcome'],
+      run: s.onSetup,
     },
     ...themes.map(([t, label]): Command => ({
       id: 'action:theme-' + t,

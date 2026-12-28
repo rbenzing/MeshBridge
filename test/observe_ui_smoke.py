@@ -750,7 +750,7 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
  Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject('not tested'),Confirm:m=>window.testConfirm(m),SetUnreadTitle:()=>Promise.resolve(),
  ImportMapPackage:async()=>{const x=JSON.parse(await window.testImport());if('error' in x)throw x.error;return x.name},
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
- SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs='{}';""")
+ SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs='{"version":1,"onboarding":{"state":"dismissed","reason":"","at":"2026-12-11T10:00:00Z"}}';""")
         page.goto(static + '/')
         def go(name):
             page.get_by_role('navigation', name='Pages').get_by_role('button', name=name, exact=True).click()
@@ -791,8 +791,10 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
         make_gaps(host, lambda: react_connect('meshtastic'), react_disconnect)
         go('Radios'); page.get_by_role('button', name='Add radio', exact=True).click()
-        adding = page.get_by_role('complementary', name='Add radio'); adding.get_by_label('Name', exact=True).fill('core')
-        react_form(adding, 'meshcore')
+        page.get_by_role('button', name=re.compile('^Simulator ')).click()
+        page.get_by_label('Name in MeshBridge', exact=True).fill('core'); page.get_by_label('Firmware', exact=True).select_option('meshcore')
+        page.get_by_role('button', name='Connect', exact=True).click()
+        expect(page.get_by_role('heading', name='Set up your radio')).to_be_visible(timeout=15000)
         expect(active).to_have_text('core')
         wait_for('MeshCore observations', lambda: api(host, 'observe/nodes', 'core'))
         remote = start_remotesim(remotesim_exe, host)

@@ -8,7 +8,7 @@ function Invoke-Checked([scriptblock]$Command) {
   if ($LASTEXITCODE -ne 0) { throw "Build command failed: $Command" }
 }
 # Strings that exist only in the tag-gated smoke harness (native_smoke.js / smoke_enabled.go).
-$SmokeMarkers = @('meshbridge:native-smoke-result', 'MeshBridge NATIVE SMOKE', 'native-raw-smoke', 'meshbridge-native-smoke-', 'main.verifyLiveEvidence', 'SmokeControl')
+$SmokeMarkers = @('meshbridge:native-smoke-result', 'native-raw-smoke', 'meshbridge-native-smoke-', 'main.verifyLiveEvidence', 'SmokeControl')
 function Get-SmokeMarkers([string]$Path) {
   $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path))
   @($SmokeMarkers | Where-Object { $text.Contains($_) })

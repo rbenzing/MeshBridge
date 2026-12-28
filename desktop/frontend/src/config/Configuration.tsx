@@ -1,54 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { message } from '../bridge/api';
-import type { MtPlan } from '../bridge/types';
 import { useStore } from '../state/store';
-import {
-  afterApply,
-  dirtyPaths,
-  draftStore,
-  draftsFor,
-  newDraft,
-  setDraft,
-  unsavedCount,
-  updateDraft,
-  type Draft,
-} from '../state/drafts';
-import { recalledSection, rememberSection } from '../state/sections';
-import {
-  addNotices,
-  beginApply,
-  clearNotice,
-  clearNotices,
-  endApply,
-  writesOf,
-  writeStore,
-  type PanelNotice,
-} from '../state/writes';
-import { runJob } from '../state/jobs';
+import { clearNotice } from '../state/writes';
 import { settingTarget } from '../state/settingTarget';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
-import { ReviewDialog, orderUnits, type ReviewUnit } from '../ui/ReviewDialog';
 import { EmptyState } from '../ui/EmptyState';
 import { SearchField } from '../ui/SearchField';
 import { Tabs, tabPanelProps } from '../ui/Tabs';
-import { describeField } from './catalog/present';
-import { sectionTitle, tabLabels } from './catalog/layout';
+import { tabLabels } from './catalog/layout';
 import type { ConfigTab, FieldEntry } from './catalog/types';
-import { applySequence, type ApplyStep } from './apply';
 import type { ConfigModel } from './model';
-import { baselineOf, type SettingsSection } from './section';
 import { defaultSlot, matchesPerTab } from './search';
-import { SettingsPanel, appliedText, type Arrival, type SettingsPanelProps } from './SettingsPanel';
+import { SettingsPanel, type Arrival, type SettingsPanelProps } from './SettingsPanel';
 import { ChannelsTab } from './ChannelsTab';
 import { ModulesTab } from './ModulesTab';
+import { useReview } from './useReview';
 import './configuration.css';
-
-const rebootWaitSeconds = 160;
-/** What was reviewed: exactly this is written, whatever is edited while the write runs. */
-type Context = { view: SettingsSection; draft: Draft; plan?: MtPlan };
-type Review = { units: ReviewUnit[]; context: Record<string, Context>; applying: boolean; hidden: boolean };
 
 /** What a panel with its own component gets from the page. */
 export type SectionPanelProps = Pick<SettingsPanelProps, 'reloadKey' | 'filter' | 'arrival'>;
@@ -73,7 +41,6 @@ export function Configuration({
   searchSlot: HTMLElement | null;
 }) {
   const { layout, search: index } = model;
-  const sectionOfUnit = (unit: string) => unit.slice(model.unitPrefix.length);
   const [tab, setTab] = useState<ConfigTab>('general'),
     [module, setModule] = useState(() => layout.tabPanels('modules')[0] ?? '');
   const [query, setQuery] = useState(''),
@@ -84,34 +51,11 @@ export function Configuration({
   const root = useRef<HTMLElement>(null),
     searchField = useRef<HTMLInputElement>(null),
     lastStop = useRef(-1);
-  const [review, setReview] = useState<Review>(),
-    [preparing, setPreparing] = useState(false),
-    [problem, setProblem] = useState('');
-  const [applyStarted, setApplyStarted] = useState(0),
-    [now, setNow] = useState(0);
-  const all = useStore(draftStore, (s) => s);
-  const { applying, finished, notices } = writesOf(
+  const { count, unsent, preparing, problem, blockedBy, finished, notices, discard, openReview, dialog } = useReview(
     radio,
-    useStore(writeStore, (s) => s),
-  );
-  const drafts = useMemo(() => draftsFor(radio, all, model.unitPrefix), [radio, all, model]);
-  const count = unsavedCount(radio, all, model.unitPrefix);
-  const unsent = useMemo(
-    () =>
-      new Set(
-        Object.entries(drafts)
-          .filter(([, d]) => dirtyPaths(d).length > 0)
-          .map(([unit]) => sectionOfUnit(unit)),
-      ),
-    [drafts],
+    model,
   );
   const dirtyTabs = useMemo(() => new Set([...unsent].map(layout.tabOf)), [unsent, layout]);
-  useEffect(() => {
-    if (!review?.applying) return;
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
-  }, [review?.applying]);
-
   const matches = useMemo(() => index.match(query), [index, query]);
   const searching = query.trim() !== '';
   const filter = useMemo(() => (searching ? new Set(matches.map((e) => e.path)) : undefined), [searching, matches]);
@@ -180,120 +124,6 @@ export function Configuration({
     else show(entry, true);
   }, [target, radio]);
 
-  const discard = () => {
-    for (const [unit, d] of Object.entries(drafts)) setDraft(radio, unit, newDraft(d.baseline));
-    clearNotices(radio);
-    setProblem('');
-  };
-
-  const openReview = async () => {
-    setPreparing(true);
-    setProblem('');
-    try {
-      const units: ReviewUnit[] = [],
-        context: Record<string, Context> = {},
-        refused: Record<string, PanelNotice> = {};
-      const draftOf = (section: string) => drafts[model.unitPrefix + section];
-      for (const section of model.order([...unsent], draftOf)) {
-        const unit = model.unitPrefix + section,
-          draft = draftOf(section),
-          view = recalledSection(radio, unit);
-        if (!view) continue;
-        let plan: MtPlan | undefined;
-        if (model.plan && !Object.keys(model.errors(view, draft)).length) {
-          try {
-            plan = await model.plan(radio, view, draft);
-          } catch (e) {
-            refused[unit] = { state: 'failed', message: message(e), outcome: model.outcome(message(e)) };
-            continue;
-          }
-        }
-        units.push(
-          model.review({
-            unit,
-            title: sectionTitle(layout, section),
-            section: view,
-            draft,
-            plan,
-            describe: describeField(layout, section, view.fields),
-          }),
-        );
-        context[unit] = { view, draft, plan };
-      }
-      addNotices(radio, refused);
-      const blocked = Object.keys(refused).length;
-      if (blocked)
-        setProblem(
-          `${blocked === 1 ? 'One section was' : `${blocked} sections were`} refused before anything was sent. The reason is shown on ${blocked === 1 ? 'its panel' : 'their panels'}.`,
-        );
-      else if (units.length) setReview({ units, context, applying: false, hidden: false });
-    } catch (e) {
-      setProblem(message(e));
-    } finally {
-      setPreparing(false);
-    }
-  };
-
-  const apply = async () => {
-    if (!review || applying) return;
-    setReview({ ...review, applying: true });
-    beginApply(radio);
-    const steps: ApplyStep[] = orderUnits(review.units).map((u) => ({
-      id: u.id,
-      apply: async () => {
-        const { view, draft, plan } = review.context[u.id];
-        const after = await runJob(
-          `Writing ${u.title}`,
-          radio,
-          () => model.apply(radio, view, draft, plan),
-          (error) => model.outcome(error) === 'unverified',
-        );
-        rememberSection(radio, u.id, after);
-        updateDraft(radio, u.id, (d) => afterApply(d, draft, baselineOf(after)));
-        clearNotice(radio, u.id);
-      },
-    }));
-    const report: Parameters<typeof applySequence>[1] = (id, state, failure) => {
-      if (state === 'applying') {
-        setApplyStarted(Date.now());
-        setNow(Date.now());
-      }
-      if (state === 'unverified' || state === 'failed')
-        addNotices(radio, { [id]: { state, ...failure, message: failure?.message ?? '' } });
-      const text = failure?.message && appliedText(failure.applied) + model.plain(failure.message);
-      setReview(
-        (r) =>
-          r && {
-            ...r,
-            units: r.units.map((u) => (u.id === id ? { ...u, state, message: text } : u)),
-          },
-      );
-    };
-    await applySequence(steps, report, model.outcome);
-    setReview((r) => r && { ...r, applying: false });
-    endApply(radio);
-  };
-
-  const shown =
-    review && !review.hidden
-      ? {
-          ...review,
-          units: review.units.map((u) => {
-            const waiting = u.state === 'applying' && review.context[u.id]?.plan?.reboot;
-            return waiting
-              ? {
-                  ...u,
-                  wait: {
-                    label: 'Waiting for the radio to restart and reconnect',
-                    elapsedSeconds: Math.max(0, Math.round((now - applyStarted) / 1000)),
-                    boundSeconds: rebootWaitSeconds,
-                  },
-                }
-              : u;
-          }),
-        }
-      : undefined;
-
   const panel = (section: string) => {
     const shared = { reloadKey: finished, filter, arrival },
       unit = model.unitPrefix + section;
@@ -311,7 +141,6 @@ export function Configuration({
       )
     );
   };
-  const blockedBy = applying ? 'Changes are being applied.' : count ? undefined : 'Nothing has been changed.';
   // Page shortcuts work wherever focus is, but only while this page is on screen and no dialog is open. The WebView's
   // own find bar and "save page" never open here.
   const shortcuts = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -432,16 +261,7 @@ export function Configuration({
           Review and apply…
         </Button>
       </div>
-      {shown && (
-        <ReviewDialog
-          radio={radio}
-          units={shown.units}
-          applying={shown.applying}
-          onApply={() => void apply()}
-          onCancel={() => setReview(undefined)}
-          onBackground={() => setReview((r) => r && { ...r, hidden: true })}
-        />
-      )}
+      {dialog}
     </section>
   );
 }

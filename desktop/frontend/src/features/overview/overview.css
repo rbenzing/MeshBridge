@@ -1,0 +1,96 @@
+/* Overview: the status strip is one bordered row; cells wrap to a second row when the window is narrow. */
+.overview__strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+}
+.overview__strip > div {
+  min-width: 0;
+}
+.overview__strip dt {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.overview__strip dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.overview__strip .overview__note {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+.overview__key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.overview__key .feature-key {
+  font-size: inherit;
+}
+.overview__messages,
+.overview__jobs,
+.overview__saved {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.overview__messages > li + li,
+.overview__jobs > li + li,
+.overview__saved > li + li {
+  border-top: 1px solid var(--color-border-subtle);
+}
+/* A message is one target: who and when, then its text in one line with how far it came. */
+.overview__messages button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  font-weight: var(--weight-regular);
+  text-align: left;
+}
+.overview__messages button:hover {
+  background: var(--color-bg-hover);
+}
+.overview__from,
+.overview__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overview__from,
+.overview__messages time,
+.overview__jobs time {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.overview__jobs > li,
+.overview__saved > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+}
+.overview__jobs > li[data-state='failed'] > span {
+  color: var(--color-danger);
+}
+.overview__saved .feature-note {
+  margin-left: var(--space-2);
+}
+/* One line each and nothing to click: closer together, so that the page fits the window. */
+.overview__jobs > li {
+  padding-block: var(--space-1);
+}

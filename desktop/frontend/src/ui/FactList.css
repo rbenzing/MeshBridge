@@ -2,6 +2,7 @@
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 4px 16px;
+  align-items: baseline;
   margin: 0;
   font-size: var(--text-sm);
 }

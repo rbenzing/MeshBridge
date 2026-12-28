@@ -341,7 +341,8 @@
     await wait('system theme saved', async () => (await storedTheme()) === 'system');
 
     step('raw console');
-    await clickAria('Connect default');
+    // A new installation opens on the Overview, which leads to the first connection.
+    await click('Connect a radio');
     await panelSays('Connection of default');
     await connectedBy('Simulator');
     await fill('Firmware', 'raw', panel());
@@ -375,6 +376,20 @@
     await cfgTab('Saved connections');
     await wait('connection saved', () => byAria('Edit second'));
     await cfgTab('Radios');
+
+    step('overview');
+    await page('Overview');
+    await wait('radio connected', () => document.querySelector('.overview__strip')?.textContent.includes('Connected'));
+    await waitIn('Key settings', 'United States');
+    await wait('nothing to look at', () =>
+      document.querySelector('main').textContent.includes('Everything looks fine'),
+    );
+    section('Key settings').querySelector('button[aria-label^="Hop limit: "]').click();
+    await wait(
+      'setting opened',
+      () => cfgControl('Hop limit') && document.activeElement === cfgControl('Hop limit'),
+      30000,
+    );
 
     step('meshtastic chat');
     await page('Messages');
@@ -448,6 +463,7 @@
 
     step('meshtastic settings: direct channel write and secrets');
     await page('Configuration');
+    await cfgTab('General'); // the overview step opened a setting on another tab
     await cfgReady();
     // Channels are a list; a slot opens in a slide-out with the same rows as every other panel.
     await cfgTab('Channels');

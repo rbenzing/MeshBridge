@@ -61,7 +61,7 @@ export function NodesTable({
           rowHeader: true,
           render: (n) => (
             <>
-              <button type="button" className="nodes__link" onClick={() => onOpen(n.node)}>
+              <button type="button" className="feature-link" onClick={() => onOpen(n.node)}>
                 {nodeName(n)}
               </button>{' '}
               {n.node === self && <Tag>This radio</Tag>}

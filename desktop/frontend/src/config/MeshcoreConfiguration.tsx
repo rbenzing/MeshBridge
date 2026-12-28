@@ -5,7 +5,15 @@ import { Configuration, type SectionPanelProps } from './Configuration';
 import { meshcoreModel } from './model';
 
 /** The Configuration page of a MeshCore companion: the shared page, plus the clock, which is an action. */
-export function MeshcoreConfiguration({ radio, core }: { radio: string; core: Core }) {
+export function MeshcoreConfiguration({
+  radio,
+  core,
+  searchSlot,
+}: {
+  radio: string;
+  core: Core;
+  searchSlot: HTMLElement | null;
+}) {
   const { key: identity } = core.self,
     { version, maxChannels } = core.device;
   const { model, panels } = useMemo(() => {
@@ -17,5 +25,5 @@ export function MeshcoreConfiguration({ radio, core }: { radio: string; core: Co
       },
     };
   }, [radio, identity, version, maxChannels]);
-  return <Configuration radio={radio} model={model} panels={panels} />;
+  return <Configuration radio={radio} model={model} panels={panels} searchSlot={searchSlot} />;
 }

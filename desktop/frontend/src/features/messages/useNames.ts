@@ -13,7 +13,7 @@ const coreChannels = new Map<string, Channel[]>();
 /**
  * Names for the numbers and keys in messages: people heard before, the contacts and the channels of the radio.
  * `identity` is the radio the messages belong to. Without a name its identifier is shown, so a failed reading is worth
- * a note (`problem`) but stops nothing.
+ * a note (`problem`) but stops nothing. `channelsRead` tells a radio without channels from one that was not read yet.
  */
 export function useNames(radio: string, state: State | undefined, identity?: string) {
   const [observed, setObserved] = useState<ObservedNode[]>([]),
@@ -69,13 +69,13 @@ export function useNames(radio: string, state: State | undefined, identity?: str
     meshChannels = state?.channels,
     contacts = state?.meshcore?.contacts,
     own = coreKey ?? identity;
+  const known = read && read.identity === own ? read.channels : coreChannels.get(own ?? '');
   const names = useMemo<Names>(() => {
-    const known = read && read.identity === own ? read.channels : coreChannels.get(own ?? '');
     return {
       people: peopleOf(state, observed),
       channels: known ?? (meshChannels ?? []).filter((c) => c.role !== 0).map(({ index, name }) => ({ index, name })),
     };
     // `state` is a new object with every poll; only these parts of it matter here.
-  }, [observed, read, own, JSON.stringify([nodes, meshChannels, contacts, state?.local, core?.ready])]);
-  return { names, problem: peopleProblem || channelProblem };
+  }, [observed, known, JSON.stringify([nodes, meshChannels, contacts, state?.local, core?.ready])]);
+  return { names, problem: peopleProblem || channelProblem, channelsRead: !coreKey || !!known };
 }

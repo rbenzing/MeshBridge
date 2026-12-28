@@ -6,6 +6,14 @@ import './shell.css';
 /** Pages of the shell (docs/ux/03 §4) in sidebar order. `aliases` are other words the command palette finds them by. */
 export const pages = [
   {
+    id: 'overview',
+    title: 'Overview',
+    icon: 'layout-grid',
+    group: 'workspace',
+    description: 'How the selected radio is doing, and what needs a look.',
+    aliases: ['home', 'dashboard', 'status'],
+  },
+  {
     id: 'messages',
     title: 'Messages',
     icon: 'message-square',
@@ -130,13 +138,16 @@ export function Sidebar({
   );
 }
 
-/** Page header: title and the page's fixed one-line description. */
-export function PageTitle({ page }: { page: PageId }) {
+/** Page header: title and the page's fixed one-line description, with the page's own tools at the right. */
+export function PageTitle({ page, tools }: { page: PageId; tools?: ReactNode }) {
   const p = pageOf(page);
   return (
     <div className="shell-page-title">
-      <h1>{p.title}</h1>
-      <p>{p.description}</p>
+      <div>
+        <h1>{p.title}</h1>
+        <p>{p.description}</p>
+      </div>
+      {tools}
     </div>
   );
 }

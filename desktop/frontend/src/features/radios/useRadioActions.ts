@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../bridge/api';
 import type { Profile, Radio } from '../../bridge/types';
 import { dropDrafts, unsavedCount } from '../../state/drafts';
@@ -7,7 +7,7 @@ import { useLongOp } from '../../ui';
 import { connectionOf, connectPlan, toSpec, type Connection } from './connection';
 
 /**
- * Everything the Radios page does, one action at a time. `reload` reads the radios and saved connections again;
+ * Everything that is done with radios and saved connections, one action at a time. `reload` reads both again;
  * `onSelect` makes a radio the selected one.
  */
 export function useRadioActions({
@@ -20,13 +20,22 @@ export function useRadioActions({
   onSelect: (id: string) => void;
 }) {
   const op = useLongOp(),
-    [done, setDone] = useState('');
+    [done, setDone] = useState(''),
+    [subject, setSubject] = useState('');
   // The backend forgets the automatic reconnect of a radio when it is disconnected; "Connect" must not lose it.
   const lastAuto = useRef<Record<string, boolean>>({});
-  const run = (label: string, task: () => Promise<string>, ...questions: string[]) =>
+  // A radio can connect by itself after a failed attempt; the error of that attempt is then out of date.
+  const attempt = useRef(''),
+    { error, setError } = op;
+  const outdated = !!error && radios.some((r) => r.id === attempt.current && r.connected);
+  useEffect(() => {
+    if (outdated) setError('');
+  }, [outdated, setError]);
+  const run = (about: string, label: string, task: () => Promise<string>, ...questions: string[]) =>
     void op.start(
       label,
       async () => {
+        setSubject(about);
         setDone('');
         try {
           setDone(await task());
@@ -46,13 +55,15 @@ export function useRadioActions({
     c: Connection,
     options: { add?: boolean; save?: boolean; select?: boolean; onAdded?: () => void; onConnected?: () => void } = {},
   ) =>
-    run(`Connecting ${id}`, async () => {
+    run(id, `Connecting ${id}`, async () => {
       if (options.add) {
         await api('radios/add', 'default', { id });
         options.onAdded?.();
       } else if (radios.find((r) => r.id === id)?.retrying) await api('disconnect', id, {}); // ends the old attempts
       lastAuto.current[id] = c.auto;
+      attempt.current = id;
       await api('connect', id, { ...toSpec(c), auto: c.auto });
+      attempt.current = '';
       if (options.select) {
         await reload(); // a radio can only be selected once it is in the list
         onSelect(id);
@@ -65,6 +76,8 @@ export function useRadioActions({
   return {
     op,
     done,
+    /** The radio or saved connection the last action was about. */
+    subject,
     connectionOfRadio,
     connect,
     connectSaved: (saved: Profile) => {
@@ -73,7 +86,7 @@ export function useRadioActions({
       else connect(saved.name, connectionOf(saved.spec, saved.auto), { add: plan === 'add', select: true });
     },
     disconnect: (r: Radio) =>
-      run(`Disconnecting ${r.id}`, async () => {
+      run(r.id, `Disconnecting ${r.id}`, async () => {
         lastAuto.current[r.id] = r.auto;
         await api('disconnect', r.id, {});
         return `${r.id} is disconnected.`;
@@ -81,6 +94,7 @@ export function useRadioActions({
     remove: (r: Radio) => {
       const unsaved = unsavedCount(r.id);
       run(
+        r.id,
         `Removing ${r.id}`,
         async () => {
           await api('radios/remove', r.id, {});
@@ -94,13 +108,14 @@ export function useRadioActions({
       );
     },
     save: (name: string, c: Connection, onSaved?: () => void) =>
-      run(`Saving the connection ${name}`, async () => {
+      run(name, `Saving the connection ${name}`, async () => {
         await saveAs(name, c);
         onSaved?.();
         return `The connection ${name} is saved.`;
       }),
     deleteSaved: (name: string) =>
       run(
+        name,
         `Deleting the connection ${name}`,
         async () => {
           await api('profiles/delete', 'default', { name });

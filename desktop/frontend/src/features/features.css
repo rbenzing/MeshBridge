@@ -150,3 +150,16 @@
 .mb-slideout .feature-body {
   padding: 0;
 }
+/* A name or value that leads somewhere. */
+.feature-link {
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-align: left;
+}
+.feature-link:hover {
+  text-decoration: underline;
+}

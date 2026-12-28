@@ -43,19 +43,6 @@
 .nodes__tools > [role='status'] {
   align-self: center;
 }
-.nodes__link {
-  min-height: var(--target-min);
-  padding: 0;
-  border-color: transparent;
-  background: none;
-  color: var(--color-accent-text);
-  font: inherit;
-  text-align: left;
-}
-.nodes__link:hover {
-  text-decoration: underline;
-}
-
 .nodes__split {
   display: grid;
   flex: 1;

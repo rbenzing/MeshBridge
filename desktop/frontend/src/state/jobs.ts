@@ -50,6 +50,12 @@ export async function runJob<T>(label: string, radio: string | undefined, task: 
   }
 }
 
+/** How far a job is, in one word. */
+export const jobOutcome = { running: 'running', succeeded: 'done', failed: 'failed' } as const satisfies Record<
+  JobState,
+  string
+>;
+
 export const elapsedSeconds = (from: number, to: number) => Math.max(0, Math.round((to - from) / 1000));
 
 /** Running jobs as plain text, for the status bar and its accessible name. */

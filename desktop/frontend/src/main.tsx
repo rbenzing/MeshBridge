@@ -18,10 +18,13 @@ import { DiagnosticsPage } from './features/diagnostics/DiagnosticsPage';
 import { MaintenancePage } from './features/maintenance/MaintenancePage';
 import { MessagesPage } from './features/messages/MessagesPage';
 import { NodesPage, type NodesTab } from './features/nodes/NodesPage';
+import type { Destination } from './features/overview/overview';
+import { OverviewPage } from './features/overview/OverviewPage';
 import { RemotePage } from './features/remote/RemotePage';
 import type { PanelTarget } from './features/radios/ConnectionPanel';
 import { ConnectionProblem } from './features/radios/ConnectionProblem';
 import { RadiosPage } from './features/radios/RadiosPage';
+import { useRadioActions, type RadioActions } from './features/radios/useRadioActions';
 import { TechnicalDetails } from './features/TechnicalDetails';
 import { loadPreferences, updatePreferences, currentPreferences, type Preferences } from './app/preferences';
 import { applyTheme, type ThemePreference } from './app/theme';
@@ -50,7 +53,7 @@ function App({ startupError = '' }: { startupError?: string }) {
     [unread, setUnread] = useState<UnreadSummary>(),
     [notification, setNotification] = useState<Notification>();
   const [page, setPage] = useState<PageId>(() =>
-    pageFor(currentPreferences().lastByRadio, 'default', isPageId, 'radios'),
+    pageFor(currentPreferences().lastByRadio, 'default', isPageId, 'overview'),
   );
   const [switcherOpen, setSwitcherOpen] = useState(false),
     [paletteOpen, setPaletteOpen] = useState(false),
@@ -142,14 +145,14 @@ function App({ startupError = '' }: { startupError?: string }) {
     },
     [remember],
   );
-  /** Shows a radio's own pages: the last one that was open, otherwise its messages. */
+  // Connecting goes on, and one action at a time holds, whichever page started it.
+  const radioActions = useRadioActions({ radios, reload, onSelect: selectRadio });
+  /** Shows how a radio is doing. */
   const openRadio = useCallback(
     (id: string) => {
-      const last = pageFor(currentPreferences().lastByRadio, id, isPageId, 'messages'),
-        next = last === 'radios' ? 'messages' : last;
       setActive(id);
-      setPage(next);
-      remember((s) => ({ lastRadio: id, lastByRadio: rememberPage(s.lastByRadio, id, next) }));
+      setPage('overview');
+      remember((s) => ({ lastRadio: id, lastByRadio: rememberPage(s.lastByRadio, id, 'overview') }));
       if (id !== active) setAnnouncement(`Switched to ${id}`);
     },
     [active, remember],
@@ -232,6 +235,7 @@ function App({ startupError = '' }: { startupError?: string }) {
     onTheme: setTheme,
     onNotifications: toggleNotifications,
   });
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const info = pageOf(page);
   const crumbs =
     info.group === 'workspace' ? [{ label: active, onSelect: () => navigate('radios') }, { label: info.title }] : [];
@@ -255,7 +259,10 @@ function App({ startupError = '' }: { startupError?: string }) {
         <main className="shell-content">
           {/* A single crumb would only repeat the page title, so application pages show none. */}
           {crumbs.length > 1 && <Breadcrumb items={crumbs} />}
-          <PageTitle page={page} />
+          <PageTitle
+            page={page}
+            tools={<div ref={setSearchSlot} className="cfg-search" hidden={page !== 'configuration'} />}
+          />
           {/* Errors from any page's action stay visible whichever page is open. */}
           <p className="error" role="alert">
             {error}
@@ -269,8 +276,7 @@ function App({ startupError = '' }: { startupError?: string }) {
             unread={unread}
             panel={radioPanel}
             onPanel={setRadioPanel}
-            reload={reload}
-            onSelect={selectRadio}
+            actions={radioActions}
             onOpen={openRadio}
             tools={
               <Button
@@ -302,6 +308,14 @@ function App({ startupError = '' }: { startupError?: string }) {
             page={page}
             onPage={navigate}
             initial={selected}
+            saved={profiles}
+            actions={radioActions}
+            notificationError={notification?.lastError}
+            onConnection={() => {
+              navigate('radios');
+              setRadioPanel({ kind: 'radio', id: active });
+            }}
+            searchSlot={searchSlot}
             run={run}
             busy={busy}
           />
@@ -331,6 +345,11 @@ function RadioWorkspace({
   page,
   onPage,
   initial,
+  saved,
+  actions,
+  notificationError,
+  onConnection,
+  searchSlot,
   run,
   busy,
 }: {
@@ -338,6 +357,13 @@ function RadioWorkspace({
   page: PageId;
   onPage: (p: PageId) => void;
   initial?: Radio;
+  saved: Profile[];
+  actions: RadioActions;
+  notificationError?: string;
+  /** Opens the connection settings of this radio. */
+  onConnection: () => void;
+  /** The place in the page header for the settings search. */
+  searchSlot: HTMLElement | null;
   run: Run;
   busy: boolean;
 }) {
@@ -346,7 +372,7 @@ function RadioWorkspace({
     [pollError, setPollError] = useState(''),
     [nodesTab, setNodesTab] = useState<NodesTab>('nodes'),
     [remoteNode, setRemoteNode] = useState(''),
-    [writeTo, setWriteTo] = useState<{ conversation: string }>();
+    [writeTo, setWriteTo] = useState<{ conversation?: string }>();
   const cursor = useRef(0),
     requestId = useRef(0),
     mounted = useRef(true);
@@ -371,6 +397,12 @@ function RadioWorkspace({
   }, [radio]);
   usePoll(poll, 600);
   const current = state?.spec?.protocol || initial?.spec.protocol || 'raw';
+  const go = (to: Destination) => {
+    if (to.page === 'configuration' && to.path) openSetting(radio, to.path, to.tabOnly);
+    if (to.page === 'messages' && to.write) setWriteTo({ ...to.write });
+    if (to.page === 'nodes') setNodesTab(to.tab);
+    onPage(to.page);
+  };
   const connected = !!state?.connected,
     historyError = state?.historyError || state?.meshcore?.historyError;
   return (
@@ -385,6 +417,16 @@ function RadioWorkspace({
           <TechnicalDetails>{historyError}</TechnicalDetails>
         </Banner>
       )}
+      <OverviewPage
+        shown={page === 'overview'}
+        radio={initial}
+        state={state}
+        saved={saved}
+        actions={actions}
+        notificationError={notificationError}
+        onSettings={onConnection}
+        onGo={go}
+      />
       <DiagnosticsPage
         radio={radio}
         protocol={current}
@@ -409,7 +451,7 @@ function RadioWorkspace({
         onRadios={() => onPage('radios')}
       />
       <div hidden={page !== 'configuration'}>
-        <ConfigurationPage radio={radio} state={state} protocol={current} />
+        <ConfigurationPage radio={radio} state={state} protocol={current} searchSlot={searchSlot} />
       </div>
       <div hidden={page !== 'maintenance'}>
         <MaintenancePage

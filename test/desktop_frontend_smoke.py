@@ -302,10 +302,9 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     expect(adding.get_by_role('heading',name='Add radio')).to_be_focused();page.keyboard.press('Escape');expect(adding).to_have_count(0)
     prefs=json.loads(page.evaluate('window.testPrefs'))
     assert prefs['lastRadio']=='default' and prefs['lastByRadio']['second']=={'page':'messages','tab':''} and prefs['lastByRadio']['default']=={'page':'radios','tab':''},prefs
-    # Ctrl+1…4 open the workspace pages in sidebar order.
-    page.keyboard.press('Control+2');current('Nodes & map')
-    page.keyboard.press('Control+4');current('Maintenance')
-    page.keyboard.press('Control+5');current('Remote nodes');page.keyboard.press('Control+6');current('Diagnostics')
+    # Ctrl+1…7 open the workspace pages in sidebar order.
+    for i,name in enumerate(('Overview','Messages','Nodes & map','Configuration','Maintenance','Remote nodes','Diagnostics'),1):
+        page.keyboard.press(f'Control+{i}');current(name)
     # Command palette: pages, radios and actions; Esc closes.
     palette=page.get_by_role('dialog',name='Command palette')
     page.keyboard.press('Control+k');expect(palette).to_be_visible()
@@ -332,12 +331,15 @@ def check_shell_navigation(page,nav,go,trigger,active,sessions):
     expect(jobs).to_contain_text('Writing LoRa radio (second)')
     expect(review).to_contain_text('Verified',timeout=15000)
     review.get_by_role('button',name='Close').click()
-    # Only the content area scrolls (03 §3): a page taller than the window keeps the status bar on screen.
+    # Only the content area scrolls (03 §3): a page taller than the window keeps the status bar on screen. The smallest
+    # window the app allows, because these settings fit in a larger one.
+    size=page.viewport_size;page.set_viewport_size({'width':800,'height':600})
     layout=page.evaluate("""()=>{const c=document.querySelector('.shell-content'),s=document.querySelector('.shell-status');
         return {page:c.scrollHeight-innerHeight,content:c.scrollHeight-c.clientHeight,
             window:document.scrollingElement.scrollHeight-innerHeight,status:s.getBoundingClientRect().bottom-innerHeight}}""")
     assert layout['page']>0,f'Configuration with a read section should be taller than the window here: {layout}'
     assert layout['content']>0 and layout['window']<=0 and layout['status']<=0,f'the window scrolls instead of the content area: {layout}'
+    page.set_viewport_size(size)
     page.evaluate("window.testDelay={}")
     expect(jobs).to_contain_text('No jobs running')
     jobs.click();popup=page.get_by_role('dialog',name='Jobs')
@@ -394,6 +396,12 @@ def check_settings_search(page,go,switch_to):
     footer=page.locator('.cfg-footer__summary');selected=lambda:page.locator('.cfg [role=tab][aria-selected=true]')
     tab=lambda name:page.get_by_role('tab',name=re.compile('^'+name))
     tab('General').click()
+    # The search is in the page header, level with the title and at its right, and on no other page.
+    find=page.get_by_role('search').filter(has=page.get_by_role('searchbox',name='Search settings'))
+    title,field,tabs=(x.bounding_box() for x in (page.locator('.shell-page-title'),find,page.locator('.cfg [role=tablist]')))
+    assert title['y']<=field['y'] and field['y']+field['height']<=title['y']+title['height']<=tabs['y'],(title,field,tabs)
+    assert abs(field['x']+field['width']-title['x']-title['width'])<2 and field['x']>title['x']+title['width']/2,(title,field)
+    go('Messages');expect(find).to_have_count(0);go('Configuration')
     # Ctrl+F works from anywhere on the page; the filter goes to the first tab with a match and counts the others.
     page.locator('body').press('Control+f');box=page.get_by_role('searchbox',name='Search settings');expect(box).to_be_focused()
     page.keyboard.type('position');expect(selected()).to_contain_text('Position')  # not General, whose help only mentions it
@@ -401,7 +409,7 @@ def check_settings_search(page,go,switch_to):
     expect(selected()).to_contain_text('Radio');expect(page.get_by_label('Hop limit',exact=True)).to_be_visible()
     expect(page.get_by_label('Region',exact=True)).to_have_count(0)
     expect(tab('Radio')).to_have_accessible_name(re.compile(r'^Radio \d+ match'))
-    expect(page.locator('.cfg').get_by_text(re.compile(r'^\d+ settings? match')).first).to_be_visible()
+    expect(find.get_by_text(re.compile(r'^\d+ settings? match'))).to_be_visible()
     for scheme in ('dark','light'):
         themed(page,scheme);run_axe(page,f'React desktop UI (settings search, {scheme} theme)')
     # Enter steps through the rows and keeps focus in the field, so no control is changed by it.
@@ -560,6 +568,82 @@ def check_maintenance(page,go,switch_to,bridge):
     expect(restore.get_by_text('The radio already has these settings.')).to_be_visible();expect(restore.get_by_text('Written, unverified')).to_have_count(0)
     print('Maintenance: backup, differences in words, restore, wrong passphrase and unknown outcome for both firmwares: PASS')
 
+def ask_about_contacts(bridge):
+    """New contacts wait for a decision only when the radio is told to ask."""
+    device=json.loads(bridge('meshcore/device','core',''))['self']
+    if not device['policy']['manualContacts']:
+        bridge('meshcore/device/set','core',json.dumps({'identity':device['key'],'expectedName':device['name'],'name':'','syncClock':False,'confirm':True,'expectedPolicy':device['policy'],'policy':{**device['policy'],'manualContacts':1}}))
+
+def check_first_overview(page):
+    """What a new user sees first: the Overview of a radio that was never connected, which leads to its connection."""
+    expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible();expect(page.locator('.overview__strip')).to_have_count(0)
+    both_themes(page,'Overview before the first connection')
+    page.get_by_role('button',name='Connect a radio',exact=True).click();expect(page.get_by_role('complementary',name='Connection of default')).to_be_visible()
+
+def check_overview(page,go,switch_to,bridge):
+    """S6 Overview (03 §4.3): the state of the radio, links to what it shows, what needs a look, a connection that is
+    ended, refused and made again from here, and what is not claimed when a check failed."""
+    button=lambda name:page.get_by_role('button',name=name,exact=True);text=lambda t:page.get_by_text(t,exact=True)
+    region=lambda name:page.get_by_role('region',name=name,exact=True);tab=lambda name:page.get_by_role('tab',name=re.compile('^'+name))
+    strip=page.locator('.overview__strip');settings=region('Key settings');latest=region('Latest messages');fine=text('Everything looks fine')
+    heading=lambda name:expect(page.get_by_role('heading',name=name,exact=True)).to_be_visible()
+    def reopen():go('Radios');go('Overview')
+    # "Open" in the list of radios leads here.
+    go('Radios');button('Open second').click();heading('Overview');expect(page.locator('.shell-switcher-name').first).to_have_text('second')
+    expect(strip).to_contain_text('Connected');expect(strip).to_contain_text('!12345678');expect(strip.get_by_role('button',name=re.compile(r'^\d+ nodes?$'))).to_be_visible()
+    expect(settings).to_contain_text(re.compile(r'Read \d'));expect(fine).to_be_visible()
+    bridge('chat','second',json.dumps({'to':4294967295,'channel':0,'text':'overview-hello'}))
+    expect(latest.get_by_role('listitem')).not_to_have_count(0);heard=latest.get_by_role('button').filter(has_text='heard: overview-hello');expect(heard).to_be_visible()
+    before=page.viewport_size
+    for size in ((1280,800),(960,600)):
+        page.set_viewport_size({'width':size[0],'height':size[1]});both_themes(page,f'Overview at {size[0]} px')
+        over=page.evaluate("()=>{const e=document.querySelector('.shell-content');return [e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]}")
+        assert over[0]<=0 and (size[0]<1280 or over[1]<=0),('the page needs scrolling',size,over)
+    page.set_viewport_size(before)
+    # Everything shown leads to the page it comes from.
+    channel=heard.locator('.overview__from').inner_text().split(' · ')[1]
+    heard.click();heading(channel);go('Overview')
+    button('Send message').click();heading('New message');go('Overview')
+    strip.get_by_role('button',name=re.compile('nodes?$')).click();heading('Nodes & map');expect(tab('Nodes')).to_have_attribute('aria-selected','true');go('Overview')
+    settings.get_by_role('button',name=re.compile('^Hop limit: ')).click();heading('Configuration');expect(page.get_by_label('Hop limit',exact=True)).to_be_focused();go('Overview')
+    settings.get_by_role('button',name=re.compile('^Channels: ')).click();expect(tab('Channels')).to_have_attribute('aria-selected','true');expect(page.locator('.mb-slideout')).to_have_count(0)
+    # A radio without a region cannot send; the simulator has one, so its answer is changed on the way.
+    page.evaluate("""()=>{const d=window.go.main.Desktop,was=d.Request;window.testRestore=()=>{d.Request=was};d.Request=async(...a)=>{const v=await was(...a);
+        if(a[0]!=='meshtastic/section?section=config.lora')return v;const s=JSON.parse(v);s.fields.find(f=>f.path==='region').value='UNSET';return JSON.stringify(s)}}""")
+    go('Overview');expect(text('No region is set')).to_be_visible();expect(fine).to_have_count(0);both_themes(page,'Overview with a warning')
+    page.evaluate('window.testRestore()');button('Set the region').click();expect(page.get_by_label('Region',exact=True)).to_be_focused()
+    # A check that failed is said, and then nothing is called fine.
+    page.evaluate("window.testFail={'maps/problems':'disk I/O error'}");go('Overview');expect(text('Some things could not be checked')).to_be_visible()
+    expect(settings.get_by_role('button',name=re.compile('^Region: '))).to_be_visible();expect(fine).to_have_count(0);expect(text('disk I/O error')).to_be_hidden()
+    page.evaluate("window.testFail={}");reopen();expect(fine).to_be_visible()
+    # Without a connection the values read last stay, marked as such, and the outbox is mentioned.
+    button('Disconnect').click();expect(strip).to_contain_text('Not connected');expect(settings).to_contain_text('may have changed');expect(settings).to_contain_text('Hop limit');expect(fine).to_have_count(0)
+    go('Messages');page.get_by_role('listbox',name='Conversations').get_by_role('option').filter(has_text=channel).first.click();heading(channel);page.get_by_label('Message',exact=True).fill('overview-waits');button('Save to outbox').click()
+    queued=page.locator('.messages__pane').get_by_role('listitem').filter(has=text('overview-waits'));expect(queued).to_be_visible()
+    go('Overview');expect(text('1 message waits in the outbox')).to_be_visible();expect(strip).to_contain_text('1 in the outbox');both_themes(page,'Overview without a connection')
+    button('Open the conversation').click();expect(queued).to_be_visible();queued.get_by_role('button',name=re.compile('^More for')).click();page.get_by_role('menuitem',name='Delete from the outbox…').click();expect(queued).to_have_count(0)
+    # An attempt that seemed to fail is forgotten once the radio is connected after all.
+    refused=page.get_by_text('The radio refused the connection',exact=True).locator('visible=true')
+    go('Overview');page.evaluate("window.testFail={connect:'dial tcp 192.0.2.1:4403: connectex: No connection could be made because the target machine actively refused it.'}")
+    button('Connect').click();expect(strip).to_contain_text('Connected');expect(button('Disconnect')).to_be_enabled();expect(refused).to_have_count(0);page.evaluate("window.testFail={}")
+    # A connection that is refused is explained once, also after another try, but not on the page of another radio.
+    bridge('radios/add','default',json.dumps({'id':'closed'}))
+    try:bridge('connect','closed',json.dumps({'kind':'tcp','address':'127.0.0.1:1','baud':115200,'protocol':'meshtastic','auto':False}));raise AssertionError('a closed port was connected')
+    except RuntimeError:pass
+    switch_to('closed');go('Overview');expect(refused).to_have_count(1);expect(strip).to_contain_text('Connection failed');expect(settings).to_contain_text('Connect the radio to read its settings.')
+    button('Connect').click();expect(button('Connect')).to_be_enabled(timeout=15000);expect(refused).to_have_count(1);both_themes(page,'Overview with a failed connection')
+    button('Check the connection').click();panel=page.get_by_role('complementary',name='Connection of closed');expect(panel).to_be_visible();page.keyboard.press('Escape');expect(panel).to_have_count(0)
+    switch_to('core');go('Overview');expect(strip).to_contain_text('Demo local');expect(refused).to_have_count(0);bridge('radios/remove','closed','{}')
+    # MeshCore: its own settings, and contacts that wait for a decision.
+    expect(settings.get_by_role('button',name=re.compile(r'^Radio channel: \d+(\.\d+)? MHz, .*spreading factor \d+$'))).to_be_visible()
+    ask_about_contacts(bridge);reopen();expect(text('1 new contact waits for your decision')).to_be_visible();both_themes(page,'Overview of a MeshCore radio')
+    button('Review contacts').click();expect(page.get_by_role('list',name='New contacts')).to_contain_text('Demo pending')
+    # A raw console has nothing but its connection; the page leads to the console.
+    if not json.loads(bridge('state','default',''))['connected']:bridge('connect','default',json.dumps({'kind':'simulator','address':'','baud':115200,'protocol':'raw','auto':False}))
+    switch_to('default');go('Overview');expect(text('This is a raw serial console')).to_be_visible();expect(settings).to_have_count(0);expect(button('Send message')).to_have_count(0)
+    button('Open the console').click();expect(page.get_by_label('Radio console')).to_be_visible()
+    print('Overview: state, links, warnings, failed checks, connection, contacts and raw console: PASS')
+
 def check_health_and_contacts(page,go,switch_to,bridge):
     """S6 Diagnostics and Contacts: readings with their time, the console kept behind its tab, and contact decisions."""
     switch_to('second');go('Diagnostics');expect(page.get_by_role('tab',name='Device health')).to_have_attribute('aria-selected','true')
@@ -572,11 +656,7 @@ def check_health_and_contacts(page,go,switch_to,bridge):
     page.get_by_role('tab',name='Console').click();expect(page.get_by_label('Radio console')).to_be_visible()
     # Contacts exist only on MeshCore radios.
     switch_to('second');go('Nodes & map');expect(page.locator('.nodes')).to_be_visible();expect(page.get_by_role('tab',name='Contacts')).to_have_count(0)
-    # New contacts wait only when the radio is told to ask.
-    device=json.loads(bridge('meshcore/device','core',''))['self']
-    if not device['policy']['manualContacts']:
-        bridge('meshcore/device/set','core',json.dumps({'identity':device['key'],'expectedName':device['name'],'name':'','syncClock':False,'confirm':True,'expectedPolicy':device['policy'],'policy':{**device['policy'],'manualContacts':1}}))
-    switch_to('core');go('Nodes & map');page.get_by_role('tab',name='Contacts').click()
+    ask_about_contacts(bridge);switch_to('core');go('Nodes & map');page.get_by_role('tab',name='Contacts').click()
     waiting=page.get_by_role('list',name='New contacts');expect(waiting).to_contain_text('Demo pending')
     assert re.search(r'\b[0-9a-f]{64}\b',waiting.inner_text()),'the whole key is shown before a contact is saved'
     both_themes(page,'Contacts');fresh(page);waiting.get_by_role('button',name='Save Demo pending').click()
@@ -647,7 +727,7 @@ def check_themes(browser,url,bridge):
     for prefs,scheme,want in [('{}','dark','dark'),('{}','light','light'),('{"version":1,"theme":"dark"}','light','dark'),('{"version":1,"theme":"light"}','dark','light')]:
         page=browser.new_page(bypass_csp=True,color_scheme=scheme);page.add_init_script(shim(prefs));page.expose_function('testBridge',bridge)
         page.goto(url);expect(page.locator('html')).to_have_attribute('data-theme',want)
-        expect(page.get_by_role('heading',name='Radios',exact=True)).to_be_visible()
+        expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
         assert page.evaluate('window.testPrefs')==prefs,'preferences written at start-up'
         if prefs=='{}':
             page.emulate_media(color_scheme='light' if scheme=='dark' else 'dark')
@@ -787,7 +867,7 @@ with tempfile.TemporaryDirectory() as tmp:
             request=Request(f'http://{u.netloc}/api/{route}'+('&' if '?' in route else '?')+urlencode({'radio':radio}),data=body.encode() if body else None,headers={'Authorization':'Bearer '+u.fragment,'Content-Type':'application/json'})
             try:
                 with opener.open(request,timeout=20) as r:return r.read().decode()
-            except HTTPError as e:raise RuntimeError(e.read().decode().strip()) from None  # the backend's own text, as Wails passes it on
+            except HTTPError as e:raise RuntimeError(json.loads(e.read())['error']) from None  # the backend's own text, as Wails passes it on (internal/application/bridge.go)
         with sync_playwright() as pw:
             browser=pw.chromium.launch()
             page=browser.new_page(bypass_csp=True);page.set_default_timeout(20000)
@@ -807,8 +887,8 @@ with tempfile.TemporaryDirectory() as tmp:
             sessions=page.get_by_role('listbox',name='Radio sessions')
             def switch_to(radio):
                 trigger.click();sessions.locator(f'[data-radio="{radio}"]').click();expect(active).to_have_text(radio)
-            # The app opens on Radios. A radio that was never connected asks how; other pages keep their state meanwhile.
-            page.get_by_role('button',name='Connect default',exact=True).click()
+            # The app opens on the Overview. A radio that was never connected asks how; other pages keep their state meanwhile.
+            check_first_overview(page)
             first=page.get_by_role('complementary',name='Connection of default');fill_connection(first,'Simulator','raw')
             first.get_by_role('button',name='Connect',exact=True).click()
             expect(page.locator('#status')).to_have_text('Connected')
@@ -825,7 +905,7 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions);check_radios_page(page,go,switch_to,bridge)
             check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge)
-            check_messages_meshcore(page,go,switch_to);check_maintenance(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
+            check_messages_meshcore(page,go,switch_to);check_maintenance(page,go,switch_to,bridge);check_overview(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
             remote=start_remotesim(tmp,line.split('Local session: ',1)[1].strip());check_remote_nodes(page,go,switch_to);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.

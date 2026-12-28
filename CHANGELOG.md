@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.33: Nodes & map page (UX redesign S6)
+- **Nodes first:** a table of everything the radio has heard, with search, a filter and sorting. A name opens the details beside it: signal, battery, location, and the way to its messages, readings, traceroute or contact.
+- **Map:** choose a node in the list and the map moves to it. Two chosen nodes show their distance, one shows where it has been. Nodes without a location are listed separately; MeshBridge never guesses a place.
+- **Topology:** solid lines are direct radio links, dashed lines are known routes or possible hops, and a legend says so. The same links are available as a list. Traceroute is beside the graph with the earlier answers.
+- **Readings** (called telemetry before): what a node measured, with names and units people know, as a chart or a list. A pause in the readings stays visible as a pause.
+- **Export** opens in a side panel. Locations are left out unless you switch them on.
+- **Maps & data:** offline maps, how long observations are kept, and deleting them have a tab of their own until there is a Settings page.
+- **No Refresh button:** the page reads by itself every few seconds while it is open. A traceroute goes on while you use another page.
+- **Problems in plain words:** a wrong map file, a traceroute nobody answered or one sent too soon says what happened and what to do.
+- **Fix, also in the browser console:** nodes at the edge of the topology graph were cut off, and the values of both directions of a link were printed on top of each other.
+- **Code:** the desktop has its own React views in `features/nodes`; rules, geometry, map and drawings stay shared with the browser console in `observe/`. No backend behaviour changed.
+- **Tests:** 240 frontend tests. The browser suite covers every tab with accessibility scans in both themes and at three window sizes; the native smoke drives the new page.
+- **Not yet:** the questions before a traceroute, a deletion, new limits and an export with locations are still Windows message boxes. Tested with simulators and a small test map only, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.32: Messages page (UX redesign S6)
 - **One page for all messages:** your conversations on the left, the selected one on the right with the newest message at the bottom, and one text field that is always in sight. The separate "live chat" and "persistent chat & outbox" with their two text fields are gone.
 - **The list shows where something is new:** each conversation has its last message, the time and its unread count. Channels nobody has written on yet are listed too.

@@ -23,10 +23,13 @@ import { contactName, roleName } from './contacts';
 export function ContactsTab({
   radio,
   core,
+  initial,
   onAdminister,
 }: {
   radio: string;
   core: Core;
+  /** The contact whose details are open at first. */
+  initial?: string;
   onAdminister: (key: string) => void;
 }) {
   const identity = core.self.key;
@@ -34,7 +37,7 @@ export function ContactsTab({
   const caps = useCoreCapabilities(radio, identity);
   const op = useLongOp({ format: plainCoreRefusal, radio });
   const [result, setResult] = useState(''),
-    [open, setOpen] = useState<string>();
+    [open, setOpen] = useState(initial);
   /** Adverts and contact details need a companion MeshBridge has been checked with. */
   const gate = (offered: 'advert' | 'contacts') =>
     caps.error ?? (caps.value ? adminGate(caps.value, caps.value[offered], 3) : 'Reading what the radio supports…');

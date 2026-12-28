@@ -27,11 +27,12 @@ browser host against the same databases at the same time.
 
 Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
 
-**Map, topology and telemetry (0.7, code complete, verification pending):** shared views in `frontend/src/observe/` for offline maps
-(MapLibre GL JS over locally installed map packages, never an online map), the node list (accessible alternative to
-the map), topology (confirmed links versus route paths), telemetry charts with data tables, exports with a location
-opt-in, retention settings and Meshtastic traceroute / MeshCore trace (saved repeaters with a stored path). Map
-packages are imported through a native open dialog and served offline by the asset handler at `/maps/`. Verified
+**Nodes & map** (0.7, code complete, verification pending; `frontend/src/features/nodes/`): the table of heard nodes
+with their details, offline maps (MapLibre GL JS over locally installed map packages, never an online map) beside a list
+that does the same, topology (direct links versus known routes) as a graph or a list, Meshtastic traceroute / MeshCore
+trace (saved repeaters with a stored path), readings as a chart or a list, exports with a location opt-in, and the
+limits for stored observations. Rules, geometry, the map and the drawings are shared with the browser host in
+`frontend/src/observe/`. Map packages are imported through a native open dialog and served offline by the asset handler at `/maps/`. Verified
 with simulators and a license-clean PMTiles fixture in the native WebView2 smoke and in `test/observe_ui_smoke.py`
 (no hardware); see `PARITY.md` and the dependency audit in `DEPENDENCIES.md`.
 

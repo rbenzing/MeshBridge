@@ -851,6 +851,7 @@
     await waitIn('Radio', 'Battery');
     await waitIn('Sensors', '21.5');
     await page('Nodes & map');
+    await cfgTab('Contacts');
     const announce = 'Announce this radio',
       slide = () => document.querySelector('.mb-slideout'),
       slideSays = (text) => wait('contact: ' + text, () => slide()?.textContent.includes(text));
@@ -1028,40 +1029,33 @@
       async () => (await bridge('observe/telemetry?node=!87654321&metric=device.battery_level')).points?.length >= 4,
     );
     const timings = {};
-    const ms = (el) => Number(el?.dataset.renderMs);
-    const obsRoot = () => document.querySelector('.obs-root');
-    const observePanel = (id) => document.getElementById('panel-' + id);
-    const obsTab = async (name) => {
-      await click(name, obsRoot().querySelector('[role=tablist]'));
+    const ms = (selector) => Number(document.querySelector(selector)?.dataset.renderMs);
+    const nodesPage = () => document.querySelector('.nodes');
+    // The page reads what a radio heard every few seconds, so a change can take that long to show.
+    const nodesSay = (text, ms = 20000) => wait('nodes: ' + text, () => nodesPage()?.textContent.includes(text), ms);
+    const choose = async (name, text) => {
+      await fill(name, text, nodesPage());
+      const option = await wait(`${name}: ${text}`, () =>
+        [...nodesPage().querySelectorAll('[role=listbox] [role=option]')].find(
+          (e) => visible(e) && e.textContent.startsWith(text),
+        ),
+      );
+      option.click();
+      await wait(`${name} chosen`, () => field(name, nodesPage())?.value === text);
     };
-    const obsField = (name, root) => {
-      const l = [...root.querySelectorAll('label')].find((e) => visible(e) && e.textContent.trim() === name);
-      return l && document.getElementById(l.htmlFor);
-    };
-    const choose = async (name, value, root) => {
-      const e = await wait('field ' + name, () => obsField(name, root));
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, value);
-      if (e.value !== value) throw Error(`${name}: no option ${value}`);
-      e.dispatchEvent(new Event('change', { bubbles: true }));
-      await sleep(80);
-    };
-    const has = (root, str) => root?.textContent.includes(str);
-    const status = (root, str) => [...root.querySelectorAll('p[role=status]')].find((p) => p.textContent.includes(str));
-    const obsAlert = (root) => [...root.querySelectorAll('p[role=alert]')].map((p) => p.textContent).join(' ');
     const csp = [];
     const onCsp = (e) => csp.push(e.blockedURI || e.violatedDirective);
     document.addEventListener('securitypolicyviolation', onCsp);
     await page('Nodes & map');
-    await wait('observation views', () => obsRoot());
     step('observations: map package import through the native open dialog');
-    await obsTab('Privacy & maps');
+    await cfgTab('Maps & data');
     await scripted('PickBrokenMap');
-    await click('Import map package', observePanel('privacy'));
-    await wait('broken package refused', () => obsAlert(observePanel('privacy')).includes('invalid PMTiles archive'));
+    await click('Import a map…', nodesPage());
+    await nodesSay('This is not a map file');
     await scripted('PickFixtureMap');
-    await click('Import map package', observePanel('privacy'));
-    await wait('package imported', () => status(observePanel('privacy'), 'Imported test_fixture_1.pmtiles'));
-    await wait('package listed', () => has(observePanel('privacy'), 'attribution not provided by package'));
+    await click('Import a map…', nodesPage());
+    await nodesSay('test_fixture_1.pmtiles was imported.');
+    await waitIn('Offline maps', 'the file does not say who made it');
     // The production /maps/ asset route serves the style and tiles; the style points only at this origin.
     const pkg = (await bridge('maps/packages', 'default'))[0];
     const style = await (await fetch(`/maps/style/${pkg.id}`)).json();
@@ -1079,145 +1073,115 @@
     // The fixture stores gzip tiles. The WebView must receive decoded tile data, or MapLibre cannot parse any tile.
     if (body[0] === 0x1f && body[1] === 0x8b) throw Error('tile route delivered gzip-compressed bytes to the WebView');
     step('observations: offline tiles, nodes and the dateline trail');
-    await obsTab('Map & nodes');
-    const mapPanel = observePanel('map');
-    await wait('tiles rendered offline', () => mapPanel.querySelector('.obs-map-canvas[data-tiles=rendered]'), 30000);
-    const mapError = [...mapPanel.querySelectorAll('.error')]
-      .map((e) => e.textContent)
-      .find((x) => x.startsWith('Map:'));
-    if (mapError) throw Error('map error shown: ' + mapError);
-    await wait('markers', () => mapPanel.querySelectorAll('.obs-marker').length === 2);
-    if (!mapPanel.querySelector('.obs-marker.obs-imprecise')) throw Error('reduced-precision marker missing');
+    await cfgTab('Map');
+    await wait(
+      'tiles rendered offline',
+      () => nodesPage().querySelector('.obs-map-canvas[data-tiles=rendered]'),
+      30000,
+    );
+    const mapProblem = nodesPage().querySelector('.nodes__main .mb-banner');
+    if (mapProblem) throw Error('map problem shown: ' + mapProblem.textContent);
+    await wait('markers', () => nodesPage().querySelectorAll('.obs-marker').length === 2);
+    if (!nodesPage().querySelector('.obs-marker.obs-imprecise')) throw Error('reduced-precision marker missing');
     await wait('unplaced node', () =>
-      has(mapPanel.querySelector('[aria-label="Nodes without a reported position"]'), 'Chatty peer'),
+      nodesPage().querySelector('[aria-label="Without a location"]')?.textContent.includes('Chatty peer'),
     );
-    timings.nodes = ms(status(mapPanel, 'known to this radio'));
-    await click('Trail for Distant node', mapPanel);
-    const trail = await wait('dateline trail', () => status(mapPanel, 'position(s) in 1 segment(s)'), 30000);
-    timings.trail = ms(trail);
-    timings.trailText = trail.textContent;
-    for (const n of ['Demo peer', 'Distant node']) {
-      const c = mapPanel.querySelector(`input[aria-label="Select ${n}"]`);
-      if (!c.checked) c.click();
-    }
-    await wait('great-circle distance', () => has(mapPanel, 'Great-circle distance Demo peer ↔ Distant node'));
+    await click('Distant node', nodesPage());
+    await clickAria('Track of Distant node');
+    await wait('dateline track', () => /[2-9]\d* places reported/.test(nodesPage().textContent), 30000);
+    await click('Demo peer', nodesPage());
+    await nodesSay('Distance: About ');
     step('observations: topology and Meshtastic traceroute');
-    await obsTab('Topology');
-    const topo = observePanel('topology');
-    await wait('confirmed links', () => topo.querySelectorAll('line.obs-link-confirmed').length === 2);
-    await choose('Destination', '!0d15ea5e', topo);
-    await click('Send traceroute', topo);
-    await wait(
-      'traceroute result',
-      () =>
-        has(
-          topo.querySelector('[aria-label="Traceroute result"]'),
-          'Towards: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node',
-        ),
-      70000,
-    );
-    await wait('unconfirmed hop', () => has(topo, 'unconfirmed hop'));
-    await wait('traceroute history', () => has(topo, 'Earlier traceroutes to Distant node (1)'));
-    timings.topology = ms(status(topo, 'link(s) between'));
+    await cfgTab('Topology');
+    await wait('confirmed links', () => nodesPage().querySelectorAll('line.obs-link-confirmed').length === 2);
+    await choose('To', 'Distant node');
+    await nodesSay('No traceroute to Distant node yet.');
+    await click('Send traceroute', nodesPage());
+    await nodesSay('There: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node', 70000);
+    await wait('possible hop', () => nodesPage().querySelectorAll('line.obs-link-path').length === 1);
+    timings.topology = ms('.nodes__graph');
     step('observations: telemetry gaps');
-    await obsTab('Telemetry');
-    const tel = observePanel('telemetry');
-    await choose('Node', '!87654321', tel);
-    await wait('metrics', () => [...obsField('Metric', tel).options].some((o) => o.value === 'device.battery_level'));
-    await choose('Metric', 'device.battery_level', tel);
-    const gaps = await wait('telemetry gaps', () => status(tel, 'gaps are shown as breaks'));
-    timings.telemetry = ms(gaps);
-    if (!has(tel, 'gap: no samples')) throw Error('telemetry table does not mark the gap');
-    step('observations: export location opt-in');
-    await obsTab('Export');
-    const ex = observePanel('export');
-    const loc = check('Include location (off by default)', ex);
-    if (!loc || loc.checked) throw Error('location opt-in must default to off');
-    await choose('Data', 'positions', ex);
-    await wait('positions need opt-in', () => has(ex, 'tick "Include location"') && !button('Export', ex));
-    await choose('Format', 'kml', ex);
-    await choose('Data', 'telemetry', ex);
-    await wait('KML telemetry refused', () => has(ex, 'KML export supports nodes, positions and links'));
-    await choose('Format', 'geojson', ex);
-    await choose('Data', 'nodes', ex);
-    await click('Export', ex);
-    await wait('export without location', () => status(ex, 'Exported meshbridge-nodes-obs-'));
-    await setCheck('Include location (off by default)', true, ex);
-    await click('Export', ex);
-    await wait('export with location', () =>
-      [...ex.querySelectorAll('p[role=status]')].some(
-        (p) => p.textContent.startsWith('Exported') && scripted('LastPrompt'),
-      ),
-    );
-    step('observations: retention and delete');
-    await obsTab('Privacy & maps');
-    const priv = observePanel('privacy');
-    for (const [n, v] of [
-      ['Positions (days)', 45],
-      ['Telemetry (days)', 46],
-      ['Links (days)', 47],
-      ['Max rows per table', 150000],
-    ]) {
-      const e = obsField(n, priv);
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, String(v));
-      e.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    await click('Save retention', priv);
-    await wait('retention applied', () =>
-      status(priv, 'Retention applied: positions 45 d, telemetry 46 d, links 47 d, at most 150000 rows per table'),
-    );
-    await choose('Node', '!0d15ea5e', priv);
-    await click('Delete this node’s history', priv);
+    await cfgTab('Readings');
+    await choose('Node', 'Demo peer');
+    await fill('Reading', 'device.battery_level', nodesPage());
     await wait(
-      'node history deleted',
-      () => status(priv, 'row(s)') && /Deleted [1-9]\d* row\(s\)/.test(status(priv, 'row(s)').textContent),
+      'a pause in the readings',
+      () => /\d+ readings, [1-9]\d* pauses?\./.test(nodesPage().textContent),
+      20000,
     );
+    timings.telemetry = ms('.nodes__chart');
+    const asList = [...nodesPage().querySelectorAll('.mb-segmented__option')].find(
+      (e) => e.textContent.trim() === 'List',
+    );
+    asList.querySelector('input').click();
+    await nodesSay('No readings for ');
+    step('observations: export location opt-in');
+    await click('Export…', nodesPage());
+    const ex = await wait('export panel', panel);
+    const optIn = field('Include locations', ex) ?? ex.querySelector('[role=switch]');
+    if (optIn.getAttribute('aria-checked') !== 'false') throw Error('location opt-in must default to off');
+    await fill('What', 'positions', ex);
+    await panelSays('This is a list of locations.');
+    if (button('Export…', ex)) throw Error('a list of locations could be exported without the opt-in');
+    await fill('Format', 'kml', ex);
+    await fill('What', 'telemetry', ex);
+    if (field('Format', ex).value !== 'geojson' || field('Format', ex).querySelector('option[value=kml]'))
+      throw Error('KML offered for readings');
+    await fill('What', 'nodes', ex);
+    // The panel remembers that KML was chosen.
+    if (field('Format', ex).value !== 'kml') throw Error('the chosen format was forgotten');
+    await fill('Format', 'geojson', ex);
+    await click('Export…', ex);
+    await panelSays('The file was saved.');
+    optIn.click();
+    await wait('location opt-in', () => optIn.getAttribute('aria-checked') === 'true');
+    await click('Export…', ex);
+    await wait('the question about locations', async () =>
+      (await scripted('LastPrompt')).includes('Include locations in the export?'),
+    );
+    await panelSays('The file was saved.');
+    await closeSlideOut();
+    step('observations: retention and delete');
+    await cfgTab('Maps & data');
+    const keep = await wait(
+      'limits',
+      () => section('Keep observations for')?.querySelector('input') && section('Keep observations for'),
+    );
+    for (const [name, value] of [
+      ['Locations', 45],
+      ['Readings', 46],
+      ['Links', 47],
+      ['At most, of each kind', 150000],
+    ])
+      await fill(name, value, keep);
+    await click('Save…', keep);
+    await nodesSay('The new limits are in use.');
+    await choose('Node', 'Distant node');
+    await click('Delete this node…', nodesPage());
+    await wait('node history deleted', () => /[1-9]\d* stored entries were deleted\./.test(nodesPage().textContent));
     step('observations: radio separation and MeshCore trace');
     await radio('third');
     await page('Nodes & map');
-    await wait(
-      'MeshCore nodes only',
-      () =>
-        obsRoot() &&
-        has(obsRoot(), 'Observations for radio "third" only') &&
-        has(observePanel('map'), 'Demo peer') &&
-        !has(observePanel('map'), 'Distant node'),
-      20000,
-    );
-    await obsTab('Topology');
-    await wait('MeshCore trace note', () =>
-      has(observePanel('topology'), 'Only saved repeaters with a stored path can be traced'),
-    );
+    await cfgTab('Nodes');
+    await nodesSay('Demo peer');
+    if (nodesPage().textContent.includes('Distant node')) throw Error('a node of another radio is shown');
+    await cfgTab('Topology');
+    await nodesSay('There is nothing to trace yet');
     await radio('remote');
     await page('Nodes & map');
-    await wait('remote radio', () => obsRoot() && has(obsRoot(), 'Observations for radio "remote" only'), 20000);
-    await obsTab('Topology');
-    const rt = observePanel('topology');
+    await cfgTab('Topology');
     await wait(
       'route paths',
       () =>
-        rt.querySelectorAll('line.obs-link-path').length > 0 &&
-        !rt.querySelector('line.obs-link-confirmed') &&
-        has(rt, 'path, not adjacency'),
+        nodesPage().querySelector('line.obs-link-path') &&
+        !nodesPage().querySelector('line.obs-link-confirmed') &&
+        nodesPage().textContent.includes('Known route or possible hop, not a direct link'),
       20000,
     );
-    timings.routePaths = ms(status(rt, 'link(s) between'));
-    const repeater = [...obsField('Destination', rt).options].find(
-      (o) => o.textContent.startsWith('Sim repeater') && o.textContent.includes('repeater with stored path'),
-    );
-    if (!repeater) throw Error('Sim repeater is not offered as a traceable destination');
-    await choose('Destination', repeater.value, rt);
-    await click('Send traceroute', rt);
-    await wait(
-      'MeshCore trace result',
-      () =>
-        has(
-          rt.querySelector('[aria-label="Traceroute result"]'),
-          'Towards: This radio → hash:ab (repeater hash) (6 dB) → Sim repeater (4.5 dB)',
-        ),
-      30000,
-    );
-    if (!has(rt, 'identified only by a hash prefix')) throw Error('hash-prefix hops are not explained');
+    timings.routePaths = ms('.nodes__graph');
+    await choose('To', 'Sim repeater');
+    await click('Send traceroute', nodesPage());
+    await nodesSay('There: This radio → Repeater ab… (6 dB) → Sim repeater (4.5 dB)', 30000);
     document.removeEventListener('securitypolicyviolation', onCsp);
     const offsite = performance
       .getEntriesByType('resource')

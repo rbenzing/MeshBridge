@@ -15,7 +15,7 @@ import { useNames } from './useNames';
 import './messages.css';
 
 /** What the right side shows: one conversation, every conversation (''), or the choice of whom to write to. */
-type Selection = { kind: 'conversation'; id: string } | { kind: 'new' };
+type Selection = { kind: 'conversation'; id: string; write?: boolean } | { kind: 'new' };
 export type MessagesProps = { radio: string; state?: State; onRadios: () => void };
 
 /**
@@ -23,11 +23,22 @@ export type MessagesProps = { radio: string; state?: State; onRadios: () => void
  * open, because it holds the unsent texts and the outcome of a message that is still being sent; everything that reads
  * from the backend is in MessagesView and stops with it.
  */
-export function MessagesPage({ shown, ...props }: MessagesProps & { shown: boolean }) {
+export function MessagesPage({
+  shown,
+  writeTo,
+  ...props
+}: MessagesProps & {
+  shown: boolean;
+  /** A conversation another page asks to open; every request is a new object. */
+  writeTo?: { conversation: string };
+}) {
   const [selection, setSelection] = useState<Selection>(),
     [texts, setTexts] = useState<Record<string, string>>({}),
     [earlier, setEarlier] = useState(false);
   const op = useLongOp({ radio: props.radio });
+  useEffect(() => {
+    if (writeTo) setSelection({ kind: 'conversation', id: writeTo.conversation, write: true });
+  }, [writeTo]);
   const setText = useCallback(
     (conversation: string, change: (text: string) => string) =>
       setTexts((all) => ({ ...all, [conversation]: change(all[conversation] ?? '') })),
@@ -60,8 +71,7 @@ function MessagesView({
   const [list, setList] = useState<ConversationList>(),
     [error, setError] = useState(''),
     [query, setQuery] = useState(''),
-    [searchKey, setSearchKey] = useState(0),
-    [writing, setWriting] = useState('');
+    [searchKey, setSearchKey] = useState(0);
   const latest = useRef(0),
     search = useRef<HTMLInputElement>(null);
   const refresh = useCallback(async () => {
@@ -87,8 +97,7 @@ function MessagesView({
   const open = (id: string, write = false) => {
     // What went wrong belongs to the view it was started in.
     if (selection?.kind !== 'conversation' || selection.id !== id) op.setError('');
-    setSelection({ kind: 'conversation', id });
-    setWriting(write ? id : '');
+    setSelection({ kind: 'conversation', id, write });
     if (query) {
       setQuery('');
       setSearchKey((n) => n + 1);
@@ -218,7 +227,7 @@ function MessagesView({
             ownName={state?.meshcore?.self.name}
             text={texts[selected ?? ''] ?? ''}
             onText={(change) => setText(selected ?? '', change)}
-            focusText={writing !== '' && writing === selected}
+            focusText={selection?.kind === 'conversation' && !!selection.write}
             onOpen={open}
             onChanged={refresh}
             op={op}

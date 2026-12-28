@@ -344,8 +344,9 @@ function RadioWorkspace({
   const [state, setState] = useState<State>(),
     [logs, setLogs] = useState<Log[]>([]),
     [pollError, setPollError] = useState(''),
-    [nodesTab, setNodesTab] = useState<NodesTab>('heard'),
-    [remoteNode, setRemoteNode] = useState('');
+    [nodesTab, setNodesTab] = useState<NodesTab>('nodes'),
+    [remoteNode, setRemoteNode] = useState(''),
+    [writeTo, setWriteTo] = useState<{ conversation: string }>();
   const cursor = useRef(0),
     requestId = useRef(0),
     mounted = useRef(true);
@@ -400,7 +401,13 @@ function RadioWorkspace({
           />
         }
       />
-      <MessagesPage shown={page === 'messages'} radio={radio} state={state} onRadios={() => onPage('radios')} />
+      <MessagesPage
+        shown={page === 'messages'}
+        radio={radio}
+        state={state}
+        writeTo={writeTo}
+        onRadios={() => onPage('radios')}
+      />
       <div hidden={page !== 'configuration'}>
         <ConfigurationPage radio={radio} state={state} protocol={current} />
       </div>
@@ -426,18 +433,21 @@ function RadioWorkspace({
           }}
         />
       </div>
-      {page === 'nodes' && (
-        <NodesPage
-          radio={radio}
-          state={state}
-          tab={nodesTab}
-          onTab={setNodesTab}
-          onAdminister={(key) => {
-            setRemoteNode(key);
-            onPage('remote');
-          }}
-        />
-      )}
+      <NodesPage
+        shown={page === 'nodes'}
+        radio={radio}
+        state={state}
+        tab={nodesTab}
+        onTab={setNodesTab}
+        onAdminister={(key) => {
+          setRemoteNode(key);
+          onPage('remote');
+        }}
+        onWrite={(conversation) => {
+          setWriteTo({ conversation });
+          onPage('messages');
+        }}
+      />
     </>
   );
 }

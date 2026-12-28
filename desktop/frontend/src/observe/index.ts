@@ -4,6 +4,8 @@
 import './observe.css';
 import type { ObserveHost } from './host';
 import {
+  RANGES,
+  traceable,
   seconds,
   freshnessOf,
   exportProblem,
@@ -22,7 +24,8 @@ import {
   type MapPackage,
   type Position,
 } from './contract';
-import { h, s, labelled, errorText, uid, when } from './dom';
+import { topologySvg, chartSvg } from './draw';
+import { h, labelled, errorText, uid, when } from './dom';
 import {
   validCoordinate,
   distanceMetres,
@@ -37,13 +40,6 @@ export type { ObserveHost } from './host';
 export { mapRequest } from './host';
 export { meshtasticId, exportProblem } from './contract';
 
-const RANGES: [string, number][] = [
-  ['Last hour', 3600],
-  ['Last 6 hours', 6 * 3600],
-  ['Last 24 hours', 86400],
-  ['Last 7 days', 7 * 86400],
-  ['Last 30 days', 30 * 86400],
-];
 function rangeSelect(id: string, initial = 86400) {
   const sel = h('select', { id });
   for (const [t, v] of RANGES) {
@@ -68,9 +64,18 @@ const hasPosition = (n: ObservedNode) => !!n.position && validCoordinate(n.posit
 export const meshcoreTraceNote =
   'MeshCore trace: sends RF; one per radio per 30 s. Only saved repeaters with a stored path can be traced (out along the stored path and back); the radio refuses any other contact without transmitting and the reason is shown. Intermediate hops are repeater hash prefixes: a short hash can match more than one repeater.';
 const meshtasticTraceNote = 'Meshtastic traceroute: sends RF; one per radio per 30 s; times out after 60 s.';
-/** A MeshCore contact the radio can trace: a repeater with a stored path (a route-path link ending at it). The radio decides; this only labels the choice. */
-const traceable = (n: ObservedNode, links: Link[]) =>
-  n.role === 'repeater' && links.some((l) => l.kind === 'route-path' && l.b === n.node);
+const topologyWords = {
+  title: (nodes: number, confirmed: number, others: number) =>
+    `Topology graph: ${nodes} nodes, ${confirmed} confirmed links, ${others} unconfirmed paths. The link table lists the same data.`,
+  link: (l: Link) =>
+    l.confirmed
+      ? l.snr !== undefined
+        ? `${l.snr} dB`
+        : 'confirmed'
+      : l.kind === 'route-path'
+        ? 'path, not adjacency'
+        : 'unconfirmed hop',
+};
 
 /** A status line plus an alert line; long operations show elapsed seconds. */
 class Feedback {
@@ -206,7 +211,7 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
     role: 'region',
   });
   const attribution = h('p', { className: 'obs-attribution' });
-  const map = new MapView(host, mapHost, attribution, (id) => toggleSelected(id));
+  const { map, setPackages } = mapWithPackages(host, mapHost, attribution, (id) => toggleSelected(id));
   const toggleSelected = (id: string) => {
     if (state.selected.has(id)) state.selected.delete(id);
     else {
@@ -339,7 +344,7 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
   const trNote = h('p', { className: 'muted', role: 'note' });
   function renderTopology() {
     const started = performance.now();
-    graph.replaceChildren(topologySvg(state.nodes, state.links, name));
+    graph.replaceChildren(topologySvg(state.nodes, state.links, name, topologyWords));
     linkTable.replaceChildren(
       h(
         'table',
@@ -530,7 +535,7 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
       const started = performance.now();
       const pts = (sr.points ?? []).map((p) => ({ t: seconds(p.t) ?? NaN, v: p.v }));
       const runs = seriesRuns(pts);
-      chart.replaceChildren(chartSvg(sr, runs, from / 1000, to / 1000));
+      chart.replaceChildren(chartSvg(`${sr.metric} (${sr.unit})`, sr.unit, runs, from / 1000, to / 1000));
       table.replaceChildren(seriesTable(sr, runs));
       telFb.ok(
         `${pts.length} sample(s) in ${runs.length} continuous run(s)${runs.length > 1 ? '; gaps are shown as breaks' : ''}`,
@@ -702,7 +707,7 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
           : []),
       );
       renderPackages(p ?? []);
-      await map.setPackages(p ?? []);
+      setPackages(p ?? []);
     } catch (e) {
       pkgFb.fail(e);
     }
@@ -893,74 +898,59 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
   };
 }
 
-function num(min: number, max: number) {
-  return h('input', { type: 'number', min, max, step: 1, required: true });
+/** The map with the choice of its package, guidance when there is none, and the attribution. */
+function mapWithPackages(
+  host: ObserveHost,
+  container: HTMLElement,
+  attribution: HTMLElement,
+  onSelect: (node: string) => void,
+) {
+  const pkgSelect = h('select', { 'aria-label': 'Map package' });
+  const canvas = h('div', { className: 'obs-map-canvas' });
+  const notice = h('div', { className: 'obs-map-notice', role: 'status' });
+  let packages: MapPackage[] = [];
+  const map = new MapView(host, canvas, onSelect, (error, usable) =>
+    notice.replaceChildren(
+      h(
+        'p',
+        { className: 'error' },
+        usable ? `Map: ${error}` : `Map rendering unavailable: ${error}. Use the node list.`,
+      ),
+    ),
+  );
+  const show = (pkg?: MapPackage) => {
+    notice.replaceChildren(
+      ...(pkg
+        ? []
+        : [
+            h('strong', {}, 'No offline map package installed.'),
+            h(
+              'p',
+              {},
+              'Import a PMTiles map package you are licensed to use under "Privacy & maps" (for example a regional extract made with the pmtiles tool on another computer). MeshBridge renders maps only from packages stored on this computer and never loads an online map. The node list works without a map.',
+            ),
+          ]),
+    );
+    // Always visible, independent of the map's own control; plain text (never HTML).
+    attribution.textContent = pkg ? `Map data: ${pkg.attribution || 'attribution not provided by package'}` : '';
+    map.show(pkg);
+  };
+  container.append(h('div', { className: 'toolbar' }, h('label', {}, 'Map package ', pkgSelect)), notice, canvas);
+  pkgSelect.addEventListener('change', () => show(packages.find((p) => p.id === pkgSelect.value)));
+  const setPackages = (pkgs: MapPackage[]) => {
+    const current = pkgSelect.value;
+    packages = pkgs;
+    pkgSelect.replaceChildren(...pkgs.map((p) => h('option', { value: p.id }, p.name)));
+    pkgSelect.disabled = !pkgs.length;
+    const keep = pkgs.find((p) => p.id === current) ?? pkgs[0];
+    if (keep) pkgSelect.value = keep.id;
+    show(keep);
+  };
+  return { map, setPackages };
 }
 
-/** Deterministic ring layout by hop count (unknown hops on the outer ring); SVG, no external library. */
-function topologySvg(nodes: ObservedNode[], links: Link[], name: (id: string) => string): SVGSVGElement {
-  const W = 640,
-    H = 420,
-    cx = W / 2,
-    cy = H / 2;
-  const pos = new Map<string, { x: number; y: number }>();
-  const ids = [...new Set([...nodes.map((n) => n.node), ...links.flatMap((l) => [l.a, l.b])])];
-  const hops = (id: string) => nodes.find((n) => n.node === id)?.hops ?? 9;
-  const rings = new Map<number, string[]>();
-  for (const id of ids) {
-    const r = hops(id);
-    if (!rings.has(r)) rings.set(r, []);
-    rings.get(r)!.push(id);
-  }
-  const order = [...rings.keys()].sort((a, b) => a - b);
-  order.forEach((r, ri) => {
-    const ring = rings.get(r)!;
-    const radius = 50 + ri * (160 / Math.max(1, order.length - 1));
-    ring.forEach((id, i) => {
-      const a = (2 * Math.PI * i) / ring.length + ri * 0.4;
-      pos.set(id, { x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a) });
-    });
-  });
-  const confirmed = links.filter((l) => l.confirmed).length;
-  const svg = s('svg', {
-    viewBox: `0 0 ${W} ${H}`,
-    role: 'img',
-    'aria-label': `Topology graph: ${ids.length} nodes, ${confirmed} confirmed links, ${links.length - confirmed} unconfirmed paths. The link table lists the same data.`,
-    class: 'obs-topology',
-  });
-  for (const l of links) {
-    const a = pos.get(l.a),
-      b = pos.get(l.b);
-    if (!a || !b) continue;
-    svg.append(
-      s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: l.confirmed ? 'obs-link-confirmed' : 'obs-link-path' }),
-    );
-    const label = l.confirmed
-      ? l.snr !== undefined
-        ? `${l.snr} dB`
-        : 'confirmed'
-      : l.kind === 'route-path'
-        ? 'path, not adjacency'
-        : 'unconfirmed hop';
-    svg.append(s('text', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 4, class: 'obs-link-label' }, label));
-  }
-  for (const id of ids) {
-    const p = pos.get(id)!;
-    const hp = hops(id);
-    svg.append(
-      s(
-        'g',
-        {},
-        s('circle', { cx: p.x, cy: p.y, r: 9, class: 'obs-topo-node' }),
-        s(
-          'text',
-          { x: p.x + 12, y: p.y + 4, class: 'obs-topo-label' },
-          `${name(id)}${hp !== 9 ? ` (${hp} hop${hp === 1 ? '' : 's'})` : ''}`,
-        ),
-      ),
-    );
-  }
-  return svg;
+function num(min: number, max: number) {
+  return h('input', { type: 'number', min, max, step: 1, required: true });
 }
 
 function tracerouteView(r: TracerouteResult, name: (id: string) => string): HTMLElement[] {
@@ -979,57 +969,6 @@ function tracerouteView(r: TracerouteResult, name: (id: string) => string): HTML
   ];
 }
 
-function chartSvg(sr: Series, runs: { t: number; v: number }[][], from: number, to: number): SVGSVGElement {
-  const W = 640,
-    H = 220,
-    L = 56,
-    B = 28,
-    T = 10,
-    R = 10;
-  const all = runs.flat();
-  const svg = s('svg', {
-    viewBox: `0 0 ${W} ${H}`,
-    role: 'img',
-    'aria-label': `${sr.metric} (${sr.unit}) from ${new Date(from * 1000).toLocaleString()} to ${new Date(to * 1000).toLocaleString()}: ${all.length} samples in ${runs.length} run(s). The table lists every sample.`,
-    class: 'obs-chart-svg',
-  });
-  if (!all.length) {
-    svg.append(
-      s('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', class: 'obs-tick' }, 'No samples in this time range'),
-    );
-    return svg;
-  }
-  let lo = Math.min(...all.map((p) => p.v)),
-    hi = Math.max(...all.map((p) => p.v));
-  if (lo === hi) {
-    lo -= 1;
-    hi += 1;
-  }
-  const x = (t: number) => L + ((W - L - R) * (t - from)) / Math.max(1, to - from),
-    y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
-  svg.append(
-    s('line', { x1: L, y1: H - B, x2: W - R, y2: H - B, class: 'obs-axis' }),
-    s('line', { x1: L, y1: T, x2: L, y2: H - B, class: 'obs-axis' }),
-    s('text', { x: L - 4, y: T + 8, 'text-anchor': 'end', class: 'obs-tick' }, hi.toFixed(2)),
-    s('text', { x: L - 4, y: H - B, 'text-anchor': 'end', class: 'obs-tick' }, lo.toFixed(2)),
-    s('text', { x: L, y: H - 8, class: 'obs-tick' }, new Date(from * 1000).toLocaleString()),
-    s('text', { x: W - R, y: H - 8, 'text-anchor': 'end', class: 'obs-tick' }, new Date(to * 1000).toLocaleString()),
-    s('text', { x: L + 4, y: T + 8, class: 'obs-tick' }, sr.unit),
-  );
-  for (const run of runs) {
-    if (run.length === 1) {
-      svg.append(s('circle', { cx: x(run[0].t), cy: y(run[0].v), r: 3, class: 'obs-point' }));
-      continue;
-    }
-    svg.append(
-      s('polyline', {
-        points: run.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' '),
-        class: 'obs-series',
-      }),
-    );
-  }
-  return svg;
-}
 /** Every sample, oldest first; a row marks each gap between runs (the same breaks the chart draws). */
 function seriesTable(sr: Series, runs: { t: number; v: number }[][]): HTMLElement {
   const count = runs.reduce((a, r) => a + r.length, 0),

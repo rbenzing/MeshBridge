@@ -571,7 +571,7 @@ def check_health_and_contacts(page,go,switch_to,bridge):
     page.evaluate("window.testFail={}");page.get_by_role('button',name='Refresh Radio').click();expect(page.get_by_text('MeshCore client is busy')).to_have_count(0)
     page.get_by_role('tab',name='Console').click();expect(page.get_by_label('Radio console')).to_be_visible()
     # Contacts exist only on MeshCore radios.
-    switch_to('second');go('Nodes & map');expect(page.locator('.obs-root')).to_be_visible();expect(page.get_by_role('tab',name='Contacts')).to_have_count(0)
+    switch_to('second');go('Nodes & map');expect(page.locator('.nodes')).to_be_visible();expect(page.get_by_role('tab',name='Contacts')).to_have_count(0)
     # New contacts wait only when the radio is told to ask.
     device=json.loads(bridge('meshcore/device','core',''))['self']
     if not device['policy']['manualContacts']:

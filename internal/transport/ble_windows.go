@@ -23,7 +23,7 @@ type winBLE struct {
 	adapter *bluetooth.Adapter
 	mu      sync.Mutex // guards enabled
 	enabled bool
-	scanMu  sync.Mutex // the library supports one scan at a time
+	scanMu  sync.Mutex // one scan at a time, of the scanner or the diagnostics
 	devMu   sync.Mutex
 	devices map[bluetooth.MAC]map[*winDevice]struct{}
 }
@@ -90,49 +90,13 @@ func (b *winBLE) Scan(ctx context.Context, found func(BLEAdvertisement)) error {
 		return ErrBLEScanBusy
 	}
 	defer b.scanMu.Unlock()
-	done := make(chan error, 1)
-	go func() {
-		done <- b.adapter.Scan(func(_ *bluetooth.Adapter, r bluetooth.ScanResult) {
-			if ctx.Err() != nil {
-				return
+	return watch(ctx, func() (scanWatcher, error) {
+		return openWinWatcher(func(a BLEAdvertisement) {
+			if ctx.Err() == nil {
+				found(a)
 			}
-			a := BLEAdvertisement{Address: r.Address.MAC.String(), Name: r.LocalName(), RSSI: int(r.RSSI)}
-			for _, u := range r.ServiceUUIDs() {
-				a.Services = append(a.Services, u.String())
-			}
-			found(a)
 		})
-	}()
-	select {
-	case err := <-done:
-		if err == nil {
-			err = errors.New("watcher stopped")
-		}
-		//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
-		return fmt.Errorf("Bluetooth scan ended by the operating system (adapter off or unavailable): %w", err)
-	case <-ctx.Done():
-	}
-	// The library publishes its watcher without synchronisation, so a stop
-	// request can arrive before the watcher starts. Repeat until Scan returns.
-	tick := time.NewTicker(25 * time.Millisecond)
-	defer tick.Stop()
-	limit := time.NewTimer(5 * time.Second)
-	defer limit.Stop()
-	for {
-		_ = b.adapter.StopScan()
-		select {
-		case err := <-done:
-			if err != nil {
-				//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
-				return fmt.Errorf("Bluetooth scan stop: %w", err)
-			}
-			return nil
-		case <-tick.C:
-		case <-limit.C:
-			//lint:ignore ST1005 Bluetooth is a proper noun and the UI error classifiers match this prefix
-			return errors.New("Bluetooth scan did not stop within 5 seconds")
-		}
-	}
+	}, scanStopLimit)
 }
 
 func (b *winBLE) Connect(ctx context.Context, address string) (GATTDevice, error) {

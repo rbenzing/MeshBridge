@@ -94,16 +94,15 @@ func (s *BLEScanner) run(ctx context.Context, cancel context.CancelFunc, done ch
 	}
 }
 
+// observe takes one packet of any device. Only one that names a supported service adds a radio; later packets of that
+// radio, such as the scan response with its name, may come without the service.
 func (s *BLEScanner) observe(a BLEAdvertisement) {
-	var prof gattProfile
-	ok := false
+	protocol := ""
 	for _, u := range a.Services {
-		if prof, ok = profileForService(u); ok {
+		if prof, ok := profileForService(u); ok {
+			protocol = prof.protocol
 			break
 		}
-	}
-	if !ok {
-		return
 	}
 	addr, err := NormalizeBLEAddress(a.Address)
 	if err != nil {
@@ -115,15 +114,21 @@ func (s *BLEScanner) observe(a BLEAdvertisement) {
 		return
 	}
 	prev, seen := s.found[addr]
+	if protocol == "" {
+		if !seen {
+			return
+		}
+		protocol = prev.Protocol
+	}
 	if !seen && len(s.found) >= maxBLEScanResults {
 		s.status.Truncated = true
 		return
 	}
 	name := cleanName(a.Name)
 	if name == "" {
-		name = prev.Name // keep a name learnt from an earlier scan response
+		name = prev.Name
 	}
-	s.found[addr] = BLEScanResult{Address: addr, Name: name, RSSI: a.RSSI, Protocol: prof.protocol}
+	s.found[addr] = BLEScanResult{Address: addr, Name: name, RSSI: a.RSSI, Protocol: protocol}
 }
 
 // Cancel stops a running scan and waits (bounded) for the OS scan to stop.

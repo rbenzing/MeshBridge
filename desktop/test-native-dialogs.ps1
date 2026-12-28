@@ -49,16 +49,16 @@ function Get-Dialogs([int]$procId) {
   $c = New-Object System.Windows.Automation.AndCondition((New-Condition $AE::ProcessIdProperty $procId), (New-Condition $AE::ClassNameProperty '#32770'))
   @($AE::RootElement.FindAll($Scope::Children, $c)) + @($script:window.FindAll($Scope::Children, $c))
 }
-# Invokes a web button that opens a native dialog and waits for it (the first shell dialog of a session can
-# take several seconds). The UI disables the button while the request is in flight; if it is still enabled
-# after 3 s with no dialog, Chromium dropped the UIA Invoke (seen while its accessibility tree initializes)
-# and it is invoked again, at most three times.
-function Open-Dialog($parent, $button, [string]$title) {
-  $label = [string]$button
+# Invokes a web button and waits until the probe finds its result. If the button is still enabled after 3 s
+# without a result, Chromium dropped the UIA Invoke (seen while its accessibility tree initializes) and it is
+# invoked again, at most three times in all. A click that reached the app is never repeated: the button is then
+# busy, which ignores clicks, or gone.
+function Invoke-Until($parent, [string]$label, [string]$failure, [scriptblock]$probe) {
   Invoke-Button $parent $label
   $invokes = 1; $last = Get-Date; $deadline = (Get-Date).AddSeconds(45)
   do {
-    foreach ($w in Get-Dialogs $p.Id) { if ($w.Current.Name -eq $title) { return $w } }
+    $found = & $probe
+    if ($found) { return $found }
     $b = Find-Named $parent $label $CT::Button
     if ($b -and $b.Current.IsEnabled -and ((Get-Date) - $last).TotalSeconds -gt 3 -and $invokes -lt 3) {
       Write-Host "Invoke of '$label' was not processed; invoking again"
@@ -66,7 +66,13 @@ function Open-Dialog($parent, $button, [string]$title) {
     }
     Start-Sleep -Milliseconds 200
   } while ((Get-Date) -lt $deadline)
-  throw "Native dialog '$title' did not open"
+  throw $failure
+}
+# The first shell dialog of a session can take several seconds.
+function Open-Dialog($parent, $button, [string]$title) {
+  Invoke-Until $parent $button "Native dialog '$title' did not open" {
+    foreach ($w in Get-Dialogs $p.Id) { if ($w.Current.Name -eq $title) { return $w } }
+  }
 }
 function Wait-Dialog([int]$procId, [string]$title) {
   Wait-For "native dialog '$title'" { foreach ($w in Get-Dialogs $procId) { if ($w.Current.Name -eq $title) { return $w } } }
@@ -105,8 +111,7 @@ try {
   $exportLog = "Export log$more"; $openBackup = "Choose backup file$more"
 
   # The first start offers the guided setup; its simulator needs no radio.
-  Invoke-Button $window 'Try the simulator'
-  $null = Wait-For 'connected simulator' { Find-Text $window 'Your radio is connected' } 45
+  $null = Invoke-Until $window 'Try the simulator' 'The simulator did not connect' { Find-Text $window 'Your radio is connected' }
   Invoke-Button $window 'Diagnostics'
   Select-Tab $window 'Console'
 

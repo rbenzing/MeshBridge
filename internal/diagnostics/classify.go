@@ -72,7 +72,7 @@ var (
 		Sources:  []string{srcMBTransport}})
 	bleAdapter = define(Definition{Code: "BLE_ADAPTER_UNAVAILABLE", Severity: Error, Title: "Bluetooth adapter missing or off",
 		Guidance: "Windows could not start a Bluetooth scan. Check that the computer has a Bluetooth adapter, that Bluetooth is switched on in Settings (and airplane mode is off), and that policy does not block it. The detail shows the Windows Bluetooth error when one was reported.",
-		Sources:  []string{srcTinygoScanStop, srcWinBluetoothError}})
+		Sources:  []string{srcScanStop, srcWinBluetoothError}})
 	blePairing = define(Definition{Code: "BLE_PAIRING_REQUIRED", Severity: Error, Title: "Bluetooth pairing or bonding problem",
 		Guidance: "The radio requires an authenticated, encrypted link. Pair it in the Windows Bluetooth settings (entering the radio's PIN there), or remove and re-pair it if the radio was reset or re-flashed, then connect again.",
 		Sources:  []string{srcMBTransport}})
@@ -262,7 +262,7 @@ var bluetoothErrorNames = map[int]string{
 }
 
 // bluetoothError extracts the BluetoothError the WinRT watcher reported when
-// it stopped (tinygo gap_windows.go:206 formats it as "error code %d").
+// it stopped (stopReason in internal/transport formats it as "error code %d").
 func bluetoothError(msg string) (int, string) {
 	m := reBTError.FindStringSubmatch(msg)
 	if m == nil {

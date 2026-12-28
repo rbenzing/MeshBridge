@@ -117,3 +117,30 @@ func TestLiveAdapterScanAndCancel(t *testing.T) {
 	}
 	t.Logf("post-cancel scan completed: mesh_results=%d", len(st.Results))
 }
+
+// TestLiveScanStopsAtAnyMoment stops real scans while Windows starts, ends or frees them. Until 0.6.40 this crashed the
+// process. It needs no adapter: without one, or with Bluetooth switched off, scans end by themselves within
+// milliseconds, which is when a stop is most likely to meet a watcher that is being freed.
+func TestLiveScanStopsAtAnyMoment(t *testing.T) {
+	if os.Getenv("MESHBRIDGE_BLE_LIVE") != "1" {
+		t.Skip("set MESHBRIDGE_BLE_LIVE=1 to scan with the real Bluetooth adapter")
+	}
+	s := NewBLEScanner(DefaultBLEBackend())
+	cancelled, ended := 0, 0
+	for i := 0; i < 400; i++ {
+		if err := s.Start(5 * time.Second); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Duration(i%40) * 2 * time.Millisecond)
+		st := s.Cancel()
+		if st.Running {
+			t.Fatalf("round %d: still running after Cancel", i)
+		}
+		if st.Cancelled {
+			cancelled++
+		} else {
+			ended++
+		}
+	}
+	t.Logf("cancelled=%d ended by Windows=%d", cancelled, ended)
+}

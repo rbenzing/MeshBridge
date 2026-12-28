@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.41: A Bluetooth search cannot crash the app
+- **Fix, crash while a Bluetooth search ends:** MeshBridge could close without a message when a search was stopped, or its time was up, at the moment Windows ended it as well. It is most likely when the computer has no Bluetooth or it is switched off. The check of the Bluetooth adapter in the diagnostics uses the same search. Earlier versions with Bluetooth are affected too.
+- **Fix, "Stop searching" without effect:** if Windows does not answer, the search now ends after 5 seconds with a message, and you can search again. Before, it could stay on "Searching" until a restart.
+- **Cause:** the Bluetooth library frees its search object while a request to stop may still use it. MeshBridge now runs the search itself (`internal/transport/ble_watcher_windows.go`); connections still use the library. `docs/BLE.md` has the details.
+- **Tests:** a search that hangs, fails or is stopped at any moment. `TestLiveScanStopsAtAnyMoment` crashed the old code in every run and runs on Windows for every push.
+- **CI:** when the test of the Windows app fails, the reason is shown on the page of the run.
+- **Release:** 0.6.40 was not released, because this crash stopped its build. This version contains its changes.
+- **Gates:** none changed.
+
 ## 0.6.40: Maps with streets, and the final check of the redesign (UX redesign S9)
 - **Maps show streets:** a map made from Protomaps data is now drawn as a street map: water, parks, buildings, borders, and roads by their importance, each with an outline. Until now a motorway and a footpath were the same thin line. Your maps need no new import. Other map files look as before. There are still no place names, because MeshBridge ships no fonts for maps.
 - **Tracks and areas of uncertainty** on the map are purple with a white edge, so they stand out from roads, water and parks. The copyright note on the map is readable in the dark theme.

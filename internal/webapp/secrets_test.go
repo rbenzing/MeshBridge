@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -64,10 +65,43 @@ func newSecretAudit(t *testing.T, m *session.Manager) *secretAudit {
 	return a
 }
 
+// digest is a run of hexadecimal digits as long as a random ID or a hash.
+var digest = regexp.MustCompile(`[0-9a-fA-F]{32,}`)
+
+// leaks reports whether s contains the secret. A secret of a few digits, such as a Bluetooth PIN, turns up inside
+// random IDs and hashes by chance, so it does not count there; its encoded forms and every longer secret do.
+func leaks(s, secret string) bool {
+	if len(secret) < 8 && strings.Trim(secret, "0123456789") == "" {
+		s = digest.ReplaceAllString(s, "<digest>")
+	}
+	return strings.Contains(s, secret)
+}
+
+func TestLeaks(t *testing.T) {
+	const pin = "735193"
+	random := "d6e754aac1a0d7a013ce87119459be54a790db725c9" + pin + "09918ad50b11c10" // an ID that contains it by chance
+	for s, want := range map[string]bool{
+		`{"device":"` + random + `"}`:                     false,
+		`{"device":"` + random + `","pin":"` + pin + `"}`: true,
+		"pin " + pin + " refused":                         true,
+		`{"pin":` + pin + `}`:                             true,
+		"code" + pin:                                      true,
+	} {
+		if got := leaks(s, pin); got != want {
+			t.Errorf("leaks(%q) = %v, want %v", s, got, want)
+		}
+	}
+	for _, long := range encodings(canaryPSK) {
+		if !leaks(strings.Repeat("ab", 16)+long+strings.Repeat("cd", 16), long) {
+			t.Errorf("a longer secret inside a digest was not found: %q", long)
+		}
+	}
+}
+
 func (a *secretAudit) check(where, s string) {
 	a.t.Helper()
 	for _, c := range a.secrets {
-		if strings.Contains(s, c) {
+		if leaks(s, c) {
 			a.t.Fatalf("%s leaks a supplied secret (%d-byte form): %s", where, len(c), strings.ReplaceAll(s, c, "<CANARY>"))
 		}
 	}

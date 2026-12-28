@@ -1,9 +1,12 @@
 # Build outputs and local evidence (never commit private evidence or keys)
 /desktop/build/*
 !/desktop/build/windows/
+# The program's icon, rendered from desktop/icon/*.svg by desktop/icon/generate.py.
+!/desktop/build/appicon.png
 /desktop/build/windows/*
 # Version details of the Windows program: Wails' default puts them under no language, where Windows does not show them.
 !/desktop/build/windows/info.json
+!/desktop/build/windows/icon.ico
 /desktop/frontend/node_modules/
 /desktop/frontend/dist/
 /desktop/frontend/dist-gallery/

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rememberPage, pageFor, shortcutFor } from './navigation.ts';
+import { rememberPage, pageFor, shortcutFor, startPageFor } from './navigation.ts';
 import { preferencesProblem } from './preferences.ts';
 
 const pagesList = ['messages', 'configuration', 'radios'] as const;
@@ -27,6 +27,16 @@ test('pageFor falls back when nothing or an unknown page is remembered', () => {
   assert.equal(pageFor(undefined, 'a', isPage, 'radios'), 'radios');
 });
 
+test('MeshBridge opens with the last page of the radio, or always with the overview when that was chosen', () => {
+  const isAny = (p: string): p is string => p !== 'gone';
+  const lastByRadio = { a: { page: 'messages', tab: '' }, b: { page: 'gone', tab: '' } };
+  assert.equal(startPageFor({ lastByRadio }, 'a', isAny, 'overview'), 'messages');
+  assert.equal(startPageFor({ lastByRadio, startPage: 'last' }, 'a', isAny, 'overview'), 'messages');
+  assert.equal(startPageFor({ lastByRadio, startPage: 'overview' }, 'a', isAny, 'overview'), 'overview');
+  assert.equal(startPageFor({ lastByRadio }, 'b', isAny, 'overview'), 'overview', 'a page that no longer exists');
+  assert.equal(startPageFor({}, 'a', isAny, 'overview'), 'overview');
+});
+
 const k = (key: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean } = {}) =>
   shortcutFor({ key, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift, altKey: !!mods.alt, metaKey: !!mods.meta });
 
@@ -36,6 +46,8 @@ test('shortcutFor maps the global shortcuts', () => {
   assert.deepEqual(k('O', { ctrl: true, shift: true }), { kind: 'switcher' });
   assert.deepEqual(k('1', { ctrl: true }), { kind: 'page', index: 0 });
   assert.deepEqual(k('4', { ctrl: true }), { kind: 'page', index: 3 });
+  assert.deepEqual(k(',', { ctrl: true }), { kind: 'application', page: 'settings' });
+  assert.deepEqual(k('F1'), { kind: 'application', page: 'help' });
   for (const [key, mods] of [
     ['F5', {}],
     ['r', { ctrl: true }],
@@ -55,6 +67,9 @@ test('shortcutFor leaves other keys alone', () => {
     ['0', { ctrl: true }],
     ['a', { ctrl: true }],
     ['Enter', { ctrl: true }],
+    [',', {}],
+    ['F1', { ctrl: true }],
+    ['F1', { alt: true }],
     ['P', { ctrl: true, shift: true }],
     ['k', { meta: true }],
   ] as const)

@@ -9,6 +9,7 @@ import { freshnessOf, type ObservedNode } from '../../observe/contract.ts';
 import type { PanelNotice } from '../../state/writes.ts';
 import { volts } from '../format.ts';
 import { meshtasticReadings } from '../diagnostics/health.ts';
+import type { SettingsTab } from '../settings/tabs.ts';
 
 /** Where a click leads. */
 export type Destination =
@@ -24,8 +25,9 @@ export type Destination =
       /** Writes to a conversation, or starts a new message without one. */
       write?: { conversation?: string };
     }
-  | { page: 'nodes'; tab: 'nodes' | 'contacts' | 'data' }
-  | { page: 'radios' | 'diagnostics' };
+  | { page: 'nodes'; tab: 'nodes' | 'contacts' }
+  | { page: 'settings'; tab: SettingsTab }
+  | { page: 'radios' | 'diagnostics' | 'activity' };
 
 export type Attention = {
   id: string;
@@ -113,7 +115,7 @@ export function attention(x: AttentionInput): Attention[] {
       variant: 'warning',
       title: x.mapProblems.length === 1 ? 'An offline map cannot be used' : 'Some offline maps cannot be used',
       detail: x.mapProblems.join('\n'),
-      action: { label: 'Look at the maps', to: { page: 'nodes', tab: 'data' } },
+      action: { label: 'Look at the maps', to: { page: 'settings', tab: 'data' } },
     });
   if (x.notificationError)
     all.push({
@@ -121,7 +123,7 @@ export function attention(x: AttentionInput): Attention[] {
       variant: 'warning',
       title: 'Windows did not show a notification',
       detail: x.notificationError,
-      action: { label: 'Go to Radios', to: { page: 'radios' } },
+      action: { label: 'Notification settings', to: { page: 'settings', tab: 'general' } },
     });
   if (x.newContacts)
     all.push({

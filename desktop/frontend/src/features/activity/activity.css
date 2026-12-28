@@ -1,0 +1,19 @@
+.activity__result {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.activity__result[data-state='succeeded'] .mb-icon {
+  color: var(--color-success);
+}
+.activity__result[data-state='unverified'] .mb-icon {
+  color: var(--color-warning);
+}
+.activity__result[data-state='failed'] .mb-icon {
+  color: var(--color-danger);
+}
+/* Table cells do not wrap; an error text can be long. */
+.activity__result ~ * {
+  max-width: 44ch;
+  white-space: normal;
+}

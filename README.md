@@ -1,6 +1,8 @@
-# MeshBridge
-
 <div align="center">
+
+<img src="desktop/icon/icon.svg" alt="" width="112">
+
+# MeshBridge
 
 [![Go](https://img.shields.io/badge/Go-1.25%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://go.dev/)
 [![License](https://img.shields.io/badge/License-GPL--3.0--only-blue?style=for-the-badge)](LICENSE)
@@ -10,13 +12,25 @@
 
 🛰️ **Multi-radio sessions** • 💬 **Local chat and history** • 🔌 **USB, TCP and experimental BLE** • 🔐 **Encrypted local storage**
 
-[Features](#-features) • [Build](#-build) • [Use](#-use) • [Limitations](#-limitations) • [Documentation](#-documentation)
+[Screenshots](#-screenshots) • [Features](#-features) • [Build](#-build) • [Use](#-use) • [Limitations](#-limitations) • [Documentation](#-documentation)
 
 </div>
 
 ---
 
-MeshBridge connects to radios through a local browser-based interface. The app serves that interface on loopback with a random per-run bearer token; it uses no cloud service or account. Keep the app running while you use it, and never share the session URL.
+MeshBridge comes in two forms: a desktop app for Windows (preview) and a program that opens in your browser. Neither uses a cloud service or an account.
+
+- **Desktop app:** download the Windows zip from the [releases](https://github.com/rbenzing/MeshBridge/releases), or [build it yourself](desktop/README.md).
+- **In the browser:** the program serves its interface on loopback with a random per-run bearer token. Keep it running while you use it, and never share the session URL.
+
+## 📸 Screenshots
+
+The desktop app with a simulated radio:
+
+| | |
+| --- | --- |
+| ![Overview: connection, nodes heard, key settings and latest messages](docs/images/overview.png) **Overview** | ![Messages: conversations on the left, the open channel on the right](docs/images/messages.png) **Messages** |
+| ![Nodes and map: a table of the nodes the radio has heard](docs/images/nodes.png) **Nodes & map** | ![Configuration in the dark theme: region, modem preset and transmit power](docs/images/configuration-dark.png) **Configuration, dark theme** |
 
 ## ✨ Features
 

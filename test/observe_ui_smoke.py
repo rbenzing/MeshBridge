@@ -445,6 +445,14 @@ class Desktop:
     def slideout(self, name):
         return self.page.get_by_role('complementary', name=name, exact=True)
 
+    def go(self, name):
+        self.page.get_by_role('navigation', name='Pages').get_by_role('button', name=name, exact=True).click()
+
+    def maps_and_data(self):
+        """The offline maps and the stored observations are in the Settings."""
+        self.go('Settings'); self.page.get_by_role('tab', name='Maps & data', exact=True).click()
+        return self.page.get_by_role('tabpanel', name='Maps & data')
+
     def check(self, view):
         """Accessible in both themes, in plain words, and without scrolling the page at the common window sizes."""
         text = self.page.locator('.shell-content').inner_text()
@@ -519,13 +527,13 @@ def desktop_map(ui, import_file, tile_requests):
     import_file(BROKEN)
     expect(root.get_by_text('This is not a map file')).to_be_visible()
     assert api(host, 'maps/packages') == [], 'a rejected import was stored'
-    ui.tab('Maps & data'); expect(root.get_by_text('This is not a map file')).to_have_count(0)
-    expect(root).to_contain_text('One map file is not used'); expect(root.get_by_text('stray.pmtiles')).to_be_hidden()
+    data = ui.maps_and_data(); expect(data.get_by_text('This is not a map file')).to_have_count(0)
+    expect(data).to_contain_text('One map file is not used'); expect(data.get_by_text('stray.pmtiles')).to_be_hidden()
     import_file(FIXTURE.read_bytes())
-    expect(root.get_by_text(FIXTURE.name + ' was imported.')).to_be_visible()
+    expect(data.get_by_text(FIXTURE.name + ' was imported.')).to_be_visible()
     pkgs = api(host, 'maps/packages'); assert len(pkgs) == 1, pkgs
-    expect(root.get_by_role('list', name='Offline maps')).to_contain_text('the file does not say who made it')
-    ui.tab('Map')
+    expect(data.get_by_role('list', name='Offline maps')).to_contain_text('the file does not say who made it')
+    ui.go('Nodes & map'); ui.tab('Map')
     expect(root).to_contain_text('Map data: the file does not say who made it')
     expect(root.locator('.obs-map-canvas[data-tiles=rendered]')).to_have_count(1, timeout=30000)
     wanted = f"/maps/tile/{pkgs[0]['id']}/0/0/0"
@@ -657,28 +665,29 @@ def desktop_radios(ui, switch, requests):
 
 def desktop_data(ui):
     page, host, root, prompts = ui.page, ui.host, ui.root, ui.prompts
-    ui.tab('Maps & data')
-    expect(root).to_contain_text(re.compile(r'\d+ values were left out since MeshBridge started'))  # latitude 95 and 0/0
-    field = lambda name: root.locator('.nodes__limits').get_by_label(name, exact=True)
+    data = ui.maps_and_data(); data.get_by_label('Radio', exact=True).select_option('default')
+    expect(data).to_contain_text(re.compile(r'\d+ values were left out since MeshBridge started'))  # latitude 95 and 0/0
+    field = lambda name: data.locator('.settings__limits').get_by_label(name, exact=True)
     save = ui.button('Save…'); expect(field('Locations')).not_to_have_value(''); expect(save).to_have_attribute('aria-disabled', 'true')
-    field('Locations').fill('0'); expect(root).to_contain_text('Enter a whole number from 1 to 3,650.'); expect(save).to_have_attribute('aria-disabled', 'true')
+    field('Locations').fill('0'); expect(data).to_contain_text('Enter a whole number from 1 to 3,650.'); expect(save).to_have_attribute('aria-disabled', 'true')
     want = {'positionDays': 45, 'telemetryDays': 46, 'linkDays': 47, 'maxRowsPerRadio': 150000}
     for name, key in (('Locations', 'positionDays'), ('Readings', 'telemetryDays'), ('Links', 'linkDays'), ('At most, of each kind', 'maxRowsPerRadio')):
         field(name).fill(str(want[key]))
     ui.check('maps and data')
-    save.click(); expect(root.get_by_text('The new limits are in use.')).to_be_visible(); assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
+    save.click(); expect(data.get_by_text('The new limits are in use.')).to_be_visible(); assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
     assert any('Use these limits for all radios?' in p for p in prompts), prompts
-    ui.choose('Node', 'Distant', re.compile('^Distant node')); ui.button('Delete this node…').click()
+    ui.go('Nodes & map'); ui.tab('Nodes'); root.get_by_role('button', name='Distant node', exact=True).click()
+    ui.slideout('Distant node').get_by_role('button', name='Delete what is stored…').click()
     expect(root.get_by_text(re.compile(r'^[1-9]\d* stored entries were deleted\.$'))).to_be_visible()
     assert api(host, f'observe/positions?node={DISTANT}') == [], 'node history not deleted'
     assert any('Delete everything that is stored about Distant node on radio "default"' in p for p in prompts), prompts
     core_before = len(api(host, 'observe/nodes', 'core'))
-    ui.button('Delete everything this radio heard…').click()
+    ui.maps_and_data(); ui.button('Delete everything it heard…').click()
     wait_for('everything deleted', lambda: api(host, 'observe/nodes') == [], 10, page)
     assert len(api(host, 'observe/nodes', 'core')) == core_before > 0, 'deleting one radio history touched another radio'
-    ui.tab('Nodes'); expect(root.get_by_text('No nodes heard yet')).to_be_visible()
+    ui.go('Nodes & map'); expect(root.get_by_text('No nodes heard yet')).to_be_visible()
     expect(ui.button('Export…')).to_have_attribute('aria-disabled', 'true')
-    ui.tab('Maps & data'); ui.button('Delete ' + FIXTURE.name).click(); expect(root.get_by_text(FIXTURE.name + ' was deleted.')).to_be_visible()
+    ui.maps_and_data(); ui.button('Delete ' + FIXTURE.name).click(); expect(data.get_by_text(FIXTURE.name + ' was deleted.')).to_be_visible()
     assert api(host, 'maps/packages') == [], api(host, 'maps/packages')
     log(f'{ui.label}: limits applied; one node, then the whole "default" history, then the map deleted; "core" kept {core_before} nodes')
 

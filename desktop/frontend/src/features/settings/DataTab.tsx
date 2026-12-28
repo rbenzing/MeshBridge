@@ -1,109 +1,94 @@
 import React, { useCallback, useState } from 'react';
 import { api } from '../../bridge/api';
-import type { MapPackage, ObservedNode, Retention, Stats } from '../../observe/contract';
+import type { Radio } from '../../bridge/types';
+import type { MapPackage, Retention, Stats } from '../../observe/contract';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
-import { Combobox } from '../../ui/Combobox';
 import { Field } from '../../ui/Field';
 import { InfoButton } from '../../ui/InfoButton';
 import { NumberField } from '../../ui/NumberField';
 import { Panel } from '../../ui/Panel';
+import { Select } from '../../ui/Select';
 import { count } from '../format';
+import { importMap } from '../nodes/importMap';
+import type { NodeActions } from '../nodes/useNodeActions';
+import { useMaps, useObserved } from '../nodes/useObservations';
 import { TechnicalDetails } from '../TechnicalDetails';
-import { nodeName, shortNode } from './observations';
-import type { NodeActions } from './useNodeActions';
-import { useObserved, type Maps } from './useObservations';
 
 /**
- * The offline maps, how long observations are kept, and deleting them (docs/ux/03 §4.12, Maps & data). It lives here
- * until there is a Settings page.
+ * Maps & data (docs/ux/03 §4.12): the offline maps, how long observations are kept, and deleting what a radio heard.
+ * What is stored about a single node is deleted from its details on Nodes & map.
  */
-export function DataTab({
-  radio,
-  nodes,
-  maps,
-  onImport,
-  onDelete,
-  actions,
-}: {
-  radio: string;
-  nodes: ObservedNode[];
-  maps: Maps;
-  onImport: () => void;
-  /** Deletes what is stored about one node, or about every node of this radio. */
-  onDelete: (node?: string) => void;
-  actions: NodeActions;
-}) {
-  const [node, setNode] = useState('');
-  const chosen = nodes.some((n) => n.node === node) ? node : '';
-  const stats = useObserved(
-    useCallback(() => api<Stats>('observe/stats', radio), [radio]),
-    10000,
-  ).value;
+export function DataTab({ radios, active, actions }: { radios: Radio[]; active: string; actions: NodeActions }) {
   return (
     <div className="feature-columns">
-      <MapsPanel radio={radio} maps={maps} onImport={onImport} actions={actions} />
+      <MapsPanel radio={active} actions={actions} />
       <div className="feature-page">
-        <RetentionPanel radio={radio} actions={actions} />
-        <Panel title="Delete what was heard">
-          <div className="feature-body">
-            <Field label="Node">
-              {(link) => (
-                <Combobox
-                  {...link}
-                  label="Nodes to delete"
-                  placeholder="Name or ID"
-                  value={chosen}
-                  onChange={setNode}
-                  options={nodes.map((n) => ({ value: n.node, label: nodeName(n), description: shortNode(n.node) }))}
-                />
-              )}
-            </Field>
-            <div className="feature-actions">
-              <Button
-                variant="danger-secondary"
-                disabledReason={actions.wait ?? (chosen ? undefined : 'Choose a node first.')}
-                onClick={() => onDelete(chosen)}
-              >
-                Delete this node…
-              </Button>
-              <Button
-                variant="danger-secondary"
-                disabledReason={actions.wait ?? (nodes.length ? undefined : 'Nothing is stored for this radio.')}
-                onClick={() => onDelete()}
-              >
-                Delete everything this radio heard…
-              </Button>
-            </div>
-            {!!stats && stats.dropped + stats.failed > 0 && (
-              <Banner variant="warning" inline title="Some observations were not stored">
-                {stats.lastError && <TechnicalDetails>{stats.lastError}</TechnicalDetails>}
-              </Banner>
-            )}
-            {!!stats?.rejected && (
-              <p className="feature-note">
-                {count(stats.rejected)} {stats.rejected === 1 ? 'value was' : 'values were'} left out since MeshBridge
-                started, because they cannot be right, for example a location outside the world.
-              </p>
-            )}
-          </div>
-        </Panel>
+        <RetentionPanel radio={active} actions={actions} />
+        <HeardPanel radios={radios} active={active} actions={actions} />
       </div>
     </div>
   );
 }
 
-function MapsPanel({
-  radio,
-  maps,
-  onImport,
-  actions,
-}: {
-  radio: string;
-  maps: Maps;
-  onImport: () => void;
-  actions: NodeActions;
-}) {
+/** Deletes everything one radio heard, and says when some of it could not be kept. */
+function HeardPanel({ radios, active, actions }: { radios: Radio[]; active: string; actions: NodeActions }) {
+  const [chosen, setChosen] = useState(active);
+  const radio = radios.some((r) => r.id === chosen) ? chosen : active;
+  const stats = useObserved(
+    useCallback(() => api<Stats>('observe/stats', radio), [radio]),
+    10000,
+  ).value;
+  const remove = () =>
+    actions.run(
+      `Deleting what ${radio} heard`,
+      async () => {
+        const { deleted } = await api<{ deleted: number }>('observe/delete', radio, { all: true, confirm: true });
+        return deleted === 1 ? 'One stored entry was deleted.' : `${count(deleted)} stored entries were deleted.`;
+      },
+      { question: `Delete everything radio "${radio}" has heard? This cannot be undone. Messages and contacts stay.` },
+    );
+  return (
+    <Panel
+      title="Delete what was heard"
+      actions={
+        <InfoButton label="deleting what was heard">
+          This deletes the nodes, locations, readings and links that one radio heard. Messages and contacts stay. To
+          delete a single node, open it on Nodes &amp; map.
+        </InfoButton>
+      }
+    >
+      <div className="feature-body">
+        <div className="feature-actions">
+          <Select
+            aria-label="Radio"
+            value={radio}
+            onChange={setChosen}
+            options={radios.map((r) => ({ value: r.id, label: r.id }))}
+          />
+          <Button variant="danger-secondary" disabledReason={actions.wait} onClick={remove}>
+            Delete everything it heard…
+          </Button>
+        </div>
+        {!!stats && stats.dropped + stats.failed > 0 && (
+          <Banner variant="warning" inline title="Some observations were not stored">
+            {stats.lastError && <TechnicalDetails>{stats.lastError}</TechnicalDetails>}
+          </Banner>
+        )}
+        {!!stats?.rejected && (
+          <p className="feature-note">
+            {count(stats.rejected)} {stats.rejected === 1 ? 'value was' : 'values were'} left out since MeshBridge
+            started, because they cannot be right, for example a location outside the world.
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** The offline maps on this computer. Any radio can ask for them; they belong to none. */
+function MapsPanel({ radio, actions }: { radio: string; actions: NodeActions }) {
+  const maps = useMaps(radio);
   const remove = (p: MapPackage) =>
     actions.run(
       `Deleting the map ${p.name}`,
@@ -124,7 +109,7 @@ function MapsPanel({
             MeshBridge draws maps only from PMTiles files on this computer and never loads one from the internet. Every
             radio uses the same maps. Check the licence of a map before you share a picture of it.
           </InfoButton>
-          <Button size="sm" icon="upload" disabledReason={actions.wait} onClick={onImport}>
+          <Button size="sm" icon="upload" disabledReason={actions.wait} onClick={() => importMap(actions, maps)}>
             Import a map…
           </Button>
         </>
@@ -243,7 +228,7 @@ function RetentionPanel({ radio, actions }: { radio: string; actions: NodeAction
         )}
         {stored.value && (
           <>
-            <div className="nodes__limits">
+            <div className="settings__limits">
               {limits.map((l) => (
                 <Field key={l.key} label={l.label} error={wrong(l)}>
                   {(link) => (

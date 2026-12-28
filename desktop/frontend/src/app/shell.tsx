@@ -68,6 +68,32 @@ export const pages = [
     description: 'The radios MeshBridge talks to and the connections you have saved.',
     aliases: ['connect', 'connection', 'USB', 'Bluetooth', 'saved connections', 'profile'],
   },
+  {
+    id: 'activity',
+    title: 'Activity',
+    icon: 'history',
+    group: 'application',
+    description: 'What MeshBridge has done since it was started, for every radio.',
+    aliases: ['jobs', 'recent', 'errors', 'what happened'],
+  },
+  {
+    id: 'settings',
+    title: 'Settings',
+    icon: 'settings',
+    group: 'application',
+    description: 'How MeshBridge looks and behaves on this computer.',
+    aliases: ['preferences', 'options', 'theme', 'notifications', 'offline maps', 'start page'],
+    shortcut: 'Ctrl+,',
+  },
+  {
+    id: 'help',
+    title: 'Help',
+    icon: 'circle-help',
+    group: 'application',
+    description: 'First steps, keyboard shortcuts and information about this version.',
+    aliases: ['about', 'version', 'licence', 'license', 'shortcuts', 'getting started', 'support'],
+    shortcut: 'F1',
+  },
 ] as const satisfies readonly {
   id: string;
   title: string;
@@ -75,6 +101,7 @@ export const pages = [
   group: 'workspace' | 'application';
   description: string;
   aliases?: readonly string[];
+  shortcut?: string;
 }[];
 export type PageId = (typeof pages)[number]['id'];
 export const pageOf = (id: PageId) => pages.find((p) => p.id === id)!;
@@ -101,7 +128,10 @@ export function Sidebar({
 }) {
   return (
     <aside className="shell-sidebar">
-      <div className="shell-brand">MeshBridge</div>
+      <div className="shell-brand">
+        <img src="icon.svg" alt="" />
+        MeshBridge
+      </div>
       {switcher}
       <button type="button" className="shell-palette-button" onClick={onPalette} aria-keyshortcuts="Control+K">
         <Icon name="search" />
@@ -123,7 +153,9 @@ export function Sidebar({
                     key={p.id}
                     type="button"
                     aria-current={page === p.id ? 'page' : undefined}
-                    aria-keyshortcuts={i >= 0 ? `Control+${i + 1}` : undefined}
+                    aria-keyshortcuts={
+                      i >= 0 ? `Control+${i + 1}` : 'shortcut' in p ? p.shortcut.replace('Ctrl', 'Control') : undefined
+                    }
                     onClick={() => onPage(p.id)}
                   >
                     <Icon name={p.icon} />

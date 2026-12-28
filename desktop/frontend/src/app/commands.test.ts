@@ -21,6 +21,7 @@ function sources(over: Partial<CommandSources> = {}) {
       { id: 'messages', title: 'Messages', icon: 'message-square', group: 'workspace' },
       { id: 'nodes', title: 'Nodes & map', icon: 'map', group: 'workspace', aliases: ['contacts'] },
       { id: 'radios', title: 'Radios', icon: 'radio', group: 'application' },
+      { id: 'help', title: 'Help', icon: 'circle-help', group: 'application', shortcut: 'F1' },
     ],
     radios: [radio('default', true), radio('radio-2')],
     active: 'default',
@@ -36,7 +37,7 @@ function sources(over: Partial<CommandSources> = {}) {
   return { commands: buildCommands(s), calls };
 }
 
-test('Go to lists every page with its location and workspace shortcut', () => {
+test('Go to lists every page with its location and shortcut', () => {
   const { commands, calls } = sources();
   const goTo = commands.filter((c) => c.group === 'Go to');
   assert.deepEqual(
@@ -45,6 +46,7 @@ test('Go to lists every page with its location and workspace shortcut', () => {
       ['Messages', 'Selected radio', 'Ctrl+1'],
       ['Nodes & map', 'Selected radio', 'Ctrl+2'],
       ['Radios', 'Application', undefined],
+      ['Help', 'Application', 'F1'],
     ],
   );
   assert.equal(rankCommands(commands, 'contacts')[0].id, 'page:nodes', 'a page is found by its other words');

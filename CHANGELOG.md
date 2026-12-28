@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.35: Activity, Settings and Help (UX redesign S6)
+- **Activity** lists what MeshBridge has done since it was started, on every radio: when, what, how it ended and how long it took. Filter it by radio or by result. A change the radio did not confirm is called "Not confirmed", never "Failed". The list is empty again after a restart.
+- **Settings** (Ctrl+,): the theme, the page MeshBridge opens with, and notifications about new messages. The notifications button on the Radios page moved here.
+- **Maps & data** moved from Nodes & map to Settings: offline maps, how long observations are kept, and deleting everything a radio heard. What is stored about one node is deleted from its details.
+- **Help** (F1): first steps, what to try when something does not work, all keyboard shortcuts, and the version and licence.
+- **No raw error texts in the list of jobs** in the status bar any more; "All activity" leads to the entry, which keeps them under "Technical details".
+- **MeshBridge has its own icon:** a bridge whose towers form an M. It is on the program file, in the title bar and the taskbar, and beside the name in the sidebar. The README shows it too, with screenshots of the app.
+- **Small windows:** the sidebar shows every page without scrolling, down to 800×600.
+- **Code:** `features/activity`, `features/settings` and `features/help`. No backend behaviour changed.
+- **Tests:** 256 frontend tests. The browser suites cover the three pages with accessibility scans in both themes; the native smoke uses the settings, the help and the moved maps. A Go test that could look at the conversations before the simulator's last answer had arrived now waits for it.
+- **Not yet:** the switch between Standard and Advanced, running the setup again, and the audit log. Tested with simulators, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.34: Overview page (UX redesign S6)
 - **The first page shows how your radio is doing:** connection, name and ID, battery, nodes heard and unread messages in one row, with Connect or Disconnect and "Send message" above it. MeshBridge opens on it, "Open" in the list of radios leads to it, and it is the first page in the sidebar.
 - **What needs a look is listed, with a button that leads there:** a failed connection, no region, a change that was written but not verified, a wrong clock (MeshCore), an offline map that cannot be used, a notification Windows did not show, new contacts, and messages waiting in the outbox. "Everything looks fine" only appears when every check was made.

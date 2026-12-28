@@ -1,18 +1,20 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { jobOutcome, jobStore, jobsSummary, elapsedSeconds as seconds, type Jobs } from '../state/jobs';
 import { useStore } from '../state/store';
+import { Button } from '../ui/Button';
 import { Spinner } from '../ui/Spinner';
 import { Icon } from '../ui/Icon';
 import { useFloating, useOutsidePress } from '../ui/useFloating';
 
 const all = (j: Jobs) => j;
-const shownRecent = 10;
+const shownRecent = 5;
 
 /**
  * Status bar item for the job centre (docs/ux/03 §3): the running job and its elapsed time, and a popover with every
- * running job and the last finished ones of this session. Hidden until the first job starts.
+ * running job and the last finished ones; the Activity page (`onAll`) has every one and says why something failed.
+ * Hidden until the first job starts.
  */
-export function JobsStatus() {
+export function JobsStatus({ onAll }: { onAll: () => void }) {
   const { running, recent } = useStore(jobStore, all),
     [open, setOpen] = useState(false),
     [now, setNow] = useState(() => Date.now());
@@ -92,7 +94,6 @@ export function JobsStatus() {
                   <span className="muted">
                     {j.radio ? `${j.radio} · ` : ''}
                     {new Date(j.finishedAt ?? j.startedAt).toLocaleTimeString()}
-                    {j.message ? ` · ${j.message}` : ''}
                   </span>
                 </li>
               ))}
@@ -100,6 +101,15 @@ export function JobsStatus() {
           ) : (
             <p className="muted">None yet.</p>
           )}
+          <Button
+            size="sm"
+            onClick={() => {
+              setOpen(false);
+              onAll();
+            }}
+          >
+            All activity
+          </Button>
         </div>
       )}
     </>

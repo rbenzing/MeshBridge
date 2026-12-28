@@ -52,18 +52,36 @@ test('recent jobs are capped', () => {
   assert.equal(recent[0].label, `job ${maxRecentJobs + 4}`);
 });
 
-test('runJob records success and failure and keeps the error', async () => {
+test('runJob records how a job ended and keeps the error', async () => {
   assert.equal(await runJob('ok', 'r', async () => 7), 7);
   await assert.rejects(
     runJob('bad', 'r', async () => {
+      throw Error('not connected');
+    }),
+    /not connected/,
+  );
+  // Nobody knows whether the radio did these: never a plain failure.
+  await assert.rejects(
+    runJob('lost', 'r', async () => {
       throw Error('written, unverified');
     }),
-    /written, unverified/,
+  );
+  await assert.rejects(
+    runJob(
+      'own rule',
+      'r',
+      async () => {
+        throw Error('response timeout');
+      },
+      (error) => error.includes('timeout'),
+    ),
   );
   assert.deepEqual(
     jobStore.get().recent.map((j) => [j.label, j.state, j.message]),
     [
-      ['bad', 'failed', 'written, unverified'],
+      ['own rule', 'unverified', 'response timeout'],
+      ['lost', 'unverified', 'written, unverified'],
+      ['bad', 'failed', 'not connected'],
       ['ok', 'succeeded', undefined],
     ],
   );

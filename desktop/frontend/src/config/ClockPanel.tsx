@@ -47,8 +47,11 @@ export function ClockPanel({
     if (!(await ask('Set the radio clock to this computer’s time?'))) return;
     setSyncing(true);
     try {
-      const v = await runJob(`Setting the ${title.toLowerCase()}`, radio, () =>
-        syncClock(coreRequest(radio), companion),
+      const v = await runJob(
+        `Setting the ${title.toLowerCase()}`,
+        radio,
+        () => syncClock(coreRequest(radio), companion),
+        (error) => coreOutcome(error) === 'unverified',
       );
       if (!mounted.current) return;
       setReading(v);

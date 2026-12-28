@@ -31,9 +31,15 @@ export function useRadioActions({
   useEffect(() => {
     if (outdated) setError('');
   }, [outdated, setError]);
-  const run = (about: string, label: string, task: () => Promise<string>, ...questions: string[]) =>
+  /** `about` is a radio, or a saved connection when `saved` is set. */
+  const run = (
+    { about, saved }: { about: string; saved?: boolean },
+    label: string,
+    task: () => Promise<string>,
+    ...questions: string[]
+  ) =>
     void op.start(
-      label,
+      { label, radio: saved ? undefined : about },
       async () => {
         setSubject(about);
         setDone('');
@@ -55,7 +61,7 @@ export function useRadioActions({
     c: Connection,
     options: { add?: boolean; save?: boolean; select?: boolean; onAdded?: () => void; onConnected?: () => void } = {},
   ) =>
-    run(id, `Connecting ${id}`, async () => {
+    run({ about: id }, `Connecting ${id}`, async () => {
       if (options.add) {
         await api('radios/add', 'default', { id });
         options.onAdded?.();
@@ -86,7 +92,7 @@ export function useRadioActions({
       else connect(saved.name, connectionOf(saved.spec, saved.auto), { add: plan === 'add', select: true });
     },
     disconnect: (r: Radio) =>
-      run(r.id, `Disconnecting ${r.id}`, async () => {
+      run({ about: r.id }, `Disconnecting ${r.id}`, async () => {
         lastAuto.current[r.id] = r.auto;
         await api('disconnect', r.id, {});
         return `${r.id} is disconnected.`;
@@ -94,7 +100,7 @@ export function useRadioActions({
     remove: (r: Radio) => {
       const unsaved = unsavedCount(r.id);
       run(
-        r.id,
+        { about: r.id },
         `Removing ${r.id}`,
         async () => {
           await api('radios/remove', r.id, {});
@@ -108,14 +114,14 @@ export function useRadioActions({
       );
     },
     save: (name: string, c: Connection, onSaved?: () => void) =>
-      run(name, `Saving the connection ${name}`, async () => {
+      run({ about: name, saved: true }, `Saving the connection ${name}`, async () => {
         await saveAs(name, c);
         onSaved?.();
         return `The connection ${name} is saved.`;
       }),
     deleteSaved: (name: string) =>
       run(
-        name,
+        { about: name, saved: true },
         `Deleting the connection ${name}`,
         async () => {
           await api('profiles/delete', 'default', { name });

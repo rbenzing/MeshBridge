@@ -31,7 +31,7 @@ Line numbers refer to the pinned versions below.
 | MeshCore | `companion-v1.19.0` (a2921870ce519bc05db29e1a8aa6d717ba19624c) | Pinned firmware contract. |
 | RadioLib | `7.8.1` (MeshCore `platformio.ini:22`), `7.6.0` (Meshtastic `platformio.ini:124`) | Status codes. The lines used are identical in both. |
 | Linux | `v6.12` | tty DTR/RTS behaviour and USB serial driver ID tables. |
-| tinygo.org/x/bluetooth | `v0.17.0` (go.mod) | How the WinRT scan watcher reports a stop error. |
+| github.com/saltosystems/winrt-go | `v0.0.0-20261015065339-8ef619c103a3` (go.mod) | How the WinRT scan watcher reports a stop error. |
 
 ### ESP32-family ROM and second-stage bootloader
 
@@ -148,7 +148,7 @@ Three failures have no sentinel, so they are matched by text. Each is documented
 
 The hub keeps a radio's last error only as text. `ClassifyMessage` compares that text against the `Error()` text of the same sentinels and errno values, so no message text is copied into this package. On a localised Windows, errno messages are localised the same way on both sides.
 
-The Bluetooth adapter state comes from a short scan through the existing native BLE layer (`transport.BLEBackend.Scan`). If the WinRT watcher stops with an error, the Windows `BluetoothError` number in tinygo's message (`gap_windows.go:196-208`, `error code N`) is decoded: 1 RadioNotAvailable, 5 DisabledByPolicy, 7 DisabledByUser, and so on.
+The Bluetooth adapter state comes from a short scan through the existing native BLE layer (`transport.BLEBackend.Scan`). If the WinRT watcher stops with an error, the Windows `BluetoothError` number in its message (`stopReason` in `internal/transport/ble_watcher_windows.go`, `error code N`) is decoded: 1 RadioNotAvailable, 5 DisabledByPolicy, 7 DisabledByUser, and so on.
 
 ## Capture and board resets
 
@@ -446,7 +446,7 @@ Returned in `capture.connection` and `report.radios[].connection`:
 - Linux v6.12: `https://github.com/torvalds/linux/tree/v6.12` (`drivers/tty/tty_port.c`, `drivers/usb/serial/{cp210x.c,ch341.c,ftdi_sio_ids.h}`)
 - WCH CH343 driver: `https://github.com/WCHSoftGroup/ch343ser_linux/blob/b5515b91110f30b8c1a7423674c2dc88f1069a29/driver/ch343.c`
 - Espressif USB IDs: `https://github.com/espressif/usb-pids/blob/926b9bdc372b06855ec820acd7ac71f5e1b1f77b/allocated-pids.txt`
-- tinygo bluetooth v0.17.0: module cache, `gap_windows.go`
+- winrt-go: module cache, `windows/devices/bluetooth/bluetootherror.go`
 - Microsoft: `https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-dcb`, `https://learn.microsoft.com/windows/win32/debug/system-error-codes`, `https://learn.microsoft.com/windows/win32/cimwin32prov/win32-pnpentity`, `https://learn.microsoft.com/uwp/api/windows.devices.bluetooth.bluetootherror`
 
 ## Tests

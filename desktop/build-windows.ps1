@@ -64,6 +64,11 @@ try {
       $null = $process.Handle # keep the handle open so ExitCode is available after exit
       $exited = $process.WaitForExit(600000)
       Get-Content $out, $err | Write-Host
+      if ($env:GITHUB_ACTIONS -and -not ($exited -and $process.ExitCode -eq 0)) {
+        # Annotations are public; the log needs a login. The smoke only knows simulated radios.
+        Get-Content $err | Where-Object { $_ -match '^(Exception 0x|panic:|fatal error:)|WebView smoke' } | Select-Object -First 5 |
+          ForEach-Object { Write-Host "::error::$($_.Substring(0, [Math]::Min(1500, $_.Length)))" }
+      }
       if (-not $exited) { throw 'Native WebView smoke process timed out' }
       $process.WaitForExit()
       if ($null -eq $process.ExitCode -or $process.ExitCode -ne 0) { throw "Native WebView smoke failed: exit code '$($process.ExitCode)'" }

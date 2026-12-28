@@ -58,6 +58,25 @@ func TestBLEScannerFiltersAndBoundsResults(t *testing.T) {
 	}
 }
 
+// Windows reports a scan response as a packet of its own, with the name but usually without the service.
+func TestBLEScannerTakesTheNameFromTheScanResponse(t *testing.T) {
+	mcSvc := gattProfiles["meshcore"].service
+	s := NewBLEScanner(&fakeBackend{ads: []BLEAdvertisement{
+		{Address: "01:23:45:67:89:BB", Name: "somebody's watch", RSSI: -40},
+		{Address: "01:23:45:67:89:AA", RSSI: -70, Services: []string{mcSvc}},
+		{Address: "01:23:45:67:89:AA", Name: "MeshCore-1", RSSI: -65},
+		{Address: "01:23:45:67:89:AA", RSSI: -60, Services: []string{mcSvc}},
+	}})
+	if err := s.Start(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	waitScan(t, s)
+	want := BLEScanResult{Address: "01:23:45:67:89:AA", Name: "MeshCore-1", RSSI: -60, Protocol: "meshcore"}
+	if st := s.Status(); len(st.Results) != 1 || st.Results[0] != want {
+		t.Fatalf("%+v", st.Results)
+	}
+}
+
 func TestBLEScannerCancelBusyAndErrors(t *testing.T) {
 	b := &fakeBackend{}
 	s := NewBLEScanner(b)

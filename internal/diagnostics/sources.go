@@ -68,7 +68,7 @@ const (
 	srcWinSystemErrors   = "Microsoft System Error Codes (0-499, 1000-1299): learn.microsoft.com/windows/win32/debug/system-error-codes"
 	srcWinPnPEntity      = "Microsoft Win32_PnPEntity ConfigManagerErrorCode: learn.microsoft.com/windows/win32/cimwin32prov/win32-pnpentity"
 	srcWinBluetoothError = "Microsoft Windows.Devices.Bluetooth.BluetoothError enum: learn.microsoft.com/uwp/api/windows.devices.bluetooth.bluetootherror"
-	srcTinygoScanStop    = "tinygo.org/x/bluetooth v0.17.0 gap_windows.go:196-208 (watcher stopped: \"error code %d\")"
+	srcScanStop          = "internal/transport ble_watcher_windows.go stopReason (watcher stopped: \"error code %d\")"
 	srcLinuxErrno        = "Linux errno(3) / asm-generic/errno-base.h (EACCES, EBUSY, ENOENT, ENODEV, ENXIO, EIO)"
 	srcLinuxCP210x       = "Linux v6.12 drivers/usb/serial/cp210x.c:170,173,174"
 	srcLinuxCH341        = "Linux v6.12 drivers/usb/serial/ch341.c:84-88"

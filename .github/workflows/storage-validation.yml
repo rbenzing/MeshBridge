@@ -26,6 +26,13 @@ jobs:
             grep -E -- '--- FAIL|^FAIL|panic:|_test\.go:[0-9]+:' go-test.log | head -40 | sed 's/^/::error::/'
             exit 1
           }
+      # Needs no Bluetooth adapter: Windows ends every scan at once, which is when stopping one used to crash.
+      - if: runner.os == 'Windows'
+        name: Bluetooth scans stopped at any moment
+        shell: bash
+        env:
+          MESHBRIDGE_BLE_LIVE: '1'
+        run: go test -count=1 -v -run TestLiveScanStopsAtAnyMoment ./internal/transport
       - run: go vet ./...
       # Linux only: it has cgo SQLite, so the SQLite-tagged code is type-checked, and
       # classify_unix.go is built. A Windows run would report diagnostics.connAccessDenied

@@ -17,7 +17,7 @@ Windows capabilities checked in the v0.17.0 source (module cache, `gap_windows.g
 
 | Need | v0.17.0 Windows support | How MeshBridge uses it |
 |---|---|---|
-| Scan | `Adapter.Scan` (active `BluetoothLEAdvertisementWatcher`, scan-response merge), `StopScan` | Bounded, cancellable scan; filters on advertised service UUID |
+| Scan | `Adapter.Scan` and `StopScan`, which can crash the process (below) | **Not used.** `ble_watcher_windows.go` runs an active `BluetoothLEAdvertisementWatcher` through `winrt-go`: bounded, cancellable, filtered on the advertised service UUID |
 | Connect | `Adapter.Connect` (GattSession, `MaintainConnection`, timeout in `ConnectionParams`) | Run under the caller's context; a late completion is disconnected |
 | Service/characteristic discovery | `DiscoverServices` / `DiscoverCharacteristics` (uncached), `ErrServiceNotFound` / `ErrCharacteristicNotFound` | Fail closed on any missing item |
 | Properties | `DeviceCharacteristic.Properties()` (GattCharacteristicProperties bits) | Verified per profile before use |
@@ -28,13 +28,15 @@ Windows capabilities checked in the v0.17.0 source (module cache, `gap_windows.g
 | Disconnect events | `SetConnectHandler` (ConnectionStatusChanged) | Routed per device; surfaces as link error |
 | Pairing | No pairing API on Windows; OS pairing only | Rely on the OS flow; ATT auth errors reported distinctly |
 
-Library limitations handled in MeshBridge: blocking WinRT calls have no context (every call is bounded by a timeout or context, and the device is closed to release it); a single process-wide connection handler (routed by address and re-checked with `Connected()` so one device's close cannot fail another); the scan watcher field is unsynchronised (stop is repeated until `Scan` returns, bounded at 5 s); `RoInitialize` is performed once on a dedicated, permanently locked OS thread so all goroutines run in the implicit MTA.
+Library limitations handled in MeshBridge: blocking WinRT calls have no context (every call is bounded by a timeout or context, and the device is closed to release it); a single process-wide connection handler (routed by address and re-checked with `Connected()` so one device's close cannot fail another); `RoInitialize` is performed once on a dedicated, permanently locked OS thread so all goroutines run in the implicit MTA.
+
+**Why the scan does not use the library (0.6.41):** `Adapter.Scan` frees its watcher when Windows ends the scan, and `StopScan` reads the same field without synchronisation. A stop at that moment calls into freed memory (`Exception 0xc0000005` in `BluetoothLEAdvertisementWatcher.Stop`), which no Go code can recover from. It stopped the release build of 0.6.40 on a runner without Bluetooth, and `TestLiveScanStopsAtAnyMoment` crashed the old code in 3 of 3 runs with the adapter switched off. In MeshBridge one goroutine owns the watcher: it stops it once and frees it only after Windows has answered. A caller waits at most 5 seconds for that. v0.17.0 is the latest version of the library, so there is no fixed one to move to.
 
 **Alternatives considered** (repository activity checked via the GitHub API on 2026-12-10):
 - `github.com/go-ble/ble` – Linux HCI and macOS backends, no Windows backend; last push 2024-03.
 - `github.com/muka/go-bluetooth` – Linux BlueZ D-Bus only; repository archived.
 - `github.com/paypal/gatt` – Linux/macOS, peripheral-oriented; last push 2022-08.
-- Direct `winrt-go` bindings – the same dependency tinygo uses, without its scan/connect/GATT layer; more code to own for no gain.
+- Direct `winrt-go` bindings for everything – the same dependency tinygo uses, without its connect/GATT layer; more code to own for no gain. Since 0.6.41 they are used for the scan only.
 - Web Bluetooth inside the Wails/WebView2 shell – keeps GATT in a webview with the browser-lease timing problems; not pursued (WebView2 device-chooser support not evaluated).
 
 tinygo-org/bluetooth was last pushed 2026-12-08 (maintained).
@@ -114,8 +116,8 @@ The loopback web UI uses Web Bluetooth on a compatible browser; the browser pick
 
 ## Evidence and remaining hardware validation
 
-Evidence for this change: `docs/evidence/0.6.21-ble/` (unit tests with a fake GATT backend for every failure mode, and the live adapter scan/cancel test `MESHBRIDGE_BLE_LIVE=1 go test -run TestLiveAdapterScanAndCancel ./internal/transport/`, which reports counts only).
+Evidence for this change: `docs/evidence/0.6.21-ble/` (unit tests with a fake GATT backend for every failure mode, and the live adapter scan/cancel test `MESHBRIDGE_BLE_LIVE=1 go test -run TestLiveAdapterScanAndCancel ./internal/transport/`, which reports counts only). `TestLiveScanStopsAtAnyMoment` (0.6.41) needs no adapter and runs in CI on Windows.
 
-Not yet validated (gate `ble-hardware`, needs physical radios): pairing/PIN on both firmwares, real GATT discovery and property sets, full Meshtastic config sync over the FromNum drain, MeshCore contact/message sync, payloads at the bounds (MeshCore ESP32 MTU 176 limits values to 173 bytes), firmware duplicate-ToRadio drop with repeated heartbeats, disconnect during write, radio reset, adapter off/on during a session, two radios at once, reconnect and isolation, and Windows' behaviour when an unpaired PIN radio is accessed.
+Not yet validated (gate `ble-hardware`, needs physical radios): finding a radio with the scan of 0.6.41, pairing/PIN on both firmwares, real GATT discovery and property sets, full Meshtastic config sync over the FromNum drain, MeshCore contact/message sync, payloads at the bounds (MeshCore ESP32 MTU 176 limits values to 173 bytes), firmware duplicate-ToRadio drop with repeated heartbeats, disconnect during write, radio reset, adapter off/on during a session, two radios at once, reconnect and isolation, and Windows' behaviour when an unpaired PIN radio is accessed.
 
 References: Meshtastic client API https://meshtastic.org/docs/development/device/client-api/ ; MeshCore companion protocol https://github.com/meshcore-dev/MeshCore/blob/main/docs/companion_protocol.md ; Web Bluetooth https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API .

@@ -10,6 +10,7 @@ import {
 } from '../../config/catalog/layout.ts';
 import { catalogEntry, describeField } from '../../config/catalog/present.ts';
 import { sectionOfSettings, type CoreSettings } from '../../config/units/meshcore.ts';
+import type { Question } from '../../state/confirmation.ts';
 
 export type RestoreChange = { label: string; current: string; next: string };
 export type RestoreSection = {
@@ -181,10 +182,13 @@ export function meshcoreRestore(preview: RestorePreview): RestorePlan {
 }
 
 /** The question asked before a section is restored. */
-export const restoreQuestion = (s: RestoreSection, radio: string) =>
-  [
-    `Restore ${s.title} on ${radio}?`,
-    ...s.changes.map((c) => `${c.label}: ${c.current} → ${c.next}`),
-    ...s.secrets.map((label) => `${label}: replaced (not shown)`),
-    ...s.warnings,
-  ].join('\n');
+export const restoreQuestion = (s: RestoreSection, radio: string): Question => ({
+  title: `Restore ${s.title}?`,
+  text: ['The values of the backup replace those on the radio.', ...s.warnings].join(' '),
+  facts: [
+    ['Radio', radio],
+    ...s.changes.map((c): [string, string] => [c.label, `${c.current} → ${c.next}`]),
+    ...s.secrets.map((label): [string, string] => [label, 'Replaced (not shown)']),
+  ],
+  confirm: 'Restore',
+});

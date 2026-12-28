@@ -55,8 +55,8 @@ test('Go to lists every page with its location and shortcut', () => {
   assert.deepEqual(calls, ['page nodes']);
 });
 
-test('Radios offers every other session and waits while another action runs', () => {
-  let { commands, calls } = sources();
+test('Radios offers every other session', () => {
+  const { commands, calls } = sources();
   const radios = commands.filter((c) => c.group === 'Radios');
   assert.deepEqual(
     radios.map((c) => [c.label, c.location, c.disabledReason]),
@@ -64,8 +64,6 @@ test('Radios offers every other session and waits while another action runs', ()
   );
   radios[0].run();
   assert.deepEqual(calls, ['radio radio-2']);
-  ({ commands } = sources({ busyReason: 'Another action is running' }));
-  assert.equal(commands.find((c) => c.id === 'radio:radio-2')?.disabledReason, 'Another action is running');
 });
 
 test('Actions add a radio, set the theme and toggle notifications', () => {

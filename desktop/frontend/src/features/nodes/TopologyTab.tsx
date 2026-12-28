@@ -88,7 +88,12 @@ export function TopologyTab({
         return `${name(chosen)} answered after ${(r.durationMs / 1000).toFixed(1)} s.`;
       },
       {
-        question: `Send a traceroute to ${name(chosen)}? This transmits on RF and asks every relaying node to report.`,
+        question: {
+          title: `Send a traceroute to ${name(chosen)}?`,
+          text: 'It is sent by radio, and every node that passes it on reports back.',
+          facts: [['Radio', radio]],
+          confirm: 'Send',
+        },
         seconds: 60,
       },
     );
@@ -142,7 +147,7 @@ export function TopologyTab({
           />
         )}
       </div>
-      <section className="nodes__side" aria-labelledby="traceroute-title">
+      <section className="nodes__side nodes__side--boxed mb-surface" aria-labelledby="traceroute-title">
         <h2 id="traceroute-title">
           Traceroute{' '}
           <InfoButton label="traceroutes">

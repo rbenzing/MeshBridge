@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { message } from '../bridge/api';
-import { useMounted } from '../ui';
+import { useMounted } from '../state/useMounted';
 import { useStore } from '../state/store';
 import {
   draftKey,

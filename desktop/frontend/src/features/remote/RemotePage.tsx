@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { api } from '../../bridge/api';
 import { remoteError } from '../../bridge/errors';
 import { remoteRoles, type Core, type Protocol, type RemoteSession } from '../../bridge/types';
-import { useLongOp } from '../../ui';
+import { useLongOp } from '../../state/useLongOp';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';

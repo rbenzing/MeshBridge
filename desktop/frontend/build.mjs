@@ -11,7 +11,7 @@ const common = {
   logLevel: 'warning',
 };
 const production = { 'process.env.NODE_ENV': '"production"' };
-// style.css = design tokens + base layer (+ the pre-redesign view rules until those views are removed).
+// style.css = design tokens + base layer.
 const styleSheet = async (files) => (await Promise.all(files.map((f) => readFile(f, 'utf8')))).join('\n');
 
 // --gallery: the development-only component gallery (src/gallery) into dist-gallery/. It is a separate output
@@ -39,7 +39,7 @@ await rm('dist', { recursive: true, force: true });
 await mkdir('dist');
 await build({ ...common, entryPoints: ['src/main.tsx'], outfile: 'dist/app.js', define: production });
 await build({ ...common, format: 'iife', entryPoints: ['src/theme-boot.ts'], outfile: 'dist/theme-boot.js' });
-await writeFile('dist/style.css', await styleSheet(['src/styles/tokens.css', 'src/styles/base.css', 'src/style.css']));
+await writeFile('dist/style.css', await styleSheet(['src/styles/tokens.css', 'src/styles/base.css']));
 await copyFile('index.html', 'dist/index.html');
 await copyFile('../icon/icon-small.svg', 'dist/icon.svg');
 await copyFile(worker, 'dist/maplibre-gl-worker.js');

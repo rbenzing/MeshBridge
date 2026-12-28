@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, message } from '../../bridge/api';
 import type { BleScanResult, BleScanStatus } from '../../bridge/types';
-import { useMounted } from '../../ui';
+import { useMounted } from '../../state/useMounted';
 import { Button } from '../../ui/Button';
 import { InfoButton } from '../../ui/InfoButton';
 import { Progress } from '../../ui/Progress';

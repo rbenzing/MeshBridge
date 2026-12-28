@@ -47,6 +47,21 @@ textarea {
   color: inherit;
   letter-spacing: inherit;
 }
+/* A button without a component of its own is a quiet one: it has no box until the pointer is on it. The hover rule is as
+   weak as a class, so that every component that sets a background keeps it. */
+button {
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+:where(button):hover {
+  background: var(--color-bg-hover);
+}
+summary {
+  cursor: pointer;
+}
 code,
 kbd,
 pre,
@@ -66,6 +81,16 @@ a:hover {
 :focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+/* The box of a section that is not a Panel. */
+.mb-surface {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-panel);
+}
+.muted {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
 }
 [hidden] {
   display: none !important;

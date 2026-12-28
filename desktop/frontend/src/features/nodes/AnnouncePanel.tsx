@@ -3,7 +3,7 @@ import { plainCoreRefusal } from '../../bridge/errors';
 import { save } from '../../bridge/native';
 import { advertWarning } from '../../config/impact';
 import { coreRequest } from '../../config/model';
-import { useLongOp } from '../../ui';
+import { useLongOp } from '../../state/useLongOp';
 import { Button } from '../../ui/Button';
 import { InfoButton } from '../../ui/InfoButton';
 import { Panel } from '../../ui/Panel';
@@ -31,7 +31,15 @@ export function AnnouncePanel({
         await coreRequest(radio)('meshcore/advert', { identity, flood, confirm: true });
         setResult(`Sent to ${flood ? 'the whole mesh' : 'radios nearby'}. The radio cannot tell who received it.`);
       },
-      `Transmit an announcement of this radio to ${flood ? 'the whole mesh? Repeaters pass it on.' : 'the radios in direct range?'} ${advertWarning}`,
+      {
+        title: 'Announce this radio?',
+        text: advertWarning,
+        facts: [
+          ['Radio', radio],
+          ['Sent to', flood ? 'The whole mesh; repeaters pass it on' : 'Radios in direct range'],
+        ],
+        confirm: 'Announce',
+      },
     );
   const exportCard = () =>
     void op.start('Saving the contact card', async () => {

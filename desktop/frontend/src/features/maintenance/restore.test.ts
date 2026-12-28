@@ -54,9 +54,18 @@ test('Meshtastic differences use the words of the Configuration page', () => {
   assert.deepEqual(p.sections[0].changes[0], { label: 'Hop limit', current: '2', next: '3' });
   assert.deepEqual([p.sections[0].changes[1].current, p.sections[0].changes[1].next], ['Off', 'On']);
   const question = restoreQuestion(p.sections[0], 'default');
-  for (const text of ['Restore LoRa radio on default?', 'Hop limit: 2 → 3', 'The radio restarts because of Hop limit'])
-    assert.ok(question.includes(text), text);
-  assert.match(restoreQuestion(p.sections[1], 'default'), /: replaced \(not shown\)/);
+  assert.equal(question.title, 'Restore LoRa radio?');
+  assert.match(question.text, /The radio restarts because of Hop limit/);
+  assert.deepEqual(question.facts, [
+    ['Radio', 'default'],
+    ['Hop limit', '2 → 3'],
+    ['Transmit', 'Off → On'],
+  ]);
+  const secret = restoreQuestion(p.sections[1], 'default').facts ?? [];
+  assert.deepEqual(
+    secret.map(([, value]) => value),
+    ['default', 'Replaced (not shown)'],
+  );
 });
 
 test('Skipped Meshtastic settings say why, and unknown fields are only counted', () => {

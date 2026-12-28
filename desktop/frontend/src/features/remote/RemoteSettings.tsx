@@ -1,7 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { api } from '../../bridge/api';
 import type { RemoteSetting, RemoteValue } from '../../bridge/types';
-import { strandRiskWarning } from '../../config/impact';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { Field, type ControlLink } from '../../ui/Field';
@@ -63,8 +62,25 @@ export function RemoteSettings({ target, role, locked }: { target: RemoteTarget;
           `“${label}” is now ${remoteValue(v.name, v.value)}, checked on the node.${v.pending ? ' It takes effect when the node restarts.' : ''}`,
         );
       },
-      `Change “${label}” of ${name} from ${remoteValue(spec.name, expected)} to ${remoteValue(spec.name, value)}?`,
-      ...(strand ? [strandRiskWarning(`“${label}”`, name)] : []),
+      {
+        title: `Change “${label}”?`,
+        text: strand
+          ? 'If the new value does not fit the mesh, nobody can reach the node by radio any more.'
+          : 'The new value is sent by radio and checked on the node.',
+        facts: [
+          ['Node', name],
+          ['Now', remoteValue(spec.name, expected)],
+          ['New', remoteValue(spec.name, value)],
+        ],
+        confirm: 'Change',
+        typed: strand
+          ? {
+              identifier: body.key.slice(0, 8),
+              warning: 'This can cut the node off',
+              consequences: ['Someone then has to go there and set it up again.', 'Go on only if you can do that.'],
+            }
+          : undefined,
+      },
     );
   };
   const problem = current && value !== current.value ? valueProblem(spec, value) : '';

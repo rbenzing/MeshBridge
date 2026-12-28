@@ -19,8 +19,6 @@ export type CommandSources = {
   pages: readonly PageInfo[];
   radios: Radio[];
   active: string;
-  /** Set while another action runs; switching radio and app actions wait for it. */
-  busyReason?: string;
   notifications?: { enabled: boolean };
   /** Opens a setting of the selected radio by its catalog path. */
   onSetting: (path: string) => void;
@@ -64,7 +62,6 @@ export function buildCommands(s: CommandSources): Command[] {
       label: `Switch to ${r.id}`,
       icon: 'radio',
       location: radioSummary(r),
-      disabledReason: s.busyReason,
       run: () => s.onRadio(r.id),
     }));
   const actions: Command[] = [
@@ -99,7 +96,7 @@ export function buildCommands(s: CommandSources): Command[] {
       group: 'Actions',
       label: s.notifications?.enabled ? 'Turn native notifications off' : 'Turn native notifications on',
       aliases: ['notifications'],
-      disabledReason: s.busyReason ?? (s.notifications ? undefined : 'Notification settings are not loaded yet'),
+      disabledReason: s.notifications ? undefined : 'Notification settings are not loaded yet',
       run: s.onNotifications,
     },
   ];

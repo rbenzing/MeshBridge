@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { api, message } from '../../bridge/api';
 import type { Link, MapPackage, ObservedNode } from '../../observe/contract';
-import { usePoll } from '../../ui';
+import { usePoll } from '../../state/usePoll';
 
 /** Reads again and again while the page is open, and at once after a change; an older answer never replaces a newer one. */
 function useRepeated<T>(read: () => Promise<T>, ms: number) {

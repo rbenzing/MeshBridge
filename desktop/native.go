@@ -27,10 +27,7 @@ func systemDialogs() nativeDialogs {
 	return nativeDialogs{save: wruntime.SaveFileDialog, open: wruntime.OpenFileDialog, message: wruntime.MessageDialog}
 }
 
-const (
-	maxBackupFile     = 64 << 10
-	maxConfirmMessage = 2048
-)
+const maxBackupFile = 64 << 10
 
 // Export only writes a new file selected through a native save dialog. The
 // renderer cannot specify a destination path or overwrite a file silently.
@@ -161,23 +158,6 @@ func readBackupBundle(path string) (string, error) {
 		return "", errors.New("invalid backup file")
 	}
 	return bundle, nil
-}
-
-// Confirm shows a native Yes/No prompt (default No) and reports whether the
-// user chose Yes. The message is rendered by Windows as plain text.
-func (d *Desktop) Confirm(message string) (bool, error) {
-	if message == "" || len(message) > maxConfirmMessage || !utf8.ValidString(message) {
-		return false, errors.New("invalid confirmation message")
-	}
-	ctx, err := d.window()
-	if err != nil {
-		return false, err
-	}
-	answer, err := d.dialogs.message(ctx, wruntime.MessageDialogOptions{Type: wruntime.QuestionDialog, Title: "MeshBridge: confirm", Message: message, DefaultButton: "No"})
-	if err != nil {
-		return false, err
-	}
-	return answer == "Yes", nil
 }
 
 // SetUnreadTitle mirrors the browser host's unread count in the native title bar.

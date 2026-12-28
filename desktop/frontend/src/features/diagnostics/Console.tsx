@@ -3,73 +3,103 @@ import { clearIfUnchanged } from '../../app/composer';
 import { api } from '../../bridge/api';
 import { save } from '../../bridge/native';
 import type { Log } from '../../bridge/types';
-import { Check, Field, Status, type Run } from '../../ui';
+import { useLongOp } from '../../state/useLongOp';
+import { Banner } from '../../ui/Banner';
+import { Button } from '../../ui/Button';
+import { Checkbox } from '../../ui/Checkbox';
+import { Field } from '../../ui/Field';
+import { Panel } from '../../ui/Panel';
+import { TextArea } from '../../ui/TextArea';
+import { waitReason } from '../ActionStatus';
+import './diagnostics.css';
 
 /** Everything the session sent and received, and an input that only a raw session accepts. */
 export function Console({
   radio,
   logs,
   clear,
-  enabled,
-  run,
-  busy,
+  readOnly,
 }: {
   radio: string;
   logs: Log[];
   clear: () => void;
-  enabled: boolean;
-  run: Run;
-  busy: boolean;
+  /** Why nothing can be sent, when that is so. */
+  readOnly?: string;
 }) {
+  const op = useLongOp({ radio }),
+    wait = waitReason(op);
   const [hex, setHex] = useState(false),
     [hexSend, setHexSend] = useState(false),
     [newline, setNewline] = useState(false),
     [text, setText] = useState(''),
-    [status, setStatus] = useState('');
-  const ref = useRef<HTMLPreElement>(null);
+    [result, setResult] = useState('');
+  const view = useRef<HTMLPreElement>(null);
   const output = logs.map((l) => `${l.time} [${l.kind.toUpperCase()}] ${hex && l.hex ? l.hex : l.text}`).join('\n');
   useEffect(() => {
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+    if (view.current) view.current.scrollTop = view.current.scrollHeight;
   }, [output]);
+  const exportLog = () => {
+    setResult('');
+    void op.start('Exporting the console log', async () =>
+      setResult((await save('console', output)) ? 'The console log was exported.' : 'Nothing was exported.'),
+    );
+  };
+  const send = () => {
+    setResult('');
+    void op.start('Sending from the console', async () => {
+      await api('send', radio, { text: text + (newline ? (hexSend ? ' 0a' : '\n') : ''), hex: hexSend });
+      setText(clearIfUnchanged(text));
+    });
+  };
   return (
-    <section aria-labelledby="console-title">
-      <h2 id="console-title">Raw console</h2>
-      <div className="toolbar">
-        <Check label="Hex view" value={hex} onChange={setHex} />
-        <button onClick={clear}>Clear view</button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              setStatus('');
-              setStatus((await save('console', output)) ? 'Console log exported' : 'Export cancelled');
-            })
-          }
+    <Panel
+      title="Raw console"
+      actions={
+        <>
+          <Checkbox label="Hex view" checked={hex} onChange={setHex} />
+          <Button size="sm" onClick={clear}>
+            Clear view
+          </Button>
+          <Button size="sm" disabledReason={wait} onClick={exportLog}>
+            Export log…
+          </Button>
+        </>
+      }
+    >
+      <div className="feature-body">
+        <pre ref={view} tabIndex={0} role="log" aria-label="Radio console" className="console__log">
+          {output}
+        </pre>
+        {op.error && (
+          <Banner variant="error" raised inline title="That did not work">
+            {op.error}
+          </Banner>
+        )}
+        <p role="status" className="feature-result">
+          {result}
+        </p>
+        <form
+          className="feature-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
         >
-          Export log
-        </button>
+          <Field label="Input">
+            {(link) => (
+              <TextArea id={link.id} describedBy={link.describedBy} maxLength={4096} value={text} onChange={setText} />
+            )}
+          </Field>
+          <div className="feature-actions">
+            <Button type="submit" variant="primary" disabledReason={readOnly ?? wait}>
+              Send
+            </Button>
+            <Checkbox label="Hex input" checked={hexSend} onChange={setHexSend} />
+            <Checkbox label="Append LF" checked={newline} onChange={setNewline} />
+          </div>
+          {readOnly && <p className="feature-note">{readOnly}</p>}
+        </form>
       </div>
-      <Status>{status}</Status>
-      <pre ref={ref} tabIndex={0} role="log" aria-label="Radio console">
-        {output}
-      </pre>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const sent = text;
-          run(async () => {
-            await api('send', radio, { text: sent + (newline ? (hexSend ? ' 0a' : '\n') : ''), hex: hexSend });
-            setText(clearIfUnchanged(sent));
-          });
-        }}
-      >
-        <Field label="Input">
-          <textarea rows={3} maxLength={4096} value={text} onChange={(e) => setText(e.target.value)} />
-        </Field>
-        <Check label="Hex input" value={hexSend} onChange={setHexSend} />
-        <Check label="Append LF" value={newline} onChange={setNewline} />
-        <button disabled={busy || !enabled}>Send</button>
-      </form>
-    </section>
+    </Panel>
   );
 }

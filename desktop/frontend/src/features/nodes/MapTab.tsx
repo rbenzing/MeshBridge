@@ -200,7 +200,7 @@ function Selection({
   if (!chosen.length)
     return <p className="feature-note">Select a node to see where it has been, or two to measure the distance.</p>;
   return (
-    <section className="nodes__selection" aria-label="Selected">
+    <section className="nodes__selection mb-surface" aria-label="Selected">
       {chosen.map((n) => (
         <div key={n.node} className="nodes__chosen">
           <strong>{nodeName(n)}</strong>

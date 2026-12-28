@@ -4,7 +4,7 @@ import { api } from '../../bridge/api';
 import type { ConversationList, RecordItem } from '../../bridge/types';
 import { coreRequest } from '../../config/model';
 import { utf8Bytes } from '../../config/validate';
-import type { useLongOp } from '../../ui';
+import type { LongOp } from '../../state/useLongOp';
 import { Button } from '../../ui/Button';
 import { InfoButton } from '../../ui/InfoButton';
 import { Select } from '../../ui/Select';
@@ -45,7 +45,7 @@ export function Composer({
   /** Ready to type when the conversation was opened to write. */
   focus: boolean;
   onSent: () => Promise<void>;
-  op: ReturnType<typeof useLongOp>;
+  op: LongOp;
 }) {
   const field = useRef<HTMLInputElement>(null),
     [chosenChannel, setChosenChannel] = useState<number>();

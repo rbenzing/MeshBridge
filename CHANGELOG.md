@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.39: Questions inside the app (UX redesign S8)
+- **No more Windows message boxes before an action:** sending, deleting and changing a radio ask in a dialog of the app, in its theme. It says what happens in one sentence and lists the radio, the node or the old and new value. Cancel is selected, so Enter and Escape change nothing.
+- **Remote settings that can cut a node off** need the first eight characters of its key typed, so they cannot be confirmed by habit.
+- **Quitting with unfinished work** still asks in a Windows dialog.
+- **Problems that belong to no page** (settings that could not be read, a choice that was not saved) appear as a banner with a plain title. The original error text is under "Technical details", and the banner goes away when the same thing works again.
+- **Raw console** uses the same fields, buttons and messages as the other pages. Its errors appear beside it.
+- **Code:** the old interface files (`ui.tsx`, `api.ts`, `style.css`) and the binding `Confirm` are gone; `main.tsx` only starts the app. `state/confirmation.ts` holds the question, `state/useLongOp.ts` the action behind it.
+- **Tests:** 278 frontend tests. The browser suites and the native smoke answer the questions with their buttons, with Yes and No. A Go test about secrets failed now and then because a random device ID contained its test PIN by chance; it no longer does. The script for the Windows file dialogs works with the redesigned pages again.
+- **Gates:** none changed.
+
 ## 0.6.38: Several offline maps as one
 - **All maps together:** with more than one offline map, the map shows them as one. A coarse map of the country is visible when zoomed out; a detailed map of your area takes over at the zoom where the coarse one has no more detail. Any single map can still be chosen.
 - **Smaller map files:** one large detailed file is no longer needed. A map of the lower 48 states up to zoom 9 and one of Florida up to zoom 14 take about 775 MB together, instead of 3 GB. `docs/MAPS-TOPOLOGY.md` has the commands.

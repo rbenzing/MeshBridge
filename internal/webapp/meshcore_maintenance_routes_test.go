@@ -29,7 +29,7 @@ func TestMeshCoreMaintenanceNeverEchoesSecrets(t *testing.T) {
 	a := newSecretAudit(t, srv.m)
 	a.h = srv.h
 	const pin, pass = "735193", "CANARY-identity-passphrase"
-	a.secrets = append(a.secrets, pin, pass, "sim-admin")
+	a.secrets = append(append(a.secrets, pass, "sim-admin"), encodings([]byte(pin))...)
 	id := srv.m.Snapshot(0).MeshCore.Self.Key
 	a.fail("POST", "meshcore/device-pin", jsonString(map[string]any{"identity": id, "pin": pin}))                                        // no confirm
 	a.fail("POST", "meshcore/device-pin", jsonString(map[string]any{"identity": id, "pin": pin + "9", "confirm": true}))                 // invalid

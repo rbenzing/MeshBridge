@@ -25,8 +25,6 @@ export type GeneralSettings = {
   /** Unknown until it was read once. */
   notifications?: { enabled: boolean; lastError?: string };
   onNotifications: () => void;
-  /** Set while another action runs. */
-  busyReason?: string;
 };
 type SettingsPageProps = GeneralSettings & {
   tab: SettingsTab;
@@ -89,15 +87,7 @@ const startPages: { value: StartPage; label: string }[] = [
 ];
 
 /** Each choice is used at once; there is nothing to apply. */
-function GeneralTab({
-  theme,
-  onTheme,
-  startPage,
-  onStartPage,
-  notifications,
-  onNotifications,
-  busyReason,
-}: GeneralSettings) {
+function GeneralTab({ theme, onTheme, startPage, onStartPage, notifications, onNotifications }: GeneralSettings) {
   return (
     <>
       {notifications?.lastError && (
@@ -144,7 +134,7 @@ function GeneralTab({
               describedBy={describedBy}
               checked={!!notifications?.enabled}
               onChange={onNotifications}
-              disabledReason={disabledReason ?? busyReason}
+              disabledReason={disabledReason}
             />
           )}
         />

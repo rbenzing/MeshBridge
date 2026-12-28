@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message } from '../../bridge/api';
 import type { ConversationList, State } from '../../bridge/types';
-import { useLongOp, usePoll } from '../../ui';
+import { useLongOp, type LongOp } from '../../state/useLongOp';
+import { usePoll } from '../../state/usePoll';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
@@ -68,7 +69,7 @@ function MessagesView({
   setText: (conversation: string, change: (text: string) => string) => void;
   earlier: boolean;
   setEarlier: (on: boolean) => void;
-  op: ReturnType<typeof useLongOp>;
+  op: LongOp;
 }) {
   const [list, setList] = useState<ConversationList>(),
     [error, setError] = useState(''),

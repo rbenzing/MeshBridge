@@ -57,9 +57,10 @@ export function passphraseProblem(passphrase: string): string | undefined {
       : undefined;
 }
 
-/** Fragments of the backend's texts (internal/vault, internal/radios) with what they mean for the person. */
+/** Fragments of the backend's texts (internal/vault, internal/radios, desktop/native.go) with what they mean for the person. */
 export const backupProblems: [fragment: string, plain: string][] = [
   ['settings backup authentication failed', 'The passphrase is wrong, or the file is damaged.'],
+  ['invalid backup file', 'This file is not a MeshBridge settings backup.'],
   ['invalid settings bundle', 'This file is not a MeshBridge settings backup.'],
   ['settings bundle too large', 'This file is not a MeshBridge settings backup.'],
   ['settings backup format', 'This backup was made for the other firmware or by another version of MeshBridge.'],

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  observationProblem,
   isUnverified,
   isStale,
   needsKey,
@@ -271,4 +272,27 @@ test('a message whose sending failed for an unknown reason may have been sent', 
   assert.match(p.title, /may not have been sent/);
   assert.equal(p.detail, error);
   assert.equal(messageProblem('odd').detail, 'odd');
+});
+
+test('observationProblem explains maps, traceroutes and exports', () => {
+  const known: [string, RegExp][] = [
+    ['maps: invalid PMTiles archive: bad magic', /not a map file/],
+    ['maps: import source is not a regular file', /not a map file/],
+    ['maps: unsupported PMTiles archive: tile type', /cannot be shown/],
+    ['maps: store limit exceeded', /no room/],
+    ['traceroute rate limit: wait 30 s between traceroutes on one radio', /wait a moment/],
+    ['a traceroute is already running on this radio', /still running/],
+    ['traceroute timed out without a reply (the node may be unreachable)', /Nobody answered/],
+    ['no stored path to this repeater (it is reached by flood); nothing to trace', /cannot be traced/],
+    ['MeshCore trace needs a repeater: only repeaters forward trace packets', /cannot be traced/],
+    ['node must be a saved MeshCore contact (full public key)', /cannot be traced/],
+    ['identity does not match the connected radio; refresh', /Another radio/],
+    ['export exceeds 8 MiB; narrow the time window or choose one node', /too much for one file/],
+  ];
+  for (const [error, title] of known) {
+    const p = observationProblem(error);
+    assert.match(p.title, title, error);
+    assert.equal(p.detail, undefined, error);
+  }
+  assert.equal(observationProblem('odd').detail, 'odd');
 });

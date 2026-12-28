@@ -1,0 +1,199 @@
+/* Nodes & map (docs/ux/03 §4.5). A table, the map and a drawing fill the page and scroll on their own. */
+.nodes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* The colours of the shared map and drawings (observe/observe.css). */
+  --obs-accent: var(--color-accent);
+  --obs-on-accent: var(--color-on-accent);
+  --obs-stale: var(--color-marker-stale);
+  --obs-border: var(--color-border-subtle);
+  --obs-border-strong: var(--color-border-control);
+  --obs-text: var(--color-text);
+  --obs-muted: var(--color-text-secondary);
+  --obs-path: var(--color-warning);
+  --obs-canvas: transparent;
+  --obs-node: var(--color-bg-selected);
+  --obs-focus: var(--color-focus);
+}
+.nodes[data-fill] {
+  flex: 1 1 0;
+  min-height: 380px;
+}
+.nodes__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.nodes[data-fill] > .nodes__panel {
+  flex: 1;
+  min-height: 0;
+}
+.nodes[data-fill] > .nodes__panel > .mb-table-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.nodes__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.nodes__tools > [role='status'] {
+  align-self: center;
+}
+.nodes__link {
+  min-height: var(--target-min);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-align: left;
+}
+.nodes__link:hover {
+  text-decoration: underline;
+}
+
+.nodes__split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-height: 0;
+}
+@media (max-width: 1099px) {
+  .nodes__split {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+}
+.nodes__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+.nodes__main > .mb-table-wrap {
+  min-height: 0;
+}
+.nodes__main p {
+  margin: 0;
+}
+.nodes__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+}
+.nodes__side h2,
+.nodes__side h3,
+.nodes__side p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+.nodes__side h3 {
+  font-size: var(--text-md);
+}
+.nodes__side .feature-list > li,
+.mb-slideout .feature-list > li {
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.nodes__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nodes__pick {
+  width: 100%;
+  border-color: transparent;
+  background: none;
+  font-weight: var(--weight-regular);
+  text-align: left;
+}
+.nodes__pick[aria-pressed='true'] {
+  background: var(--color-bg-selected);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.nodes__selection {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+}
+.nodes__chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.nodes__chosen > strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nodes .obs-map-canvas {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border-radius: var(--radius-md);
+}
+.nodes .obs-marker.obs-unknown {
+  background: var(--color-marker-unknown);
+  color: var(--color-on-marker-unknown);
+}
+.nodes .obs-marker.obs-stale {
+  color: var(--color-on-marker-stale);
+}
+.nodes__attribution {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.nodes__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.nodes__line::before {
+  content: '';
+  display: inline-block;
+  width: 24px;
+  margin-right: var(--space-2);
+  border-top: 2px solid var(--color-accent);
+  vertical-align: middle;
+}
+.nodes__line--path::before {
+  border-top-style: dashed;
+  border-top-color: var(--color-warning);
+}
+.nodes__graph,
+.nodes__chart {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-panel);
+}
+.nodes__graph > svg,
+.nodes__chart > svg {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+.nodes__limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}

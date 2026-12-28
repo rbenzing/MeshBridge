@@ -107,6 +107,8 @@ imports from the new locations.
 
 ### 2.3 The shared observe module
 
+> Built differently in 0.6.33: no `ObserveSession` and no per-view mounts. See the WP-3 note at the end of §13.
+
 `observe/index.ts` today mounts all five observation views with its own tablist. The desktop shell needs the
 views separately (Map, Topology and Telemetry tabs; Export slide-out; retention, deletion and map packages in
 Settings › Maps & data). Change, owned by WP-3:
@@ -601,5 +603,20 @@ text field may do; `thread.ts` how polled and older pages become one thread. `hi
 Deviations from 03 §4.4 and 04 §5.26: delivery states are shown in words (`deliveryText`), not as the backend's labels;
 messages above the last one seen count as read, not only those in sight; "All messages" has no text field, and a
 recipient is chosen under "New message", which opens the conversation. A MeshCore public key cannot be typed in, because
-the radio refuses anyone who is not a contact. Below 1024 px the list stays beside the thread. Open in S6: the rest of
-WP-3, Activity, Settings and Help of WP-8, and WP-9.
+the radio refuses anyone who is not a contact. Below 1024 px the list stays beside the thread.
+
+S6 continues with WP-3 (0.6.33): the rest of `features/nodes`. Deviation from §2.3 and D7: the desktop does not mount the
+views of the shared module. Each of them would have needed a second layout, other words and other controls, so
+`features/nodes` has React views and shares what must not differ: `contract.ts`, `geo.ts`, `map.ts` (`MapView`) and
+`draw.ts` (the two SVG drawings, which get their words from the caller). `mountObserve` serves the browser host only; its
+checks are unchanged. Points that are easy to miss:
+- `NodesPage` stays while another page is open and keeps the running action, because a traceroute can take a minute;
+  `NodesView` does all reading and exists only while the page is shown.
+- `observations.ts` holds the names, the order, the filter and all wording. A hop without a measured value must never read
+  as a radio link.
+- `observe.css` takes its colours from `--obs-*` variables that `nodes.css` sets; the browser host uses the fallbacks.
+Deviations from 03 §4.5: no Refresh, the page reads by itself; search and filter exist on Nodes and Map only; the
+Telemetry tab is called "Readings", and its list shows the newest 500; the details have no sparkline; for MeshCore only
+repeaters that can be traced are offered; the earlier answers replace a separate traceroute result; a row opens by its
+name. "Maps & data" is a tab here until the Settings page exists. The confirmations stay native until S8. Open in S6:
+Activity, Settings and Help of WP-8, and WP-9.

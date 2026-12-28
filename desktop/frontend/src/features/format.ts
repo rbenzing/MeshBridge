@@ -21,7 +21,7 @@ export function duration(seconds: number): string {
 }
 
 /** Label and unit of every reading the backend decodes (internal/protocol/meshcore/telemetry.go lppTypes). */
-const readings: Record<string, [label: string, unit?: string]> = {
+export const readings: Record<string, [label: string, unit?: string]> = {
   digitalInput: ['Digital input'],
   digitalOutput: ['Digital output'],
   analogInput: ['Analog input'],

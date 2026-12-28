@@ -163,13 +163,14 @@ from production) that carries the companion stream over the existing browser-Blu
 - QA D2 fixed: composer validation errors stay in the alert region until the user edits the composer or a send
   succeeds (browser `#historyError`; React composer alert).
 
-## 0.7 maps-topology views (shared module, real backend)
+## 0.7 maps-topology views (shared rules and drawings, real backend)
 
-The map, node list, topology, telemetry, export and privacy views are written once in
-`desktop/frontend/src/observe/` (framework-free TypeScript) and used by both front ends: the desktop imports them
-from source (page "Nodes & map"); the browser host loads the emitted bundle `internal/webapp/ui/observe.js` +
-`observe.css` through `observe-host.js`. Parity between the two front ends is therefore structural. The two host
-adapters differ only where the platforms differ:
+Both front ends offer the same functions: map, node list, topology, telemetry, export, retention and deletion. Since
+0.6.33 the desktop has React views of its own (`features/nodes`, page "Nodes & map"); the browser host keeps the views
+of `observe/index.ts`, loaded as the emitted bundle `internal/webapp/ui/observe.js` + `observe.css` through
+`observe-host.js`. The API contract, geometry, map and SVG drawings (`contract.ts`, `geo.ts`, `map.ts`, `draw.ts` in
+`desktop/frontend/src/observe/`, framework-free TypeScript) are shared; that both offer the same is checked by
+`test/observe_ui_smoke.py`, not given by the structure. The platforms differ here:
 
 | | Desktop (Wails) | Browser host |
 |---|---|---|
@@ -187,9 +188,9 @@ adapters differ only where the platforms differ:
   tile rendering (any other origin, CSP violation or page error fails the test; the browser tile requests carry the
   token); markers only for valid positions, reduced precision marked; the simulator's dateline track as one segment
   and the great-circle distance; confirmed neighbour links; Meshtastic traceroute and history; route-path links of
-  the remote-node MeshCore simulator (`desktop/cmd/remotesim`, test-only build tag) drawn dashed as "path, not
-  adjacency"; MeshCore trace refused for a chat contact with the server's reason and run to a saved repeater with
-  hash-labelled hops; telemetry gaps from real reconnects (chart breaks and a gap row); export location opt-in,
+  the remote-node MeshCore simulator (`desktop/cmd/remotesim`, test-only build tag) drawn dashed and never as a
+  direct link; MeshCore trace refused for a chat contact with the server's reason (browser host) or not offered for it
+  (desktop) and run to a saved repeater with hash-labelled hops; telemetry gaps from real reconnects (chart breaks and a gap row); export location opt-in,
   refused positions export without it and no KML telemetry; retention and delete; multi-radio separation; axe on
   each view; render timings. Evidence: `evidence/0.7-ui-real-backend/`.
 - Native WebView2 smoke (`build-windows.ps1 -NativeSmoke`): the same flows through the real React UI, Wails binding,

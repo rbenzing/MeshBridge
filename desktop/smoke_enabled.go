@@ -357,7 +357,7 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 	prompts := strings.Join(s.prompts, "\n")
 	s.mu.Unlock()
 	for _, want := range []string{"Remove the radio “fourth”", "Set the radio clock", "Restore LoRa radio on", "Restore Name on", "as a contact on this radio", "Transmit", "Include every channel key", "location sharing", "Reset the stored route", "Change “Advert interval, nearby” of Sim repeater", "Restore Tuning on",
-		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Apply these retention settings now", "Delete all stored observations of Distant node",
+		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Use these limits for all radios", "Delete everything that is stored about Distant node",
 		smokeCloseGuard + "\n\nQuit anyway?"} {
 		if !strings.Contains(prompts, want) {
 			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)

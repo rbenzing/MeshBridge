@@ -325,3 +325,53 @@ export function messageProblem(error: string): Problem {
       : unknownProblem(error))
   );
 }
+
+// Errors of the map, traceroute, export and stored observations: internal/observe, internal/maps and
+// internal/session/observe.go.
+const observationProblems: [string[], Problem][] = [
+  [
+    ['invalid PMTiles archive', 'not a regular file'],
+    { title: 'This is not a map file', help: 'MeshBridge reads offline maps in the PMTiles format (.pmtiles).' },
+  ],
+  [
+    ['unsupported PMTiles archive'],
+    {
+      title: 'This map file cannot be shown',
+      help: 'It is a PMTiles file, but of a kind MeshBridge cannot draw. Try another map.',
+    },
+  ],
+  [
+    ['maps: store limit exceeded'],
+    { title: 'There is no room for this map', help: 'Delete a map you no longer need, or use a smaller one.' },
+  ],
+  [
+    ['traceroute rate limit'],
+    { title: 'Please wait a moment', help: 'A radio may send one traceroute every 30 seconds. Nothing was sent.' },
+  ],
+  [
+    ['traceroute is already running'],
+    { title: 'A traceroute is still running', help: 'Wait for its answer before you send the next one.' },
+  ],
+  [
+    ['traceroute timed out'],
+    {
+      title: 'Nobody answered the traceroute',
+      help: 'The node may be out of reach or switched off. It can also answer without the reply reaching this radio.',
+    },
+  ],
+  [
+    ['no stored path to this repeater', 'only repeaters forward trace packets', 'must be a saved MeshCore contact'],
+    {
+      title: 'This node cannot be traced',
+      help: 'MeshCore traces only saved repeaters the radio knows a route to. Nothing was sent.',
+    },
+  ],
+  [
+    ['identity does not match the connected radio'],
+    { title: 'Another radio is connected now', help: 'Nothing was sent. Look at the nodes again, then retry.' },
+  ],
+  [['export exceeds'], { title: 'This is too much for one file', help: 'Choose a shorter time range.' }],
+];
+/** Why a map, a traceroute, an export or a deletion did not work. */
+export const observationProblem = (error: string): Problem =>
+  problemIn(observationProblems, error) ?? unknownProblem(error);

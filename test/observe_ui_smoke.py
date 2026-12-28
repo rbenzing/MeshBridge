@@ -15,10 +15,11 @@ Any request that leaves the page's own origin fails the test, as do CSP violatio
 render fully offline.
 
 Usage: python test/observe_ui_smoke.py <meshbridge-console.exe> <desktop/frontend/dist> [--evidence <dir>]
+       [--part host|desktop] [--screenshots <dir>]
        (axe-core 4.14.1 from test/vendor runs on every view, AXE_CORE overrides the file; serious/critical
        violations fail the test)
 """
-import argparse, functools, http.server, json, math, os, re, subprocess, sys, tempfile, threading, time
+import argparse, functools, gzip, http.server, json, math, os, re, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit, parse_qs, urlencode
@@ -36,6 +37,7 @@ MC_PEER = '22' * 32  # MeshCore simulator "Demo peer" contact key (a chat contac
 OPENER = build_opener(ProxyHandler({}))
 LOG = []
 TIMINGS = []
+SHOTS = None  # --screenshots
 
 
 def log(line):
@@ -63,13 +65,16 @@ def api(host, route, radio='default'):
     return json.loads(data or b'null')
 
 
-def wait_for(name, fn, timeout=30):
+def wait_for(name, fn, timeout=30, page=None):
+    """Polls `fn`. Pass `page` when the page must call back into this script meanwhile: Playwright only delivers
+    such calls while it is waiting itself."""
     end = time.time() + timeout
     while time.time() < end:
         v = fn()
         if v:
             return v
-        time.sleep(0.25)
+        if page: page.wait_for_timeout(250)
+        else: time.sleep(0.25)
     raise AssertionError('timed out waiting for ' + name)
 
 
@@ -111,10 +116,10 @@ def install_network_guard(context, origins, external):
     context.route('**/*', guard)
 
 
-def run_axe(page, view):
+def run_axe(page, view, scope='.obs-root'):
     if not page.evaluate('() => !!window.axe'):
         page.evaluate(AXE)
-    found = page.evaluate('''() => axe.run(document.querySelector('.obs-root')).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''')
+    found = page.evaluate('''scope => axe.run(document.querySelector(scope)).then(r => r.violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', ')))''', scope)
     assert not found, (view, found)
     log(f'axe: no serious/critical violations in {view}')
 
@@ -414,6 +419,270 @@ def browser_host_part(pw_browser, exe, remotesim_exe, tmp):
         host.stop()
 
 
+# ---- Part 2: the desktop page (docs/ux/03 §4.5) ----
+
+class Desktop:
+    """The Nodes & map page of the React desktop UI."""
+    label = 'React desktop'
+
+    def __init__(self, page, host, prompts):
+        self.page, self.host, self.prompts = page, host, prompts
+        self.root = page.locator('.nodes')
+        self.side = page.get_by_role('complementary', name='Nodes of the map')
+
+    def tab(self, name):
+        self.root.get_by_role('tab', name=name, exact=True).click()
+        expect(self.root.get_by_role('tab', name=name, exact=True)).to_have_attribute('aria-selected', 'true')
+
+    def choose(self, label, text, option):
+        box = self.page.get_by_role('combobox', name=label, exact=True)
+        box.fill(text)
+        self.page.get_by_role('option', name=option).click()
+
+    def button(self, name):
+        return self.page.get_by_role('button', name=name, exact=True)
+
+    def slideout(self, name):
+        return self.page.get_by_role('complementary', name=name, exact=True)
+
+    def check(self, view):
+        """Accessible in both themes, in plain words, and without scrolling the page at the common window sizes."""
+        text = self.page.locator('.shell-content').inner_text()
+        raw = re.search(r'route-path|device\.|battery_level|self-report|hash:|MAX_|adjacency|traceroute timed', text)
+        assert not raw, (view, raw)
+        for scheme in ('dark', 'light'):
+            self.page.emulate_media(color_scheme=scheme)
+            expect(self.page.locator('html')).to_have_attribute('data-theme', scheme)
+            # A scan while colours still change measures neither state.
+            wait_for('colours to settle', lambda: self.page.evaluate("()=>document.getAnimations().every(a=>a.playState!=='running')"), 5)
+            run_axe(self.page, f'{self.label} {view} ({scheme} theme)', '.shell-content')
+        if SHOTS:
+            self.page.screenshot(path=str(SHOTS / (re.sub(r'\W+', '-', view) + '.png')))
+
+    def fits(self, view):
+        before = self.page.viewport_size
+        for width, height in ((1280, 800), (1024, 700), (960, 600)):
+            self.page.set_viewport_size({'width': width, 'height': height})
+            self.page.wait_for_timeout(100)
+            size = self.page.evaluate("()=>{const e=document.querySelector('.shell-content');return [e.scrollHeight,e.clientHeight,e.scrollWidth,e.clientWidth]}")
+            assert size[0] <= size[1] + 1 and size[2] <= size[3] + 1, (view, width, height, size)
+        self.page.set_viewport_size(before)
+
+
+def desktop_nodes(ui):
+    page, host, root = ui.page, ui.host, ui.root
+    ui.tab('Nodes')
+    table = root.get_by_role('region', name='Nodes', exact=True)
+    row = lambda name: table.get_by_role('row').filter(has=page.get_by_role('button', name=name, exact=True))
+    count = len(api(host, 'observe/nodes'))
+    expect(table.get_by_role('rowheader')).to_have_count(count)
+    expect(root.get_by_text(f'{count} nodes', exact=True)).to_be_visible()
+    expect(row('Demo peer')).to_contain_text(DEMO); expect(row('Demo peer')).to_contain_text('Known')
+    # Sorting: nodes without a value come last in both directions.
+    snr = table.get_by_role('columnheader', name='SNR (dB)')
+    values = lambda: [t for t in table.locator('tbody tr td:nth-child(5)').all_inner_texts()]
+    for direction in ('descending', 'ascending'):
+        snr.get_by_role('button').click(); expect(snr).to_have_attribute('aria-sort', direction)
+        shown = values(); numbers = [float(v) for v in shown if v != '–']
+        assert numbers == sorted(numbers, reverse=direction == 'descending') and shown[:len(numbers)] == [v for v in shown if v != '–'], shown
+    search = page.get_by_role('searchbox', name='Search nodes')
+    search.fill('distant'); expect(table.get_by_role('rowheader')).to_have_count(1); expect(root.get_by_text(f'1 of {count} nodes')).to_be_visible()
+    search.fill('nobody'); expect(table.get_by_text('No node matches')).to_be_visible(); search.fill('')
+    show = page.get_by_role('combobox', name='Show', exact=True)
+    show.select_option('nolocation'); expect(row('Chatty peer')).to_be_visible(); expect(row('Demo peer')).to_have_count(0); show.select_option('all')
+    expect(table.get_by_role('rowheader')).to_have_count(count)
+    ui.check('nodes'); ui.fits('nodes')
+    row('Demo peer').get_by_role('button').click()
+    details = ui.slideout('Demo peer')
+    expect(details.get_by_role('heading', name='Demo peer')).to_be_focused()
+    expect(details).to_contain_text('measured by this radio'); expect(details).to_contain_text('26.56200, -81.86200')
+    ui.check('node details')
+    details.get_by_role('button', name='Close', exact=True).click(); expect(details).to_have_count(0)
+    # A location with reduced precision says so; a node without one cannot be shown on the map.
+    row('Distant node').get_by_role('button').click(); expect(ui.slideout('Distant node')).to_contain_text('accurate to about')
+    row('Chatty peer').get_by_role('button').click()
+    details = ui.slideout('Chatty peer'); expect(details).to_contain_text('Not reported')
+    expect(details.get_by_role('button', name='Show on map')).to_have_attribute('aria-disabled', 'true')
+    page.keyboard.press('Escape'); expect(details).to_have_count(0)
+    # From a node to the conversation with it, ready to type.
+    row('Demo peer').get_by_role('button').click(); ui.slideout('Demo peer').get_by_role('button', name='Send message').click()
+    expect(page.get_by_role('heading', name='Messages', exact=True)).to_be_visible()
+    expect(page.locator('.messages__pane').get_by_role('heading', name='Demo peer')).to_be_visible(); expect(page.get_by_label('Message', exact=True)).to_be_focused()
+    page.get_by_role('navigation', name='Pages').get_by_role('button', name='Nodes & map', exact=True).click()
+
+
+def desktop_map(ui, import_file, tile_requests):
+    page, host, root = ui.page, ui.host, ui.root
+    ui.tab('Map')
+    expect(root).to_contain_text('No offline map yet'); expect(root).to_contain_text('never loads one from the internet')
+    ui.check('map without a file'); ui.fits('map without a file')
+    import_file(BROKEN)
+    expect(root.get_by_text('This is not a map file')).to_be_visible()
+    assert api(host, 'maps/packages') == [], 'a rejected import was stored'
+    ui.tab('Maps & data'); expect(root.get_by_text('This is not a map file')).to_have_count(0)
+    expect(root).to_contain_text('One map file is not used'); expect(root.get_by_text('stray.pmtiles')).to_be_hidden()
+    import_file(FIXTURE.read_bytes())
+    expect(root.get_by_text(FIXTURE.name + ' was imported.')).to_be_visible()
+    pkgs = api(host, 'maps/packages'); assert len(pkgs) == 1, pkgs
+    expect(root.get_by_role('list', name='Offline maps')).to_contain_text('the file does not say who made it')
+    ui.tab('Map')
+    expect(root).to_contain_text('Map data: the file does not say who made it')
+    expect(root.locator('.obs-map-canvas[data-tiles=rendered]')).to_have_count(1, timeout=30000)
+    wanted = f"/maps/tile/{pkgs[0]['id']}/0/0/0"
+    wait_for('tile request', lambda: any(u.endswith(wanted) for u, _ in tile_requests), 10)
+    log(f'{ui.label}: offline map rendered from the imported package (tile requests: {len(tile_requests)})')
+    # Markers and the list select the same nodes; no location is ever made up.
+    placed = {n['node']: n for n in api(host, 'observe/nodes') if n.get('position')}
+    assert set(placed) == {DEMO, DISTANT}, sorted(placed)
+    expect(root.locator('.obs-marker')).to_have_count(2)
+    rough = root.locator('.obs-marker.obs-imprecise'); expect(rough).to_have_count(1); expect(rough).to_have_attribute('aria-label', re.compile('reduced precision'))
+    expect(ui.side.get_by_role('list', name='Without a location')).to_contain_text('Chatty peer')
+    pick = lambda name: ui.side.get_by_role('button', name=name, exact=True)
+    rough.click(); expect(pick('Distant node')).to_have_attribute('aria-pressed', 'true')
+    pick('Track of Distant node').click()
+    track = api(host, f'observe/positions?node={DISTANT}&limit=10000')
+    assert len(track) >= 2 and {p['lon'] > 0 for p in track} == {True, False}, track
+    page.get_by_role('combobox', name='Time of the track').select_option(label='Last 30 days')
+    expect(ui.side).to_contain_text(f'{len(track)} places reported')
+    pick('Demo peer').click()
+    expect(ui.side).to_contain_text('Distance: About ' + haversine_text(placed[DEMO]['position'], placed[DISTANT]['position']))
+    # The node chosen in the list is in the middle of the map, whatever part was shown before.
+    middle = lambda name: page.evaluate('''name=>{const c=document.querySelector('.obs-map-canvas').getBoundingClientRect(),m=[...document.querySelectorAll('.obs-marker')].find(e=>e.getAttribute('aria-label').includes(name)).getBoundingClientRect();
+      return Math.hypot(m.x+m.width/2-c.x-c.width/2,m.y+m.height/2-c.y-c.height/2)}''', name)
+    wait_for('the chosen node in the middle', lambda: middle('Demo peer') < 40, 10)
+    expect(root.locator('.nodes__main .mb-banner')).to_have_count(0)  # nothing of the map failed to draw
+    ui.check('map'); ui.fits('map')
+    pick('Demo peer').click(); expect(ui.side.get_by_text('Distance:')).to_have_count(0)
+    # The filter of the node list applies to the map as well.
+    page.get_by_role('searchbox', name='Search nodes').fill('demo'); expect(root.locator('.obs-marker')).to_have_count(1)
+    page.get_by_role('searchbox', name='Search nodes').fill(''); expect(root.locator('.obs-marker')).to_have_count(2)
+
+
+def graph_is_whole(ui):
+    outside = ui.page.evaluate('''()=>{const b=document.querySelector('.nodes__graph svg').viewBox.baseVal;
+      return [...document.querySelectorAll('.nodes__graph circle')].filter(c=>{const x=+c.getAttribute('cx'),y=+c.getAttribute('cy'),r=+c.getAttribute('r');return x<r||y<r||x>b.width-r||y>b.height-r}).length}''')
+    assert outside == 0, f'{outside} nodes are cut off at the edge of the graph'
+
+
+def desktop_topology(ui):
+    page, host, root, prompts = ui.page, ui.host, ui.root, ui.prompts
+    ui.tab('Topology')
+    expect(root.locator('line.obs-link-confirmed')).to_have_count(2); expect(root.locator('line.obs-link-path')).to_have_count(0)
+    graph = root.locator('.nodes__graph'); expect(graph).to_contain_text('6.5 dB'); expect(graph).to_have_attribute('data-render-ms', re.compile(r'^\d'))
+    ui.fits('topology')
+    page.get_by_role('combobox', name='To', exact=True).click(); expect(page.get_by_role('option', name=re.compile(LOCAL))).to_have_count(0); page.keyboard.press('Escape')
+    expect(ui.button('Send traceroute')).to_have_attribute('aria-disabled', 'true')
+    # Reached from the node, as most traceroutes are.
+    ui.tab('Nodes'); ui.button('Distant node').click(); ui.slideout('Distant node').get_by_role('button', name='Trace route').click()
+    expect(page.get_by_role('combobox', name='To', exact=True)).to_have_value('Distant node')
+    expect(root).to_contain_text('No traceroute to Distant node yet.')
+    ui.button('Send traceroute').click()
+    expect(root.get_by_text(re.compile(r'Distant node answered after [\d.]+ s\.'))).to_be_visible(timeout=70000)
+    earlier = root.get_by_role('list', name='Earlier traceroutes')
+    expect(earlier).to_contain_text('There: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node')
+    expect(earlier).to_contain_text('Back: Distant node → Chatty peer (-5 dB) → Demo peer (2 dB) → This radio (6 dB)')
+    expect(earlier.get_by_role('listitem')).to_have_count(1)
+    assert any('Send a traceroute to Distant node' in p for p in prompts), prompts
+    # The hop nobody measured is dashed, and the picture shows every node whole.
+    expect(root.locator('line.obs-link-path')).to_have_count(1); expect(root).to_contain_text('possible hop, not a direct link'); graph_is_whole(ui)
+    ui.check('topology')
+    # The second one within 30 seconds is refused before it is sent.
+    ui.button('Send traceroute').click(); expect(root.get_by_text('Please wait a moment')).to_be_visible()
+    root.get_by_role('radio', name='List').check(); expect(root.get_by_text('Please wait a moment')).to_be_visible()
+    links = root.get_by_role('region', name='Links'); expect(links).to_contain_text('Possible hop'); expect(links).to_contain_text('Direct radio link')
+    assert links.get_by_role('rowheader').count() == len(api(host, 'observe/links?limit=5000'))
+    ui.check('links as a list')
+
+
+def desktop_telemetry(ui):
+    page, host, root = ui.page, ui.host, ui.root
+    ui.tab('Nodes'); ui.button('Demo peer').click(); ui.slideout('Demo peer').get_by_role('button', name='Show readings').click()
+    expect(page.get_by_role('combobox', name='Node', exact=True)).to_have_value('Demo peer')
+    page.get_by_role('combobox', name='Reading', exact=True).select_option(label='Battery')
+    summary = root.get_by_text(re.compile(r'^Now .* readings, \d+ pauses?\.$')); expect(summary).to_contain_text(f'{battery_samples(host)} readings')
+    pauses = int(re.search(r'(\d+) pause', summary.text_content()).group(1)); assert pauses >= 1, pauses
+    assert root.locator('.nodes__chart polyline.obs-series, .nodes__chart circle.obs-point').count() == pauses + 1
+    ui.check('readings'); ui.fits('readings')
+    root.get_by_role('radio', name='List').check()
+    table = root.get_by_role('region', name='Battery (%)'); expect(table).to_contain_text(re.compile(r'No readings for \d+ s'))
+    expect(table.get_by_role('rowheader')).to_have_count(battery_samples(host) + pauses)
+    page.get_by_role('combobox', name='Node', exact=True).fill(''); page.keyboard.press('Escape')
+
+
+def desktop_export(ui, exported):
+    page = ui.page
+    ui.tab('Nodes'); ui.button('Export…').click(); panel = ui.slideout('Export'); go = panel.get_by_role('button', name='Export…')
+    include = panel.get_by_role('switch', name='Include locations'); expect(include).to_have_attribute('aria-checked', 'false')
+    field = lambda name: panel.get_by_role('combobox', name=name, exact=True)
+    field('What').select_option('positions'); expect(go).to_have_attribute('aria-disabled', 'true'); expect(panel).to_contain_text('This is a list of locations.')
+    field('Format').select_option('kml'); field('What').select_option('telemetry')
+    expect(field('Format')).to_have_value('geojson'); expect(field('Format').locator('option[value=kml]')).to_have_count(0)
+    field('What').select_option('nodes'); field('Format').select_option('geojson')
+    ui.check('export')
+    def run():
+        n = len(exported); go.click(); wait_for('export', lambda: len(exported) > n, 10, page); expect(panel.get_by_text('The file was saved.')).to_be_visible()
+        assert exported[-1][0] == 'observe-geojson', exported[-1][0]
+        return json.loads(exported[-1][1])
+    plain = run(); assert plain['features'] and all(f['geometry'] is None for f in plain['features']), plain
+    assert not any('Include locations' in p for p in ui.prompts), ui.prompts
+    include.click(); located = run(); coords = [f['geometry']['coordinates'] for f in located['features'] if f['geometry']]
+    assert len(coords) == 2 and any(abs(c[0] + 81.862) < 1e-6 and abs(c[1] - 26.562) < 1e-6 for c in coords), coords
+    assert any('Include locations in the export?' in p for p in ui.prompts), ui.prompts
+    log(f'{ui.label}: export without location has {len(plain["features"])} features with null geometry; with location {len(coords)} placed')
+    page.keyboard.press('Escape'); expect(panel).to_have_count(0)
+
+
+def desktop_radios(ui, switch, requests):
+    """Every radio shows only what it heard; MeshCore can trace saved repeaters with a route and nothing else."""
+    page, host, root = ui.page, ui.host, ui.root
+    switch('core'); ui.tab('Nodes')
+    expect(ui.button('Demo peer')).to_be_visible(); expect(ui.button('Distant node')).to_have_count(0); expect(ui.button('Chatty peer')).to_have_count(0)
+    mark = len(requests); wait_for('the page reads again', lambda: any(r[0] == 'observe/nodes' for r in requests[mark:]), 15, page)
+    wrong = [r for r in requests[mark:] if r[1] != 'core']; assert not wrong, f'requests for another radio while "core" was open: {wrong}'
+    ui.tab('Topology'); expect(root).to_contain_text('There is nothing to trace yet'); expect(ui.button('Send traceroute')).to_have_count(0)
+    # A saved contact is one step away from its node.
+    ui.tab('Nodes'); ui.button('Demo peer').click(); ui.slideout('Demo peer').get_by_role('button', name='Open contact').click()
+    expect(root.get_by_role('tab', name='Contacts')).to_have_attribute('aria-selected', 'true'); expect(ui.slideout('Demo peer')).to_contain_text(MC_PEER)
+    ui.tab('Nodes')
+    switch('remote'); ui.tab('Topology')
+    paths = [l for l in api(host, 'observe/links', 'remote') if l['kind'] == 'route-path']; assert paths and not any(l['confirmed'] for l in paths), paths
+    expect(root.locator('line.obs-link-path')).to_have_count(len(paths), timeout=20000); expect(root.locator('line.obs-link-confirmed')).to_have_count(0)
+    expect(root).to_contain_text('Known route or possible hop, not a direct link'); graph_is_whole(ui)
+    ui.choose('To', 'Sim repeater', re.compile('^Sim repeater')); ui.button('Send traceroute').click()
+    expect(root.get_by_role('list', name='Earlier traceroutes')).to_contain_text('There: This radio → Repeater ab… (6 dB) → Sim repeater (4.5 dB)', timeout=30000)
+    ui.check('topology of known routes')
+    log(f'{ui.label}: radio separation and MeshCore route paths ({len(paths)}) verified')
+    switch('default')
+
+
+def desktop_data(ui):
+    page, host, root, prompts = ui.page, ui.host, ui.root, ui.prompts
+    ui.tab('Maps & data')
+    expect(root).to_contain_text(re.compile(r'\d+ values were left out since MeshBridge started'))  # latitude 95 and 0/0
+    field = lambda name: root.locator('.nodes__limits').get_by_label(name, exact=True)
+    save = ui.button('Save…'); expect(field('Locations')).not_to_have_value(''); expect(save).to_have_attribute('aria-disabled', 'true')
+    field('Locations').fill('0'); expect(root).to_contain_text('Enter a whole number from 1 to 3,650.'); expect(save).to_have_attribute('aria-disabled', 'true')
+    want = {'positionDays': 45, 'telemetryDays': 46, 'linkDays': 47, 'maxRowsPerRadio': 150000}
+    for name, key in (('Locations', 'positionDays'), ('Readings', 'telemetryDays'), ('Links', 'linkDays'), ('At most, of each kind', 'maxRowsPerRadio')):
+        field(name).fill(str(want[key]))
+    ui.check('maps and data')
+    save.click(); expect(root.get_by_text('The new limits are in use.')).to_be_visible(); assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
+    assert any('Use these limits for all radios?' in p for p in prompts), prompts
+    ui.choose('Node', 'Distant', re.compile('^Distant node')); ui.button('Delete this node…').click()
+    expect(root.get_by_text(re.compile(r'^[1-9]\d* stored entries were deleted\.$'))).to_be_visible()
+    assert api(host, f'observe/positions?node={DISTANT}') == [], 'node history not deleted'
+    assert any('Delete everything that is stored about Distant node on radio "default"' in p for p in prompts), prompts
+    core_before = len(api(host, 'observe/nodes', 'core'))
+    ui.button('Delete everything this radio heard…').click()
+    wait_for('everything deleted', lambda: api(host, 'observe/nodes') == [], 10, page)
+    assert len(api(host, 'observe/nodes', 'core')) == core_before > 0, 'deleting one radio history touched another radio'
+    ui.tab('Nodes'); expect(root.get_by_text('No nodes heard yet')).to_be_visible()
+    expect(ui.button('Export…')).to_have_attribute('aria-disabled', 'true')
+    ui.tab('Maps & data'); ui.button('Delete ' + FIXTURE.name).click(); expect(root.get_by_text(FIXTURE.name + ' was deleted.')).to_be_visible()
+    assert api(host, 'maps/packages') == [], api(host, 'maps/packages')
+    log(f'{ui.label}: limits applied; one node, then the whole "default" history, then the map deleted; "core" kept {core_before} nodes')
+
+
 def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
     host = Host(exe, Path(tmp) / 'react', LOG); plant_stray(Path(tmp) / 'react'); host.start()
     remote = None
@@ -448,6 +717,8 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
             keep = {k: v for k, v in got.items() if k.lower() in ('content-type', 'content-encoding')}
             if su.path.startswith('/maps/tile/'):
                 tiles.append((route.request.url, True))
+                # Decompressed, as the desktop's own route sends them (WebView2 ignores Content-Encoding there).
+                if keep.pop(next((k for k in keep if k.lower() == 'content-encoding'), ''), '') == 'gzip': data = gzip.decompress(data)
                 return route.fulfill(status=status, body=data, headers=keep)
             # The handler names the request host in tile URLs (http://<host>/api/maps/... or //<host>/api/maps/...):
             # as on the desktop, they point back at the page's own /maps/ route.
@@ -500,11 +771,10 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         def switch(radio):
             trigger.click(); sessions.locator(f'[data-radio="{radio}"]').click()
             expect(active).to_have_text(radio)
-            # Each radio reopens its own last page; return to the map, which remounts for the new radio once its
-            # state is read.
+            # Each radio reopens its own last page; return to the nodes of the new one.
             if observe_open['on']:
                 go('Nodes & map')
-                expect(page.locator('.obs-root')).to_have_count(1, timeout=15000)
+                expect(page.locator('.nodes')).to_have_count(1, timeout=15000)
         react_connect('meshtastic')
         wait_for('observations', lambda: any(n['node'] == DISTANT for n in api(host, 'observe/nodes')))
         make_gaps(host, lambda: react_connect('meshtastic'), react_disconnect)
@@ -518,22 +788,17 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         page.keyboard.press('Escape'); expect(sessions).to_have_count(0)
         switch('default')
         go('Nodes & map'); observe_open['on'] = True
-        ui = UI(); ui.label = 'React desktop'
-        def import_file(data, name):
+        ui = Desktop(page, host, prompts)
+        def import_file(data):
             pending_import['data'] = data
-            page.locator('.obs-root').get_by_role('button', name='Import map package').click()
-        def export(panel):
-            n = len(exported)
-            panel.get_by_role('button', name='Export', exact=True).click()
-            expect(panel.locator('p[role=status]', has_text='Exported')).to_contain_text(re.compile(r'Exported meshbridge-nodes-default-\d{8}-\d{6}\.geojson'))
-            wait_for('export', lambda: len(exported) > n, 5)
-            assert exported[-1][0] == 'observe-geojson', exported[-1][0]
-            return exported[-1][1]
-        ui.switch, ui.import_file, ui.export = switch, import_file, export
-        check_maps(page, ui, host, tiles)
-        check_views(page, ui, host, prompts)
-        check_radios(page, ui, host, requests, prompts)
-        check_retention_delete(page, ui, host, prompts)
+            page.get_by_role('button', name='Import a map…').first.click()
+        desktop_nodes(ui)
+        desktop_map(ui, import_file, tiles)
+        desktop_topology(ui)
+        desktop_telemetry(ui)
+        desktop_export(ui, exported)
+        desktop_radios(ui, switch, requests)
+        desktop_data(ui)
         assert not external, f'external requests: {external}'
         assert not csp, f'CSP violations: {csp}'
         assert not errors, errors
@@ -547,7 +812,12 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('exe'); ap.add_argument('assets'); ap.add_argument('--evidence')
+    ap.add_argument('--part', choices=('host', 'desktop'), help='only one front end; both can run side by side')
+    ap.add_argument('--screenshots', type=Path, help='folder for pictures of the desktop page')
     a = ap.parse_args()
+    global SHOTS
+    SHOTS = a.screenshots
+    if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
     exe = Path(a.exe).resolve(); assets = Path(a.assets).resolve()
     ok = False
     with tempfile.TemporaryDirectory() as tmp:
@@ -556,11 +826,11 @@ def main():
         try:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
-                browser_host_part(browser, exe, remotesim, tmp)
-                react_part(browser, exe, remotesim, assets, tmp)
+                if a.part != 'desktop': browser_host_part(browser, exe, remotesim, tmp)
+                if a.part != 'host': react_part(browser, exe, remotesim, assets, tmp)
                 browser.close()
             ok = True
-            log('Observation views (map, nodes, topology, telemetry, export, privacy) in both front ends against the real backend '
+            log('Observation views (map, nodes, topology, telemetry, export, privacy) in ' + {'host': 'the browser host', 'desktop': 'the desktop UI'}.get(a.part, 'both front ends') + ' against the real backend '
                 'and simulators: PASS (offline; no external requests, no CSP violations)')
         finally:
             if a.evidence:

@@ -18,8 +18,8 @@ export const pages = [
     title: 'Nodes & map',
     icon: 'map',
     group: 'workspace',
-    description: 'Observed nodes, offline map, topology, telemetry and contacts for the selected radio.',
-    aliases: ['contacts', 'announce', 'advert', 'traceroute'],
+    description: 'What this radio has heard, not the whole mesh.',
+    aliases: ['contacts', 'announce', 'advert', 'topology', 'traceroute', 'readings', 'offline map'],
   },
   {
     id: 'configuration',

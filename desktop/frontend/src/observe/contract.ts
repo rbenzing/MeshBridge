@@ -85,3 +85,16 @@ export function exportProblem(kind: ExportKind, format: ExportFormat, includeLoc
     return 'KML export supports nodes, positions and links; export telemetry as CSV or GeoJSON.';
   return '';
 }
+
+/** The time ranges the views offer, in seconds. */
+export const RANGES: [string, number][] = [
+  ['Last hour', 3600],
+  ['Last 6 hours', 6 * 3600],
+  ['Last 24 hours', 86400],
+  ['Last 7 days', 7 * 86400],
+  ['Last 30 days', 30 * 86400],
+];
+
+/** A MeshCore contact the radio can trace: a repeater with a stored path (a route-path link ending at it). The radio decides; this only labels the choice. */
+export const traceable = (n: ObservedNode, links: Link[]) =>
+  n.role === 'repeater' && links.some((l) => l.kind === 'route-path' && l.b === n.node);

@@ -1,6 +1,7 @@
 // Offline map: MapLibre GL JS over a locally installed PMTiles package. There is no online fallback: without a
-// package the view shows setup guidance. The style (GET maps/style/{id}) references only the local tile URL and no
-// glyphs or sprites; markers are HTML elements and trails/uncertainty are GeoJSON layers, so nothing remote is needed.
+// package it stays empty and the front end says what to do. The style (GET maps/style/{id}) references only the local
+// tile URL and no glyphs or sprites; markers are HTML elements and trails/uncertainty are GeoJSON layers, so nothing
+// remote is needed.
 import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { ObserveHost } from './host';
@@ -15,57 +16,23 @@ export class MapView {
   private markers = new Map<string, Marker>();
   private pending?: { nodes: ObservedNode[]; selected: Set<string> };
   private trail: Feature[] = [];
-  private pkgSelect = h('select', { 'aria-label': 'Map package' });
-  private packages: MapPackage[] = [];
-  private canvas = h('div', { className: 'obs-map-canvas' });
-  private notice = h('div', { className: 'obs-map-notice', role: 'status' });
+  private centre?: [number, number];
   constructor(
-    private host: ObserveHost,
-    container: HTMLElement,
-    private attribution: HTMLElement,
+    private host: Pick<ObserveHost, 'styleUrl' | 'resource' | 'workerUrl'>,
+    private canvas: HTMLElement,
     private onSelect: (node: string) => void,
-  ) {
-    container.append(
-      h('div', { className: 'toolbar' }, h('label', {}, 'Map package ', this.pkgSelect)),
-      this.notice,
-      this.canvas,
-    );
-    this.pkgSelect.addEventListener(
-      'change',
-      () => void this.show(this.packages.find((p) => p.id === this.pkgSelect.value)),
-    );
-  }
-  async setPackages(pkgs: MapPackage[]) {
-    const current = this.pkgSelect.value;
-    this.packages = pkgs;
-    this.pkgSelect.replaceChildren(...pkgs.map((p) => h('option', { value: p.id }, p.name)));
-    this.pkgSelect.disabled = !pkgs.length;
-    const keep = pkgs.find((p) => p.id === current) ?? pkgs[0];
-    if (keep) this.pkgSelect.value = keep.id;
-    await this.show(keep);
-  }
-  private async show(pkg?: MapPackage) {
+    /** `usable`: the map is there, but something of it could not be drawn. */
+    private onProblem: (error: string, usable: boolean) => void,
+  ) {}
+  /** Draws a package in place of the current one; without one the map is empty. */
+  show(pkg?: MapPackage) {
     this.destroyMap();
-    if (!pkg) {
-      this.attribution.textContent = '';
-      this.notice.replaceChildren(
-        h('strong', {}, 'No offline map package installed.'),
-        h(
-          'p',
-          {},
-          'Import a PMTiles map package you are licensed to use under "Privacy & maps" (for example a regional extract made with the pmtiles tool on another computer). MeshBridge renders maps only from packages stored on this computer and never loads an online map. The node list works without a map.',
-        ),
-      );
-      return;
-    }
-    // Always visible, independent of the map's own control; plain text (never HTML).
-    this.attribution.textContent = `Map data: ${pkg.attribution || 'attribution not provided by package'}`;
+    if (!pkg) return;
     try {
       if (workerSet !== this.host.workerUrl) {
         setWorkerUrl(this.host.workerUrl);
         workerSet = this.host.workerUrl;
       }
-      this.notice.replaceChildren();
       const view = pkg.center
         ? { center: [pkg.center[0], pkg.center[1]] as [number, number], zoom: pkg.center[2] }
         : { bounds: pkg.bounds as LngLatBoundsLike };
@@ -81,9 +48,7 @@ export class MapView {
       });
       this.map = map;
       map.on('error', (e) => {
-        this.notice.replaceChildren(
-          h('p', { className: 'error' }, `Map: ${errorText((e as { error?: unknown }).error ?? e)}`),
-        );
+        this.onProblem(errorText((e as { error?: unknown }).error ?? e), true);
       });
       map.on('load', () => {
         map.addSource('uncertainty', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -102,6 +67,7 @@ export class MapView {
         });
         this.applyTrail();
         if (this.pending) this.setNodes(this.pending.nodes, this.pending.selected);
+        if (this.centre) map.jumpTo({ center: this.centre });
         this.canvas.dataset.loaded = 'true';
       });
       // Marks the first frame drawn with every visible tile loaded (the offline rendering checks wait for it).
@@ -109,9 +75,7 @@ export class MapView {
         if (map.areTilesLoaded()) this.canvas.dataset.tiles = 'rendered';
       });
     } catch (e) {
-      this.notice.replaceChildren(
-        h('p', { className: 'error' }, `Map rendering unavailable: ${errorText(e)}. Use the node list.`),
-      );
+      this.onProblem(errorText(e), false);
     }
   }
   setNodes(nodes: ObservedNode[], selected: Set<string>) {
@@ -164,6 +128,11 @@ export class MapView {
       type: 'FeatureCollection',
       features: uncertain,
     });
+  }
+  /** Moves a place into the middle, now or as soon as there is a map. */
+  centreOn(lat: number, lon: number) {
+    this.centre = [lon, lat];
+    this.map?.easeTo({ center: this.centre });
   }
   /** Sets the trail and resolves once the map has finished rendering it (or at once without a map). */
   setTrail(segments: [number, number][][]): Promise<void> {

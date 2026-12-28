@@ -86,7 +86,7 @@ Metric names are `<group>.<field>`, using the Meshtastic protobuf field names: g
 - Sends this radio's own user record (read from the radio, without the hardware address, and without the key for licensed operators) as `NODEINFO_APP` with `want_response` and `want_ack` over the primary channel. Encrypted direct messages need the key on both sides; without the recipient's key firmware refuses to send them (`PKI_SEND_FAIL_PUBLIC_KEY`).
 - `answered: false` means that the node confirmed the request, and so has this radio's name and key, but did not send its own. Firmware v2.7.26 answers a node only when that node has not asked within 12 hours, and every request starts them anew; nor does it answer within about 10 minutes of its last announcement (`src/modules/NodeInfoModule.cpp`).
 - A node that cannot be reached ends as `name request failed: MAX_RETRANSMIT`. An implicit acknowledgment by a relay is not a confirmation. The API reports whether the answer had a key, never the key.
-- Checked on two Heltec V3 radios with firmware 2.7.26: a request confirmed but not answered, in both directions. An answer with a key has been seen only in the simulator.
+- Checked on two Heltec V3 radios with firmware 2.7.26: a request confirmed but not answered, in both directions; and, 13 minutes after a restart of the answering radio, a request answered with name and key.
 
 ### Export
 

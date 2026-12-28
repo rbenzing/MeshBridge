@@ -23,6 +23,7 @@ type simRadio struct {
 	dev       *mt.SimDevice
 	reconnect atomic.Bool
 	stop      chan struct{}
+	dial      func(context.Context, transport.Spec) (transport.Link, error) // nil: the plain simulated link
 }
 
 func newSimRadio(t *testing.T) *simRadio {
@@ -34,7 +35,10 @@ func newSimRadio(t *testing.T) *simRadio {
 	return r
 }
 
-func (r *simRadio) open(context.Context, transport.Spec) (transport.Link, error) {
+func (r *simRadio) open(ctx context.Context, s transport.Spec) (transport.Link, error) {
+	if r.dial != nil {
+		return r.dial(ctx, s)
+	}
 	l, e := r.dev.Open()
 	if e != nil {
 		return nil, e

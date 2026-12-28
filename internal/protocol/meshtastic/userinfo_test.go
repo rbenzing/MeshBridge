@@ -5,10 +5,17 @@ import (
 
 	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func TestUserInfoRequest(t *testing.T) {
-	own := &pb.User{Id: "!12345678", LongName: "Me", ShortName: "ME", Macaddr: []byte{1, 2, 3, 4, 5, 6}, PublicKey: SimPublicKey(1, 0)}
+	unmessagable := true
+	own := &pb.User{Id: "!12345678", LongName: "Me", ShortName: "ME", HwModel: pb.HardwareModel_HELTEC_V3,
+		Role: pb.Config_DeviceConfig_ROUTER, IsUnmessagable: &unmessagable, PublicKey: SimPublicKey(1, 0)}
+	want := proto.Clone(own)
+	// By name: the generated field is marked deprecated.
+	mac := own.ProtoReflect().Descriptor().Fields().ByName("macaddr")
+	own.ProtoReflect().Set(mac, protoreflect.ValueOfBytes([]byte{1, 2, 3, 4, 5, 6}))
 	sent := func(u *pb.User) (*pb.MeshPacket, *pb.User) {
 		t.Helper()
 		b, e := UserInfoRequest(simPeer, 7, u)
@@ -29,14 +36,14 @@ func TestUserInfoRequest(t *testing.T) {
 	if d := p.GetDecoded(); p.GetTo() != simPeer || p.GetId() != 7 || d.GetPortnum() != pb.PortNum_NODEINFO_APP || !d.GetWantResponse() || !p.GetWantAck() {
 		t.Fatal(p)
 	}
-	if got.GetLongName() != "Me" || string(got.GetPublicKey()) != string(own.PublicKey) || got.Macaddr != nil {
+	if !proto.Equal(got, want) { // everything but the hardware address
 		t.Fatal(got)
 	}
 	own.IsLicensed = true
 	if _, got = sent(own); got.PublicKey != nil {
 		t.Fatal("a licensed operator's key was sent")
 	}
-	if own.PublicKey == nil || own.Macaddr == nil {
+	if own.PublicKey == nil || !own.ProtoReflect().Has(mac) {
 		t.Fatal("the caller's record was changed")
 	}
 	for name, f := range map[string]func() ([]byte, error){

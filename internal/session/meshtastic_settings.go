@@ -563,7 +563,7 @@ func (m *Manager) AwaitMeshtasticReboot(t *MeshtasticCommit, alive func() bool) 
 		}
 		return fmt.Errorf("%w: radio rebooting/unreachable (%s); %s after the radio reconnects and do not retry blindly", ErrUnverified, reason, what)
 	}
-	forced := map[uint64]bool{}
+	graceOver := false
 	for {
 		m.mu.Lock()
 		g, ready, local, linked := m.generation, m.ready, m.local, m.link != nil
@@ -581,10 +581,14 @@ func (m *Manager) AwaitMeshtasticReboot(t *MeshtasticCommit, alive func() bool) 
 			}
 		}
 		elapsed := time.Since(t.committed)
-		if linked && elapsed > rebootGrace && !forced[g] {
+		if !graceOver && elapsed > rebootGrace {
 			// The link survived (or reconnected before the reboot): resync.
-			forced[g] = true
-			m.closeGeneration(g)
+			// Only this once: a later link is a reconnect after the reboot and
+			// needs time to synchronize.
+			graceOver = true
+			if linked {
+				m.closeGeneration(g)
+			}
 		}
 		if elapsed > wait {
 			return fail("no reconnect within " + wait.String())

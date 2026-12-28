@@ -101,17 +101,24 @@ func DecodeOwner(p []byte) (*pb.User, error) {
 
 // UserInfoRequest returns an unframed ToRadio NODEINFO_APP request: it tells
 // node to who this radio is and asks for the same (want_response), and to
-// confirm the request if it does not answer (want_ack). Like
-// firmware, it leaves the public key out for licensed operators, who must not
-// encrypt. The deprecated hardware address is never sent.
+// confirm the request if it does not answer (want_ack). Like firmware, it
+// leaves the public key out for licensed operators, who must not encrypt. Only
+// the fields named here are sent, so never the deprecated hardware address.
 func UserInfoRequest(to, id uint32, own *pb.User) ([]byte, error) {
 	if to == 0 || to == Broadcast || id == 0 || own.GetLongName() == "" {
 		return nil, errors.New("invalid name request")
 	}
-	u := proto.Clone(own).(*pb.User)
-	u.Macaddr = nil
-	if u.GetIsLicensed() {
-		u.PublicKey = nil
+	u := &pb.User{
+		Id:             own.GetId(),
+		LongName:       own.GetLongName(),
+		ShortName:      own.GetShortName(),
+		HwModel:        own.GetHwModel(),
+		IsLicensed:     own.GetIsLicensed(),
+		Role:           own.GetRole(),
+		IsUnmessagable: own.IsUnmessagable,
+	}
+	if !u.IsLicensed {
+		u.PublicKey = own.GetPublicKey()
 	}
 	payload, e := marshal(u)
 	if e != nil {

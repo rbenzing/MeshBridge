@@ -44,10 +44,13 @@ const routing: Record<string, string> = {
   DUTY_CYCLE_LIMIT: 'the radio has used up its sending time for now',
   NOT_AUTHORIZED: 'the recipient did not allow it',
   PKI_FAILED: 'it could not be encrypted',
-  PKI_UNKNOWN_PUBKEY: 'the recipient does not know the key of this radio yet',
+  // The firmware reacts to this one by sending its key to the recipient.
+  PKI_UNKNOWN_PUBKEY: 'the recipient did not have the key of this radio. It is being sent, so try again in a moment',
   PKI_SEND_FAIL_PUBLIC_KEY: 'the key of the recipient is not known yet',
   RATE_LIMIT_EXCEEDED: 'too many messages in a short time',
 };
+/** The radio kept a private message back because it does not have the recipient's key; it can be asked for. */
+export const needsRecipientKey = (status: string) => status === 'routing failed: PKI_SEND_FAIL_PUBLIC_KEY';
 /** A delivery status in words, never better than it is: only a confirmed delivery reads "Delivered". */
 export function deliveryText(status: string): string {
   if (status in words) return words[status];

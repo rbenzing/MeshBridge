@@ -2,7 +2,7 @@
 // internal/protocol/meshcore/acks.go and client.go, internal/chat/store.go).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deliveryClass, deliveryText } from './delivery.ts';
+import { deliveryClass, deliveryText, needsRecipientKey } from './delivery.ts';
 
 test('confirmed deliveries', () => {
   for (const s of ['acknowledged by destination', 'mesh acknowledged', 'mesh acknowledged after ACK timeout'])
@@ -59,6 +59,12 @@ test('only a confirmed delivery reads as delivered', () => {
     assert.doesNotMatch(deliveryText(s), /^Delivered/, s);
     assert.notEqual(deliveryText(s), s, `${s} has no words`);
   }
+});
+
+test('only a missing key of the recipient can be asked for', () => {
+  assert.ok(needsRecipientKey('routing failed: PKI_SEND_FAIL_PUBLIC_KEY'));
+  for (const s of ['routing failed: PKI_UNKNOWN_PUBKEY', 'routing failed: PKI_FAILED', 'acknowledged by destination'])
+    assert.ok(!needsRecipientKey(s), s);
 });
 
 test('a routing failure says why; an unknown code or state is kept', () => {

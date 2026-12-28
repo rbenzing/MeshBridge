@@ -136,6 +136,7 @@ On `main` these routes are allowlisted but have no desktop UI; the 0.7 UI (deskt
 | `observe/stats` | GET | Ingestion statistics (written, dropped, rejected, failed, last error) | A | Diagnostics › Data (Advanced) |
 | `observe/retention` | GET | Retention days and row limits | I | Settings › Maps & data › Observation history |
 | `observe/retention/set` | POST | Apply retention (deletes older rows immediately) | I | Same (Review and apply with warning) |
+| `meshtastic/request-user` | POST | Tell a node this radio's name and key and ask for its own (RF; rate-limited) | I | Node detail panel "Request name and key"; below a message that failed because the key is missing |
 | `observe/traceroute` | POST | Send a traceroute (RF; rate-limited; up to 60 s) | I | Node detail panel "Trace route…"; Topology › Traceroute tool (confirm dialog) |
 | `observe/export` | POST | GeoJSON / KML / CSV export (location opt-in) | I | Nodes & map toolbar "Export…" (slide-out) |
 | `observe/delete` | POST | Delete one node's or the radio's observation history | I | Node detail panel "Delete this node's history…"; Settings › Maps & data › "Delete observation history for <radio>…" |

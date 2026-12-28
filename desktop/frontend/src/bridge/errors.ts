@@ -263,9 +263,30 @@ const unknownProblem = (error: string): Problem => ({
 export const connectionProblem = (error: string): Problem =>
   bleProblem(error) ?? problemIn(connectionProblems, error) ?? unknownProblem(error);
 
+// Errors of asking a node for its name and key: internal/session/userinfo.go and mesh_request.go.
+const nameRequestProblems: [string[], Problem][] = [
+  [
+    ['name request rate limit'],
+    { title: 'Please wait a moment', help: 'A radio may ask once every 30 seconds. Nothing was sent.' },
+  ],
+  [
+    ['name request is already running'],
+    { title: 'A request is still running', help: 'Wait for its answer before you send the next one.' },
+  ],
+  [
+    ['name request failed: DUTY_CYCLE_LIMIT'],
+    { title: 'The radio has used up its sending time', help: 'The rules of your region limit it. Try again later.' },
+  ],
+  [
+    ['name request failed', 'name request timed out'],
+    { title: 'The node was not reached', help: 'It may be switched off or out of reach. Try again later.' },
+  ],
+];
+
 // Errors of sending, releasing and deleting messages: internal/radios/history.go, internal/chat/store.go and the
 // clients of both firmwares.
 const messageProblems: [string[], Problem][] = [
+  ...nameRequestProblems,
   [
     ['unknown contact or ambiguous public-key prefix'],
     {
@@ -331,6 +352,7 @@ export function messageProblem(error: string): Problem {
 // Errors of the map, traceroute, export and stored observations: internal/observe, internal/maps and
 // internal/session/observe.go.
 const observationProblems: [string[], Problem][] = [
+  ...nameRequestProblems,
   [
     ['invalid PMTiles archive', 'not a regular file'],
     { title: 'This is not a map file', help: 'MeshBridge reads offline maps in the PMTiles format (.pmtiles).' },

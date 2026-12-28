@@ -28,8 +28,8 @@ func TestBoundedLongRoute(t *testing.T) {
 func TestLongRoutesAreRemoteOnly(t *testing.T) {
 	meshtastic := map[string]bool{"meshtastic/section/set": true, "meshtastic/display/set": true, "meshtastic/config/set": true,
 		"meshtastic/backup": true, "meshtastic/restore": true, "settings/restore": true,
-		// A traceroute waits for a reply relayed across the mesh.
-		"observe/traceroute": true,
+		// These wait for a reply relayed across the mesh.
+		"observe/traceroute": true, "meshtastic/request-user": true,
 		// A privileged operation (reboot, reset) waits for the radio to return.
 		"admin/execute": true,
 		// Meshtastic remote administration waits for replies over the mesh.

@@ -505,12 +505,15 @@ def desktop_nodes(ui):
     expect(details.get_by_role('heading', name='Demo peer')).to_be_focused()
     expect(details).to_contain_text('measured by this radio'); expect(details).to_contain_text('26.56200, -81.86200')
     ui.check('node details')
+    details.get_by_role('button', name='Request name and key').click(); expect(details.get_by_text('Demo peer sent its name and key. You can write to it now.')).to_be_visible()
+    details.get_by_role('button', name='Request name and key').click(); expect(details.get_by_text('Please wait a moment')).to_be_visible()
     details.get_by_role('button', name='Close', exact=True).click(); expect(details).to_have_count(0)
     # A location with reduced precision says so; a node without one cannot be shown on the map.
     row('Distant node').get_by_role('button').click(); expect(ui.slideout('Distant node')).to_contain_text('accurate to about')
     row('Chatty peer').get_by_role('button').click()
     details = ui.slideout('Chatty peer'); expect(details).to_contain_text('Not reported')
     expect(details.get_by_role('button', name='Show on map')).to_have_attribute('aria-disabled', 'true')
+    expect(details.get_by_text('Please wait a moment')).to_have_count(0)  # that was about another node
     page.keyboard.press('Escape'); expect(details).to_have_count(0)
     # From a node to the conversation with it, ready to type.
     row('Demo peer').get_by_role('button').click(); ui.slideout('Demo peer').get_by_role('button', name='Send message').click()
@@ -650,7 +653,7 @@ def desktop_radios(ui, switch, requests):
     ui.tab('Topology'); expect(root).to_contain_text('There is nothing to trace yet'); expect(ui.button('Send traceroute')).to_have_count(0)
     # A saved contact is one step away from its node.
     ui.tab('Nodes'); ui.button('Demo peer').click(); ui.slideout('Demo peer').get_by_role('button', name='Open contact').click()
-    expect(root.get_by_role('tab', name='Contacts')).to_have_attribute('aria-selected', 'true'); expect(ui.slideout('Demo peer')).to_contain_text(MC_PEER)
+    expect(root.get_by_role('tab', name='Contacts')).to_have_attribute('aria-selected', 'true'); expect(ui.slideout('Demo peer')).to_contain_text(MC_PEER); expect(ui.slideout('Demo peer').get_by_role('button', name='Request name and key')).to_have_count(0)
     ui.tab('Nodes')
     switch('remote'); ui.tab('Topology')
     paths = [l for l in api(host, 'observe/links', 'remote') if l['kind'] == 'route-path']; assert paths and not any(l['confirmed'] for l in paths), paths

@@ -38,7 +38,7 @@ observations; first steps, shortcuts and the version. They belong to the applica
 **Nodes & map** (0.7, code complete, verification pending; `frontend/src/features/nodes/`): the table of heard nodes
 with their details, offline maps (MapLibre GL JS over locally installed map packages, never an online map) beside a list
 that does the same, topology (direct links versus known routes) as a graph or a list, Meshtastic traceroute / MeshCore
-trace (saved repeaters with a stored path), readings as a chart or a list, and exports with a location opt-in. Offline
+trace (saved repeaters with a stored path), a request for a Meshtastic node's name and key, readings as a chart or a list, and exports with a location opt-in. Offline
 maps and the limits for stored observations are in the Settings. Rules, geometry, the map and the drawings are shared with the browser host in
 `frontend/src/observe/`. Map packages are imported through a native open dialog and served offline by the asset handler at `/maps/`. Verified
 with simulators and a license-clean PMTiles fixture in the native WebView2 smoke and in `test/observe_ui_smoke.py`

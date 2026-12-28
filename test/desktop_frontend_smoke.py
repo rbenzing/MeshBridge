@@ -111,6 +111,15 @@ def check_messages(page,go,bridge):
     node.fill('!0badc0de');page.get_by_role('button',name='Write to this node').click();title('Offline node')
     message.fill('into the void');message.press('Enter')
     expect(row('into the void').locator('.status-failed')).to_have_text('Not delivered: nobody answered after several tries',timeout=30000)
+    # The key of the recipient is missing: it can be asked for under the message, and every outcome is told as it is.
+    page.get_by_role('button',name='New message').click();pane.get_by_text('More options').click();node.fill('0badc0df');node.press('Enter')
+    message.fill('no key');message.press('Enter');expect(row('no key').locator('.status-failed')).to_have_text('Not delivered: the key of the recipient is not known yet',timeout=30000)
+    ask=row('no key').get_by_role('button',name='Request name and key')
+    page.evaluate("""()=>{const d=window.go.main.Desktop,real=d.Request;d.Request=(route,...rest)=>{if(route!=='meshtastic/request-user')return real(route,...rest);
+     d.Request=real;return Promise.resolve('{"answered":false,"hasKey":false,"durationMs":1}')}}""")
+    ask.click();expect(pane.get_by_text('did not send its own')).to_be_visible()
+    for scheme in ('dark','light'):themed(page,scheme);run_axe(page,f'React desktop UI (Message without a key, {scheme} theme)')
+    ask.click();expect(pane.get_by_text('The node was not reached')).to_be_visible();expect(pane.get_by_text('did not send its own')).to_have_count(0)
     page.get_by_role('button',name='New message').click();pane.get_by_text('More options').click();node.fill('0d15ea5e');node.press('Enter')
     message.fill('by relay');message.press('Enter');expect(row('by relay').locator('.status-unconfirmed')).to_contain_text('delivery not confirmed',timeout=30000)
     assert not re.search('MAX_RETRANSMIT|implicit|channel:0|network fingerprint',page.locator('.shell-content').inner_text())
@@ -234,7 +243,10 @@ def check_radios_page(page,go,switch_to,bridge):
     tab('Saved connections')
     for scheme in ('dark','light'):
         themed(page,scheme);run_axe(page,f'React desktop UI (Saved connections, {scheme} theme)')
+    # Slow answers make the regular refresh overtake the one after connecting; the new radio must be selected all the same.
+    page.evaluate("window.testDelay={radios:1500}")
     button('Connect lab').click();expect(button('Select lab')).to_be_visible();expect(page.locator('.shell-switcher-name').first).to_have_text('lab')
+    page.evaluate("window.testDelay={}");expect(page.get_by_text('lab is connected.',exact=True)).to_be_visible()
     assert radios()['lab']['connected'] and radios()['lab']['auto'] is True
     button('Edit lab').click();panel=page.get_by_role('complementary',name='Saved connection lab')
     panel.get_by_label('Firmware',exact=True).select_option('meshcore');panel.get_by_role('button',name='Save',exact=True).click();expect(panel).to_have_count(0)

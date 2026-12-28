@@ -109,7 +109,8 @@ Text traffic, following firmware v2.7.26 semantics (`src/mesh/ReliableRouter.cpp
 |---|---|
 | direct text to Demo peer or Chatty peer (MeshBridge sets `want_ack`) | ROUTING_APP `Routing{error_reason: NONE}` from the destination, `request_id` = packet id, same channel (destination ACK, ReliableRouter.cpp:96-111, packet built by MeshModule.cpp:48-74); then direct text `Echo: <text>` from that node |
 | direct text to Distant node | ROUTING_APP `Routing{error_reason: NONE}` from the **local** node (implicit ACK: the sender heard a relay rebroadcast, ReliableRouter.cpp:54-57); no destination ACK, no echo |
-| direct text to Offline node or any other node | ROUTING_APP `Routing{error_reason: MAX_RETRANSMIT}` (5) from the local node, `request_id` = packet id (sent after NUM_RELIABLE_RETX = 3 attempts fail, NextHopRouter.cpp:280-285, NextHopRouter.h:93); no echo |
+| direct text to a node that is not in the node database | ROUTING_APP `Routing{error_reason: PKI_SEND_FAIL_PUBLIC_KEY}` (39) from the local node: without the recipient's key firmware refuses to send (`src/mesh/Router.cpp:660-665`) |
+| direct text to Offline node | ROUTING_APP `Routing{error_reason: MAX_RETRANSMIT}` (5) from the local node, `request_id` = packet id (sent after NUM_RELIABLE_RETX = 3 attempts fail, NextHopRouter.cpp:280-285, NextHopRouter.h:93); no echo |
 | channel (broadcast) text on channel c | no ACK (broadcasts are not acknowledged); direct text `Echo: <text>` from Demo peer; channel text `Chatty peer heard: <text>` from Chatty peer to `!ffffffff` on channel c |
 | every 4th text on one connection (`SimUnsolicitedEvery`) | additionally a direct text `Unsolicited #n from Chatty peer` |
 

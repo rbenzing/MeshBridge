@@ -2,6 +2,7 @@ package meshtastic
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	pb "github.com/rbenzing/meshbridge/internal/protocol/meshtastic/meshpb"
@@ -23,6 +24,11 @@ import (
 //   - Demo peer: direct; Chatty peer: via Demo peer; Distant node: via Demo peer
 //     and Chatty peer, with the last forward hop's SNR unknown (INT8_MIN);
 //   - any other node: no reply (timeout).
+//
+// Name requests (NODEINFO_APP with want_response): Demo peer and Chatty peer
+// answer with a public key, Distant node without one. As in firmware, only the
+// first request is answered; later ones are acknowledged. Any other node is
+// out of reach (MAX_RETRANSMIT).
 const (
 	SimDatelineLat = -16.5
 	SimPeerLat     = 26.562
@@ -64,6 +70,35 @@ func (d *SimDevice) observations(send func(*pb.FromRadio)) {
 		}
 		t := now - 120 - uint32(d.opts.TrackPoints-i)
 		send(simPacket(SimDistant, Broadcast, pb.PortNum_POSITION_APP, &pb.Position{LatitudeI: simI(SimDatelineLat - float64(i)*0.0001), LongitudeI: simI(lon), Time: t, PrecisionBits: reduced}, t, -9.75, -110, 3, 0))
+	}
+}
+
+// userInfo is the destination's reaction to a name request that introduces the
+// local node.
+func (d *SimDevice) userInfo(pkt *pb.MeshPacket, send func(*pb.FromRadio)) {
+	local, to := d.opts.NodeNum, pkt.GetTo()
+	var from pb.User
+	if proto.Unmarshal(pkt.GetDecoded().GetPayload(), &from) != nil || from.GetLongName() == "" {
+		return
+	}
+	i := slices.IndexFunc(d.nodes, func(n *pb.NodeInfo) bool { return n.Num == to })
+	switch {
+	case i < 0 || to != simPeer && to != SimChatty && to != SimDistant:
+		send(simRouting(local, local, pkt.GetId(), pkt.GetChannel(), pb.Routing_MAX_RETRANSMIT))
+	case d.introduced[to]:
+		send(simRouting(to, local, pkt.GetId(), pkt.GetChannel(), pb.Routing_NONE))
+	default:
+		if d.introduced == nil {
+			d.introduced = map[uint32]bool{}
+		}
+		d.introduced[to] = true
+		u := proto.Clone(d.nodes[i].User).(*pb.User)
+		if to != SimDistant {
+			u.PublicKey = SimPublicKey(to, 0)
+		}
+		reply := simPacket(to, local, pb.PortNum_NODEINFO_APP, u, uint32(time.Now().Unix()), 6, -80, 3, 3)
+		reply.GetPacket().GetDecoded().RequestId = pkt.GetId()
+		send(reply)
 	}
 }
 

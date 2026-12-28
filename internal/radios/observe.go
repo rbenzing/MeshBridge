@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/rbenzing/meshbridge/internal/observe"
+	"github.com/rbenzing/meshbridge/internal/session"
 )
 
 // SetObservations records every radio's observations (existing and later
@@ -46,4 +47,19 @@ func (h *Hub) Traceroute(ctx context.Context, e *Entry, identity, node string, c
 		return observe.Route{}, errors.New("radio removed")
 	}
 	return e.Manager.Traceroute(ctx, identity, node)
+}
+
+// RequestUserInfo asks a Meshtastic node for its name and public key and
+// tells it this radio's (session.Manager.RequestUserInfo).
+func (h *Hub) RequestUserInfo(ctx context.Context, e *Entry, identity, node string, confirm bool) (session.UserInfo, error) {
+	if !confirm {
+		return session.UserInfo{}, errors.New("a name request transmits on the mesh; explicit confirmation required")
+	}
+	e.mu.Lock()
+	removed := e.removed
+	e.mu.Unlock()
+	if removed {
+		return session.UserInfo{}, errors.New("radio removed")
+	}
+	return e.Manager.RequestUserInfo(ctx, identity, node)
 }

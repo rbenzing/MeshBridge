@@ -64,23 +64,30 @@ function App({ startupError = '' }: { startupError?: string }) {
     [announcement, setAnnouncement] = useState(''),
     [radioPanel, setRadioPanel] = useState<PanelTarget>();
   const running = useRef(false),
-    reloadID = useRef(0),
+    newestReload = useRef<Promise<void>>(),
     restored = useRef(false);
-  const reload = useCallback(async () => {
-    const id = ++reloadID.current;
-    try {
-      const [r, p, u] = await Promise.all([
-        api<Radio[]>('radios'),
-        api<Profile[]>('profiles'),
-        api<UnreadSummary>('history/unread'),
-      ]);
-      if (id !== reloadID.current) return;
-      setRadios(r ?? []);
-      setProfiles(p ?? []);
-      setUnread(u);
-    } catch (e) {
-      if (id === reloadID.current) setError(message(e));
-    }
+  /** Reads the radios, the saved connections and the unread count. One overtaken by a newer reload ends with that one,
+   * so the lists are always up to date afterwards. */
+  const reload = useCallback(() => {
+    const load = async () => {
+      try {
+        const [r, p, u] = await Promise.all([
+          api<Radio[]>('radios'),
+          api<Profile[]>('profiles'),
+          api<UnreadSummary>('history/unread'),
+        ]);
+        if (newestReload.current !== own) return newestReload.current;
+        setRadios(r ?? []);
+        setProfiles(p ?? []);
+        setUnread(u);
+      } catch (e) {
+        if (newestReload.current !== own) return newestReload.current;
+        setError(message(e));
+      }
+    };
+    const own: Promise<void> = load();
+    newestReload.current = own;
+    return own;
   }, []);
   // Sessions and the unread count behind the window title keep their pace while the window is hidden.
   usePoll(reload, 1200, { keepWhenHidden: true });

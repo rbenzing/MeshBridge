@@ -12,6 +12,8 @@ type PageInfo = {
   icon: IconName;
   group: 'workspace' | 'application';
   aliases?: readonly string[];
+  /** Workspace pages have Ctrl+1… by their position. */
+  shortcut?: string;
 };
 export type CommandSources = {
   pages: readonly PageInfo[];
@@ -49,7 +51,7 @@ export function buildCommands(s: CommandSources): Command[] {
       icon: p.icon,
       location: p.group === 'workspace' ? 'Selected radio' : 'Application',
       aliases: p.aliases && [...p.aliases],
-      shortcut: i >= 0 && i < 9 ? `Ctrl+${i + 1}` : undefined,
+      shortcut: i >= 0 && i < 9 ? `Ctrl+${i + 1}` : p.shortcut,
       run: () => s.onPage(p.id),
     };
   });

@@ -1,0 +1,35 @@
+.help__list,
+.help__shortcuts {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+}
+.help__list {
+  list-style: none;
+}
+.help__list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+}
+.help__list > li + li {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.help__list h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.help__list button {
+  flex: none;
+}
+.help__shortcuts > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+.help__shortcuts dd {
+  margin: 0;
+}

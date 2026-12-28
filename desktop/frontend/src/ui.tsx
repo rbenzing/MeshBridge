@@ -61,7 +61,8 @@ export function useMounted() {
  * A long operation (remote node or rebooting settings write, up to 160 s) kept local to its panel, so the rest
  * of the UI stays usable. Errors are passed through `format` and shown in the panel, never as success. Each
  * operation is also a job (state/jobs.ts) for `radio`, so the status bar shows it from any page. `questions` are
- * asked first, one after another; a No ends it without a trace.
+ * asked first, one after another; a No ends it without a trace. An operation that is about another radio than the
+ * panel names it.
  */
 export function useLongOp({ format = identity, radio }: { format?: (error: string) => string; radio?: string } = {}) {
   const mounted = useMounted();
@@ -74,7 +75,8 @@ export function useLongOp({ format = identity, radio }: { format?: (error: strin
     return () => clearInterval(t);
   }, [pending]);
   const start = useCallback(
-    async (label: string, task: () => Promise<void>, ...questions: string[]) => {
+    async (what: string | { label: string; radio?: string }, task: () => Promise<void>, ...questions: string[]) => {
+      const job = typeof what === 'string' ? { label: what, radio } : what;
       setError('');
       const failed = (e: unknown) => {
         if (mounted.current) setError(format(e instanceof Error ? e.message : String(e)));
@@ -85,10 +87,10 @@ export function useLongOp({ format = identity, radio }: { format?: (error: strin
         failed(e);
         return;
       }
-      setPending({ label, started: Date.now() });
+      setPending({ label: job.label, started: Date.now() });
       setNow(Date.now());
       try {
-        await runJob(label, radio, task);
+        await runJob(job.label, job.radio, task);
       } catch (e) {
         failed(e);
       } finally {

@@ -2,8 +2,11 @@ import { useCallback, useState } from 'react';
 import { useLongOp } from '../../ui';
 import { waitReason } from '../ActionStatus';
 
-/** What the page does, one action after another: traceroutes, exports, deletions and the map files. */
-export function useNodeActions(radio: string) {
+/**
+ * What a page does, one action after another: traceroutes, exports, deletions and the map files. Without a `radio` the
+ * actions are about this computer.
+ */
+export function useNodeActions(radio?: string) {
   const op = useLongOp({ radio }),
     { start, setError } = op;
   const [result, setResult] = useState(''),

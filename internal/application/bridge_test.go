@@ -119,11 +119,20 @@ func TestBridgeLifecycle(t *testing.T) {
 		}
 		Hidden struct{ Messages, Unread int }
 	}
-	if err = json.Unmarshal([]byte(call("history/conversations?current=1", "second", "")), &list); err != nil || !list.Ready || len(list.Conversations) == 0 {
-		t.Fatalf("conversation list: %+v %v", list, err)
-	}
-	if c := list.Conversations[0]; c.Conversation != "channel:0" || c.Unread < 1 || c.Last.Text == "" {
-		t.Fatalf("conversation summary: %+v", c)
+	// The simulator answers directly first and in the channel after that, so the channel can still be missing or behind.
+	until = time.Now().Add(5 * time.Second)
+	for {
+		list.Conversations = nil
+		if err = json.Unmarshal([]byte(call("history/conversations?current=1", "second", "")), &list); err != nil || !list.Ready || len(list.Conversations) == 0 {
+			t.Fatalf("conversation list: %+v %v", list, err)
+		}
+		if c := list.Conversations[0]; c.Conversation == "channel:0" && c.Unread >= 1 && c.Last.Text != "" {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatalf("conversation summary: %+v", list.Conversations)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if strings.Contains(call("history", "default", "")+call("history/conversations", "default", ""), "native-bridge") {
 		t.Fatal("cross-radio leak")

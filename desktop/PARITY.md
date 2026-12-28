@@ -76,6 +76,9 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Radio selection (desktop: switcher with status, firmware and transport, Ctrl+Shift+O; browser: select) | yes | yes | NS, PW |
 | Settings search (Ctrl+F), settings in the command palette (Meshtastic 0.6.27, MeshCore 0.6.28), Modules list with the modules that are not editable | no (desktop only) | yes | PW (with axe); NS (palette, search) |
 | Overview (0.6.34): state of the radio, what needs a look, key settings, latest messages, connect and disconnect | no (desktop only) | yes | NS (state, settings, opening a setting), PW (with axe) |
+| Activity (0.6.35): every action of this session with its result, filters by radio and result | no (desktop only) | yes | PW (with axe) |
+| Settings (0.6.35): theme, start page, notifications; offline maps, limits and deletion of observations | maps and data only (Privacy & maps) | yes | NS (theme, start page, maps, limits), PW (with axe) |
+| Help (0.6.35): first steps, shortcuts, version and licence | no (desktop only) | yes | NS (opens with F1), PW (with axe) |
 | Breadcrumb, last page per radio, Ctrl+1–7, command palette (Ctrl+K), long operations listed as jobs in the status bar | no (desktop only) | yes | PW (with axe); NS (jobs) |
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
 | Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |

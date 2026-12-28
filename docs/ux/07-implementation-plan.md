@@ -632,3 +632,15 @@ Deviations from 03 §4.3: the strip shows messages instead of the network finger
 and new contacts lead to their pages instead of being changed here; only MeshCore reports a model, because the state has
 none for Meshtastic (§5.6); recent activity appears once there is some; the values read last are forgotten when another
 radio is selected. Open in S6: Activity, Settings and Help of WP-8.
+
+S6 ends with the rest of WP-8 (0.6.35): `features/activity`, `features/settings` and `features/help`. Points that are easy
+to miss:
+- `runJob` calls a failure "unverified" when nobody knows whether the radio acted (`maybeDone`, or the rule of the
+  protocol for settings), so Activity never lists such a change as failed.
+- `useNodeActions` without a radio serves the Settings; `SettingsPage` stays while another page is open, because importing a
+  large map takes a while.
+- The start page only counts at start-up; switching radios still opens each radio's last page.
+Deviations from 03 §4.11–4.13: Settings has two tabs, General with the theme, and Maps & data, because there is no
+experience level or collapsible sidebar yet; observations of one node are deleted from its details; Activity has no
+context menu; the licence and the third-party notices are named, not shown in full. "Run setup again" comes with S7, the
+audit log and the diagnostic report with 0.8.

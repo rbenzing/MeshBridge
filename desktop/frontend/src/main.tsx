@@ -13,8 +13,10 @@ import {
 } from './api';
 import { usePoll, type Run } from './ui';
 import { ConfigurationPage } from './config/ConfigurationPage';
+import { ActivityPage } from './features/activity/ActivityPage';
 import { Console } from './features/diagnostics/Console';
 import { DiagnosticsPage } from './features/diagnostics/DiagnosticsPage';
+import { HelpPage } from './features/help/HelpPage';
 import { MaintenancePage } from './features/maintenance/MaintenancePage';
 import { MessagesPage } from './features/messages/MessagesPage';
 import { NodesPage, type NodesTab } from './features/nodes/NodesPage';
@@ -25,6 +27,8 @@ import type { PanelTarget } from './features/radios/ConnectionPanel';
 import { ConnectionProblem } from './features/radios/ConnectionProblem';
 import { RadiosPage } from './features/radios/RadiosPage';
 import { useRadioActions, type RadioActions } from './features/radios/useRadioActions';
+import { SettingsPage, type StartPage } from './features/settings/SettingsPage';
+import type { SettingsTab } from './features/settings/tabs';
 import { TechnicalDetails } from './features/TechnicalDetails';
 import { loadPreferences, updatePreferences, currentPreferences, type Preferences } from './app/preferences';
 import { applyTheme, type ThemePreference } from './app/theme';
@@ -32,10 +36,9 @@ import { Sidebar, PageTitle, pages, pageOf, isPageId, workspacePages, type PageI
 import { RadioSwitcher } from './app/RadioSwitcher';
 import { JobsStatus } from './app/JobsStatus';
 import { buildCommands } from './app/commands';
-import { rememberPage, pageFor, shortcutFor } from './app/navigation';
+import { rememberPage, pageFor, shortcutFor, startPageFor } from './app/navigation';
 import { openSetting } from './state/settingTarget';
 import { Banner } from './ui/Banner';
-import { Button } from './ui/Button';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { CommandPalette } from './ui/CommandPalette';
 
@@ -52,9 +55,10 @@ function App({ startupError = '' }: { startupError?: string }) {
     [busy, setBusy] = useState(false),
     [unread, setUnread] = useState<UnreadSummary>(),
     [notification, setNotification] = useState<Notification>();
-  const [page, setPage] = useState<PageId>(() =>
-    pageFor(currentPreferences().lastByRadio, 'default', isPageId, 'overview'),
-  );
+  const [page, setPage] = useState<PageId>(() => startPageFor(currentPreferences(), 'default', isPageId, 'overview'));
+  const [theme, setThemeChoice] = useState<ThemePreference>(() => currentPreferences().theme ?? 'system'),
+    [startPage, setStartPage] = useState<StartPage>(() => currentPreferences().startPage ?? 'last'),
+    [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [switcherOpen, setSwitcherOpen] = useState(false),
     [paletteOpen, setPaletteOpen] = useState(false),
     [announcement, setAnnouncement] = useState(''),
@@ -124,8 +128,7 @@ function App({ startupError = '' }: { startupError?: string }) {
   );
   // Switching keeps each radio's last page (docs/ux/03 §4.1); a radio without one keeps the current page.
   const switchRadio = useCallback(
-    (id: string, announce = true) => {
-      const next = pageFor(currentPreferences().lastByRadio, id, isPageId, page);
+    (id: string, announce = true, next = pageFor(currentPreferences().lastByRadio, id, isPageId, page)) => {
       setActive(id);
       setPage(next);
       remember((s) => ({
@@ -165,7 +168,7 @@ function App({ startupError = '' }: { startupError?: string }) {
       restored.current = true;
       const last = currentPreferences().lastRadio;
       if (last && last !== active && radios.some((r) => r.id === last)) {
-        switchRadio(last, false);
+        switchRadio(last, false, startPageFor(currentPreferences(), last, isPageId, 'overview'));
         return;
       }
     }
@@ -178,6 +181,7 @@ function App({ startupError = '' }: { startupError?: string }) {
   const setTheme = useCallback(
     (t: ThemePreference) => {
       applyTheme(t);
+      setThemeChoice(t);
       remember(() => ({ theme: t }));
     },
     [remember],
@@ -205,6 +209,9 @@ function App({ startupError = '' }: { startupError?: string }) {
       if (s.kind === 'switcher') {
         e.preventDefault();
         setSwitcherOpen(true);
+      } else if (s.kind === 'application') {
+        e.preventDefault();
+        navigate(s.page);
       } else {
         const p = workspacePages[s.index];
         if (p) {
@@ -278,22 +285,26 @@ function App({ startupError = '' }: { startupError?: string }) {
             onPanel={setRadioPanel}
             actions={radioActions}
             onOpen={openRadio}
-            tools={
-              <Button
-                variant="ghost"
-                busy={busy}
-                disabledReason={notification ? undefined : 'Notification settings are not loaded yet.'}
-                onClick={toggleNotifications}
-              >
-                {notification?.enabled ? 'Turn notifications off' : 'Turn notifications on'}
-              </Button>
-            }
           />
-          {page === 'radios' && notification?.lastError && (
-            <Banner variant="warning" title="Windows did not show a notification">
-              <TechnicalDetails>{notification.lastError}</TechnicalDetails>
-            </Banner>
-          )}
+          {page === 'activity' && <ActivityPage />}
+          <SettingsPage
+            shown={page === 'settings'}
+            tab={settingsTab}
+            onTab={setSettingsTab}
+            radios={radios}
+            active={active}
+            theme={theme}
+            onTheme={setTheme}
+            startPage={startPage}
+            onStartPage={(p) => {
+              setStartPage(p);
+              remember(() => ({ startPage: p }));
+            }}
+            notifications={notification}
+            onNotifications={toggleNotifications}
+            busyReason={busy ? 'Another action is running.' : undefined}
+          />
+          {page === 'help' && <HelpPage version={version} onAddRadio={addRadio} onPage={navigate} />}
           <div role="status">
             {selected?.asleep && (
               <Banner variant="info" title="The radio is asleep to save power" testId="radio-asleep">
@@ -315,6 +326,10 @@ function App({ startupError = '' }: { startupError?: string }) {
               navigate('radios');
               setRadioPanel({ kind: 'radio', id: active });
             }}
+            onSettings={(tab) => {
+              setSettingsTab(tab);
+              navigate('settings');
+            }}
             searchSlot={searchSlot}
             run={run}
             busy={busy}
@@ -326,7 +341,7 @@ function App({ startupError = '' }: { startupError?: string }) {
           </span>
           <span>Radio “{active}”</span>
           <span className="shell-status-end">
-            <JobsStatus />
+            <JobsStatus onAll={() => navigate('activity')} />
           </span>
           <span role="status">{unread?.total ?? 0} unread across all histories</span>
           <span>v{version || '…'}</span>
@@ -349,6 +364,7 @@ function RadioWorkspace({
   actions,
   notificationError,
   onConnection,
+  onSettings,
   searchSlot,
   run,
   busy,
@@ -362,6 +378,7 @@ function RadioWorkspace({
   notificationError?: string;
   /** Opens the connection settings of this radio. */
   onConnection: () => void;
+  onSettings: (tab: SettingsTab) => void;
   /** The place in the page header for the settings search. */
   searchSlot: HTMLElement | null;
   run: Run;
@@ -401,7 +418,8 @@ function RadioWorkspace({
     if (to.page === 'configuration' && to.path) openSetting(radio, to.path, to.tabOnly);
     if (to.page === 'messages' && to.write) setWriteTo({ ...to.write });
     if (to.page === 'nodes') setNodesTab(to.tab);
-    onPage(to.page);
+    if (to.page === 'settings') onSettings(to.tab);
+    else onPage(to.page);
   };
   const connected = !!state?.connected,
     historyError = state?.historyError || state?.meshcore?.historyError;

@@ -503,6 +503,7 @@ def check_meshcore_configuration(page,go,trigger,active,bridge):
     review();apply();expect(dialog.get_by_text('Written, unverified')).to_be_visible();dialog.get_by_role('button',name='Close',exact=True).click()
     expect(cfg.get_by_text('The radio may or may not have applied the change.',exact=False)).to_be_visible();expect(cfg.get_by_text('Not applied')).to_have_count(0)
     page.evaluate("window.testFail={}")
+    go('Activity');expect(page.get_by_role('row').filter(has_text='Writing').first).to_contain_text('Not confirmed');go('Configuration')
     # The radio did hold the change: the read after the write found it, so nothing is left to send.
     expect(box('Name')).to_have_value('Maybe renamed');expect(footer).to_have_text('No unsaved changes')
     # The page and that warning stay when the connection ends.
@@ -720,6 +721,53 @@ def start_remotesim(tmp,url):
     line=p.stdout.readline();assert line.strip()=='ready','remotesim did not start'
     return p
 
+def check_application_pages(page,go,switch_to,bridge):
+    """S6 Activity, Settings and Help (03 §4.11–4.13): reached by key, everything visible without scrolling where it
+    fits, choices used and stored at once, and a failure listed in words with its original text folded away."""
+    button=lambda name:page.get_by_role('button',name=name,exact=True);prefs=lambda:json.loads(page.evaluate('window.testPrefs'))
+    heading=lambda name:expect(page.get_by_role('heading',name=name,exact=True,level=1)).to_be_visible()
+    content=page.locator('.shell-content');before=page.viewport_size
+    def fits(view):
+        over=page.evaluate("()=>{const e=document.querySelector('.shell-content');return [e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]}")
+        assert max(over)<=0,('the page needs scrolling',view,over)
+    page.set_viewport_size({'width':1280,'height':800})
+    # Windows would show a real icon for this switch, so its answers are made here.
+    page.evaluate("""()=>{const d=window.go.main.Desktop,was=d.Request,s=window.testNotify={enabled:false};window.testRestore=()=>{d.Request=was};
+        d.Request=async(...a)=>{if(a[0]==='notifications/set'){s.enabled=JSON.parse(a[2]).enabled;return '{}'}return a[0]==='notifications'?JSON.stringify(s):was(...a)}}""")
+    switch_to('second');go('Radios');expect(page.get_by_role('button',name=re.compile('notifications'))).to_have_count(0)
+    button('Disconnect second').click();button('Connect second').click();expect(page.locator('#status')).to_have_text('Connected')
+    page.keyboard.press('Control+,');heading('Settings');both_themes(page,'Settings');fits('Settings')
+    theme=page.get_by_label('Theme',exact=True);html=page.locator('html');expect(theme).to_have_value('system')
+    theme.select_option('light');page.emulate_media(color_scheme='dark');expect(html).to_have_attribute('data-theme','light');assert prefs()['theme']=='light',prefs()
+    theme.select_option('system');expect(html).to_have_attribute('data-theme','dark')
+    start=page.get_by_label('Open MeshBridge with',exact=True);expect(start).to_have_value('last');start.select_option('overview');assert prefs()['startPage']=='overview',prefs()
+    notify=page.get_by_role('switch',name='Tell me about new messages');expect(notify).to_have_attribute('aria-checked','false');notify.click()
+    expect(notify).to_have_attribute('aria-checked','true');assert page.evaluate('window.testNotify.enabled') is True
+    # A failed notification is mentioned on the Overview, which leads back here.
+    page.evaluate("window.testNotify.lastError='Shell_NotifyIcon failed'");go('Overview');button('Notification settings').click();heading('Settings')
+    expect(page.get_by_text('Windows did not show a notification',exact=True).locator('visible=true')).to_be_visible();expect(page.get_by_text('Shell_NotifyIcon failed').locator('visible=true')).to_have_count(0)
+    page.evaluate('window.testRestore()')
+    # Limits that were not stored: said here, and kept in Activity.
+    page.get_by_role('tab',name='Maps & data',exact=True).click();days=page.get_by_label('Locations',exact=True);expect(days).not_to_have_value('')
+    both_themes(page,'Maps and data');fits('Maps and data')
+    page.evaluate("window.testFail={'observe/retention/set':'disk I/O error'}");days.fill('91');button('Save…').click()
+    expect(content.get_by_text('That did not work',exact=True)).to_be_visible();raw=content.get_by_text('disk I/O error');expect(raw).to_have_count(1);expect(raw).to_be_hidden();page.evaluate("window.testFail={}")
+    jobs=page.locator('.shell-jobs');jobs.click();popup=page.get_by_role('dialog',name='Jobs');expect(popup).to_contain_text('Changing how long observations are kept: failed')
+    expect(popup).not_to_contain_text('disk I/O error');popup.get_by_role('button',name='All activity').click();expect(popup).to_have_count(0);heading('Activity')
+    row=page.get_by_role('row').filter(has_text='Changing how long observations are kept').first;expect(row).to_contain_text('Failed')
+    raw=row.get_by_text('disk I/O error');expect(raw).to_have_count(1);expect(raw).to_be_hidden();row.get_by_text('Technical details').click();expect(raw).to_be_visible();both_themes(page,'Activity')
+    # Both filters; connecting counts as something the radio did.
+    page.get_by_label('Radio',exact=True).select_option('second');expect(row).to_have_count(0);expect(page.get_by_role('rowheader',name='Connecting second').first).to_be_visible()
+    page.get_by_label('Result',exact=True).select_option('running');expect(content).to_contain_text('Nothing matches these filters.')
+    page.keyboard.press('F1');heading('Help');expect(content).to_contain_text('GPL-3.0-only');expect(content).to_contain_text(page.locator('.shell-status-end ~ span').last.inner_text().lstrip('v'))
+    both_themes(page,'Help');fits('Help')
+    button('Open Activity').click();heading('Activity');page.keyboard.press('F1');button('Add radio').click();heading('Radios')
+    adding=page.get_by_role('complementary',name='Add radio');expect(adding).to_be_visible();page.keyboard.press('Escape');expect(adding).to_have_count(0)
+    # The smallest window still shows every page in the sidebar.
+    page.set_viewport_size({'width':800,'height':600});over=page.evaluate("()=>{const e=document.querySelector('.shell-sidebar');return e.scrollHeight-e.clientHeight}");assert over<=0,('the sidebar needs scrolling',over)
+    page.set_viewport_size(before);page.evaluate("window.testPrefs=JSON.stringify({...JSON.parse(window.testPrefs),startPage:'last'})")
+    print('Activity, Settings and Help: PASS')
+
 def check_themes(browser,url,bridge):
     """Theme selection (docs/ux/04-design-system.md §2.2): a stored preference wins over the system setting, "system"
     follows it live, and an unreadable preferences value falls back to the defaults with a visible reason. The app
@@ -733,10 +781,13 @@ def check_themes(browser,url,bridge):
             page.emulate_media(color_scheme='light' if scheme=='dark' else 'dark')
             expect(page.locator('html')).to_have_attribute('data-theme','light' if scheme=='dark' else 'dark')
         page.close()
+    for start,want in (('last','Messages'),('overview','Overview')):
+        page=browser.new_page(bypass_csp=True);page.add_init_script(shim(json.dumps({'version':1,'startPage':start,'lastRadio':'second','lastByRadio':{'second':{'page':'messages','tab':''}}})));page.expose_function('testBridge',bridge)
+        page.goto(url);expect(page.locator('.shell-switcher-name').first).to_have_text('second');expect(page.get_by_role('heading',name=want,exact=True,level=1)).to_be_visible();page.close()
     page=browser.new_page(bypass_csp=True);page.add_init_script(shim('{"version":1,"theme":"neon"}'));page.expose_function('testBridge',bridge)
     page.goto(url);expect(page.get_by_role('alert').filter(has_text='Preferences could not be read; defaults are used.')).to_be_visible()
     expect(page.locator('html')).to_have_attribute('data-theme',re.compile('^(light|dark)$'));page.close()
-    print('themes: stored preference, live system theme and invalid-preferences fallback: PASS')
+    print('themes and start page: stored preference, live system theme and invalid-preferences fallback: PASS')
 
 def check_browser_meshtastic_admin(host,bridge,tmp,prompts):
     """Browser host Meshtastic settings against a named simulator (settings survive the simulated reboot and the
@@ -864,6 +915,7 @@ with tempfile.TemporaryDirectory() as tmp:
         version=p.stdout.readline();line=p.stdout.readline();assert line.startswith('Local session: '),version+line
         u=urlsplit(line.split('Local session: ',1)[1].strip())
         def bridge(route,radio,body):
+            if route=='observe/retention/set':route='observe/retention'  # as in internal/application/bridge.go
             request=Request(f'http://{u.netloc}/api/{route}'+('&' if '?' in route else '?')+urlencode({'radio':radio}),data=body.encode() if body else None,headers={'Authorization':'Bearer '+u.fragment,'Content-Type':'application/json'})
             try:
                 with opener.open(request,timeout=20) as r:return r.read().decode()
@@ -905,7 +957,7 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(page.get_by_label('Radio console')).to_contain_text('desktop-raw')
             check_shell_navigation(page,nav,go,trigger,active,sessions);check_radios_page(page,go,switch_to,bridge)
             check_background_apply(page,go,switch_to,bridge);check_settings_search(page,go,switch_to);check_meshcore_configuration(page,go,trigger,active,bridge)
-            check_messages_meshcore(page,go,switch_to);check_maintenance(page,go,switch_to,bridge);check_overview(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
+            check_messages_meshcore(page,go,switch_to);check_maintenance(page,go,switch_to,bridge);check_overview(page,go,switch_to,bridge);check_application_pages(page,go,switch_to,bridge);check_health_and_contacts(page,go,switch_to,bridge)
             remote=start_remotesim(tmp,line.split('Local session: ',1)[1].strip());check_remote_nodes(page,go,switch_to);switch_to('default')
             go('Diagnostics')
             # Both themes: "system" follows the emulated colour scheme live.

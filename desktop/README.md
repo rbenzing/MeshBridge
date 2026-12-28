@@ -31,11 +31,15 @@ Feature-by-feature parity with the browser host, and how each row is verified: [
 the latest messages. It only reads; `overview.ts` decides what is mentioned and where each entry leads. It is the page the
 app opens on, and offers the saved connections before the first connection.
 
+**Activity, Settings and Help** (`frontend/src/features/activity/`, `settings/`, `help/`): every action of this session with
+its result, kept in memory only; the theme, the start page, notifications, offline maps and the limits for stored
+observations; first steps, shortcuts and the version. They belong to the application, not to a radio.
+
 **Nodes & map** (0.7, code complete, verification pending; `frontend/src/features/nodes/`): the table of heard nodes
 with their details, offline maps (MapLibre GL JS over locally installed map packages, never an online map) beside a list
 that does the same, topology (direct links versus known routes) as a graph or a list, Meshtastic traceroute / MeshCore
-trace (saved repeaters with a stored path), readings as a chart or a list, exports with a location opt-in, and the
-limits for stored observations. Rules, geometry, the map and the drawings are shared with the browser host in
+trace (saved repeaters with a stored path), readings as a chart or a list, and exports with a location opt-in. Offline
+maps and the limits for stored observations are in the Settings. Rules, geometry, the map and the drawings are shared with the browser host in
 `frontend/src/observe/`. Map packages are imported through a native open dialog and served offline by the asset handler at `/maps/`. Verified
 with simulators and a license-clean PMTiles fixture in the native WebView2 smoke and in `test/observe_ui_smoke.py`
 (no hardware); see `PARITY.md` and the dependency audit in `DEPENDENCIES.md`.
@@ -85,7 +89,7 @@ is shown only as an identifier). Failures are explained distinctly: pairing requ
 the radio and enter its PIN in Windows Settings › Bluetooth & devices), firmware profile mismatch, link lost,
 payload too large, adapter off/unavailable, timeout. The browser-only Web Bluetooth lease (`kind: ble`) is not
 available in the desktop; the bridge refuses it. The browser **Web Notification API** is replaced by the native
-notifications toggle, whose OS display is owned by the notifications work package.
+notifications switch in the Settings, whose OS display is owned by the notifications work package.
 
 ## Dependencies (pinned and locked)
 

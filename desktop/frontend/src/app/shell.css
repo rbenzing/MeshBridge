@@ -175,6 +175,19 @@
   font-weight: var(--weight-semibold);
   box-shadow: inset 3px 0 0 var(--color-accent);
 }
+/* A low window still shows every page without scrolling the sidebar. */
+@media (max-height: 700px) {
+  .shell-sidebar {
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+  }
+  .shell-sidebar nav button {
+    min-height: 28px;
+  }
+  .shell-group {
+    margin-bottom: var(--space-2);
+  }
+}
 .shell-main {
   display: grid;
   grid-template-rows: minmax(0, 1fr) var(--statusbar-h);

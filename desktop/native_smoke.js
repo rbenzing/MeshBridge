@@ -340,6 +340,19 @@
     await command('system theme', 'Use the system theme');
     await wait('system theme saved', async () => (await storedTheme()) === 'system');
 
+    step('settings and help');
+    await page('Settings');
+    await fill('Theme', 'dark');
+    await wait('dark theme from the settings', () => document.documentElement.dataset.theme === 'dark');
+    await fill('Theme', 'system');
+    await wait('system theme saved again', async () => (await storedTheme()) === 'system');
+    await fill('Open MeshBridge with', 'overview');
+    await wait('start page saved', async () => JSON.parse(await desktop.GetPreferences()).startPage === 'overview');
+    await fill('Open MeshBridge with', 'last');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', bubbles: true }));
+    await waitIn('About MeshBridge', 'GPL-3.0-only');
+    await page('Overview');
+
     step('raw console');
     // A new installation opens on the Overview, which leads to the first connection.
     await click('Connect a radio');
@@ -1062,15 +1075,20 @@
     const csp = [];
     const onCsp = (e) => csp.push(e.blockedURI || e.violatedDirective);
     document.addEventListener('securitypolicyviolation', onCsp);
-    await page('Nodes & map');
+    const settingsPanel = () => document.getElementById('settings-panel-data');
+    const settingsSay = (text) => wait('settings: ' + text, () => settingsPanel()?.textContent.includes(text), 20000);
+    const mapsAndData = async () => {
+      await page('Settings');
+      await cfgTab('Maps & data');
+    };
     step('observations: map package import through the native open dialog');
-    await cfgTab('Maps & data');
+    await mapsAndData();
     await scripted('PickBrokenMap');
-    await click('Import a map…', nodesPage());
-    await nodesSay('This is not a map file');
+    await click('Import a map…', settingsPanel());
+    await settingsSay('This is not a map file');
     await scripted('PickFixtureMap');
-    await click('Import a map…', nodesPage());
-    await nodesSay('test_fixture_1.pmtiles was imported.');
+    await click('Import a map…', settingsPanel());
+    await settingsSay('test_fixture_1.pmtiles was imported.');
     await waitIn('Offline maps', 'the file does not say who made it');
     // The production /maps/ asset route serves the style and tiles; the style points only at this origin.
     const pkg = (await bridge('maps/packages', 'default'))[0];
@@ -1089,6 +1107,7 @@
     // The fixture stores gzip tiles. The WebView must receive decoded tile data, or MapLibre cannot parse any tile.
     if (body[0] === 0x1f && body[1] === 0x8b) throw Error('tile route delivered gzip-compressed bytes to the WebView');
     step('observations: offline tiles, nodes and the dateline trail');
+    await page('Nodes & map');
     await cfgTab('Map');
     await wait(
       'tiles rendered offline',
@@ -1158,7 +1177,7 @@
     await panelSays('The file was saved.');
     await closeSlideOut();
     step('observations: retention and delete');
-    await cfgTab('Maps & data');
+    await mapsAndData();
     const keep = await wait(
       'limits',
       () => section('Keep observations for')?.querySelector('input') && section('Keep observations for'),
@@ -1171,9 +1190,11 @@
     ])
       await fill(name, value, keep);
     await click('Save…', keep);
-    await nodesSay('The new limits are in use.');
-    await choose('Node', 'Distant node');
-    await click('Delete this node…', nodesPage());
+    await settingsSay('The new limits are in use.');
+    await page('Nodes & map');
+    await cfgTab('Nodes');
+    await click('Distant node', nodesPage());
+    await click('Delete what is stored…', await wait('node details', panel));
     await wait('node history deleted', () => /[1-9]\d* stored entries were deleted\./.test(nodesPage().textContent));
     step('observations: radio separation and MeshCore trace');
     await radio('third');

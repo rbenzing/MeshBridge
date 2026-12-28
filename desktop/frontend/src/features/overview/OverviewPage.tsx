@@ -241,7 +241,7 @@ function OverviewView({
                 </div>
               </Panel>
             )}
-            <RecentActivity radio={id} />
+            <RecentActivity radio={id} onAll={() => onGo({ page: 'activity' })} />
           </div>
           <RecentMessages records={messages.value?.records} error={messages.error} names={names} onGo={onGo} />
         </div>

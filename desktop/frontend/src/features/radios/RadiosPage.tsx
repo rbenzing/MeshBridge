@@ -1,4 +1,4 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useState } from 'react';
 import { firmwareLabel, radioStatus, statusText, transportLabel } from '../../app/radios';
 import type { Profile, Radio, UnreadSummary } from '../../bridge/types';
 import { Badge } from '../../ui/Badge';
@@ -37,7 +37,6 @@ export function RadiosPage({
   onPanel,
   actions,
   onOpen,
-  tools,
 }: {
   shown: boolean;
   radios: Radio[];
@@ -50,8 +49,6 @@ export function RadiosPage({
   actions: RadioActions;
   /** Selects a radio and shows its pages. */
   onOpen: (id: string) => void;
-  /** Settings that wait for a page of their own. */
-  tools?: ReactNode;
 }) {
   const [tab, setTab] = useState('radios');
   const { op } = actions;
@@ -71,7 +68,6 @@ export function RadiosPage({
           <Button variant="primary" icon="plus" onClick={() => onPanel({ kind: 'add' })}>
             Add radio
           </Button>
-          <span className="feature-actions__end">{tools}</span>
         </div>
         {!open && <RadioProgress actions={actions} />}
         {/* A failed attempt is also the last error of its radio; it is not shown twice. */}

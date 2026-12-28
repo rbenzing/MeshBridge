@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../bridge/api';
 import { nodeID } from '../../bridge/identity';
-import { importMapPackage } from '../../bridge/native';
 import type { State } from '../../bridge/types';
 import type { Link, ObservedNode } from '../../observe/contract';
 import '../../observe/observe.css';
@@ -14,8 +13,8 @@ import { Tabs, tabPanelProps, type TabItem } from '../../ui/Tabs';
 import '../features.css';
 import { TechnicalDetails } from '../TechnicalDetails';
 import { ContactsTab } from './ContactsTab';
-import { DataTab } from './DataTab';
 import { ExportPanel } from './ExportPanel';
+import { importMap } from './importMap';
 import { MapTab, type Centre } from './MapTab';
 import { NodeDetails } from './NodeDetails';
 import './nodes.css';
@@ -33,9 +32,8 @@ const tabs = [
   { id: 'topology', label: 'Topology' },
   { id: 'telemetry', label: 'Readings' },
   { id: 'contacts', label: 'Contacts' },
-  { id: 'data', label: 'Maps & data' },
 ] satisfies TabItem[];
-export type NodesTab = 'nodes' | 'map' | 'topology' | 'telemetry' | 'contacts' | 'data';
+export type NodesTab = 'nodes' | 'map' | 'topology' | 'telemetry' | 'contacts';
 export type NodesPageProps = {
   radio: string;
   state?: State;
@@ -109,33 +107,17 @@ function NodesView({
     if (!measured && nodes.length) setMeasured(nodes.find((n) => n.node === self)?.node ?? nodes[0].node);
   }, [measured, nodes, self]);
 
-  const importMap = () =>
-    actions.run(
-      'Importing a map',
-      async () => {
-        const file = await importMapPackage();
-        await maps.refresh();
-        return file ? `${file} was imported.` : 'No file was chosen.';
-      },
-      { seconds: 120 },
-    );
-  const remove = (id?: string) =>
+  const remove = (id: string) =>
     actions.run(
       'Deleting observations',
       async () => {
-        const { deleted } = await api<{ deleted: number }>(
-          'observe/delete',
-          radio,
-          id ? { node: id, confirm: true } : { all: true, confirm: true },
-        );
-        if (id) setDetailed(undefined);
+        const { deleted } = await api<{ deleted: number }>('observe/delete', radio, { node: id, confirm: true });
+        setDetailed(undefined);
         await observed.refresh();
         return deleted === 1 ? 'One stored entry was deleted.' : `${deleted} stored entries were deleted.`;
       },
       {
-        question: id
-          ? `Delete everything that is stored about ${name(id)} on radio "${radio}"? This cannot be undone. The node appears again when it is heard.`
-          : `Delete everything radio "${radio}" has heard? This cannot be undone. Messages and contacts stay.`,
+        question: `Delete everything that is stored about ${name(id)} on radio "${radio}"? This cannot be undone. The node appears again when it is heard.`,
       },
     );
 
@@ -173,7 +155,7 @@ function NodesView({
             nodes={matching}
             all={nodes}
             maps={maps}
-            onImport={importMap}
+            onImport={() => importMap(actions, maps)}
             actions={actions}
             selected={selected}
             onSelect={setSelected}
@@ -200,19 +182,15 @@ function NodesView({
         );
       case 'telemetry':
         return <TelemetryTab radio={radio} nodes={nodes} node={measured} onNode={setMeasured} />;
-      case 'data':
-        return (
-          <DataTab radio={radio} nodes={nodes} maps={maps} onImport={importMap} onDelete={remove} actions={actions} />
-        );
     }
   };
   const searchable = tab === 'nodes' || tab === 'map';
   return (
-    // Contacts and data are panels that take the height they need; the other tabs fill the window.
-    <div className="nodes" data-fill={(tab !== 'contacts' && tab !== 'data') || undefined}>
+    // Contacts are panels that take the height they need; the other tabs fill the window.
+    <div className="nodes" data-fill={tab !== 'contacts' || undefined}>
       <Tabs label="Nodes" prefix="nodes" tabs={offered} selected={tab} onSelect={(id) => show(id as NodesTab)} />
       <div {...tabPanelProps('nodes', tab)} className="nodes__panel">
-        {tab !== 'contacts' && tab !== 'data' && (
+        {tab !== 'contacts' && (
           <div className="nodes__tools">
             {searchable && (
               <>

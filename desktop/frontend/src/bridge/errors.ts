@@ -3,6 +3,8 @@
 
 /** A write whose reboot/readback did not complete: the change may or may not be applied. Never success. */
 export const isUnverified = (error: string) => error.includes('written, unverified');
+/** The request went out and nobody knows whether the radio, or the node behind it, acted on it. */
+export const maybeDone = (error: string) => isUnverified(error) || error.includes('no response from remote node');
 /** A channel enable refused because its stored key is public or empty; the user must supply a key. */
 export const needsKey = (e: string) => e.includes('set an explicit settings.psk');
 /** The radio's value, revision or identity changed since the read; nothing was written. Re-read, then rebase. */

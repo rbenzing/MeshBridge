@@ -242,7 +242,12 @@ export function Configuration({
       id: u.id,
       apply: async () => {
         const { view, draft, plan } = review.context[u.id];
-        const after = await runJob(`Writing ${u.title}`, radio, () => model.apply(radio, view, draft, plan));
+        const after = await runJob(
+          `Writing ${u.title}`,
+          radio,
+          () => model.apply(radio, view, draft, plan),
+          (error) => model.outcome(error) === 'unverified',
+        );
         rememberSection(radio, u.id, after);
         updateDraft(radio, u.id, (d) => afterApply(d, draft, baselineOf(after)));
         clearNotice(radio, u.id);

@@ -243,7 +243,10 @@ def check_radios_page(page,go,switch_to,bridge):
     tab('Saved connections')
     for scheme in ('dark','light'):
         themed(page,scheme);run_axe(page,f'React desktop UI (Saved connections, {scheme} theme)')
+    # Slow answers make the regular refresh overtake the one after connecting; the new radio must be selected all the same.
+    page.evaluate("window.testDelay={radios:1500}")
     button('Connect lab').click();expect(button('Select lab')).to_be_visible();expect(page.locator('.shell-switcher-name').first).to_have_text('lab')
+    page.evaluate("window.testDelay={}");expect(page.get_by_text('lab is connected.',exact=True)).to_be_visible()
     assert radios()['lab']['connected'] and radios()['lab']['auto'] is True
     button('Edit lab').click();panel=page.get_by_role('complementary',name='Saved connection lab')
     panel.get_by_label('Firmware',exact=True).select_option('meshcore');panel.get_by_role('button',name='Save',exact=True).click();expect(panel).to_have_count(0)

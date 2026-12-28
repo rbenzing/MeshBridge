@@ -78,6 +78,9 @@
   margin: 0;
   overflow-y: auto;
 }
+.nodes__side--boxed {
+  padding: var(--space-4) var(--space-5);
+}
 .nodes__side h2,
 .nodes__side h3,
 .nodes__side p {
@@ -101,9 +104,8 @@
 }
 .nodes__pick {
   width: 100%;
-  border-color: transparent;
-  background: none;
-  font-weight: var(--weight-regular);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
   text-align: left;
 }
 .nodes__pick[aria-pressed='true'] {

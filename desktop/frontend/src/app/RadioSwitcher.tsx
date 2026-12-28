@@ -18,8 +18,7 @@ const statusWords = {
 /**
  * Radio switcher (docs/ux/03 §4.1): a button with the selected radio's status, name and "<firmware> · <transport>",
  * opening a list of sessions (status, ID, summary, unread). Up/Down and type-ahead move, Enter or a click switches,
- * Esc closes and returns focus. "Add radio…" and "Manage radios" follow the list. While another action runs, the
- * list stays readable and switching waits (`blockedReason`).
+ * Esc closes and returns focus. "Add radio…" and "Manage radios" follow the list.
  */
 export function RadioSwitcher({
   radios,
@@ -27,7 +26,6 @@ export function RadioSwitcher({
   unread,
   open,
   onOpenChange,
-  blockedReason,
   onSwitch,
   onAdd,
   onManage,
@@ -37,7 +35,6 @@ export function RadioSwitcher({
   unread?: UnreadSummary;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  blockedReason?: string;
   onSwitch: (id: string) => void;
   onAdd: () => void;
   onManage: () => void;
@@ -77,7 +74,6 @@ export function RadioSwitcher({
     if (open) popup.current?.querySelector<HTMLElement>(`[data-index="${focus}"]`)?.focus();
   }, [open, focus]);
   const choose = (r: Radio) => {
-    if (blockedReason) return;
     close(true);
     if (r.id !== active) onSwitch(r.id);
   };
@@ -142,11 +138,6 @@ export function RadioSwitcher({
             }
           }}
         >
-          {blockedReason && (
-            <p className="shell-switcher-note" role="note">
-              {blockedReason}
-            </p>
-          )}
           <ul role="listbox" aria-label="Radio sessions" className="shell-switcher-list" onKeyDown={onListKey}>
             {list.map((r, i) => {
               const s = radioStatus(r),
@@ -156,7 +147,6 @@ export function RadioSwitcher({
                   key={r.id}
                   role="option"
                   aria-selected={r.id === active}
-                  aria-disabled={blockedReason ? true : undefined}
                   tabIndex={i === focus ? 0 : -1}
                   data-index={i}
                   data-radio={r.id}

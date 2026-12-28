@@ -170,7 +170,7 @@ export function Configuration({
   }, []);
   const found = `${matches.length} setting${matches.length === 1 ? ' matches' : 's match'}`;
   return (
-    <section ref={root} aria-labelledby="cfg-title" className="cfg">
+    <section ref={root} aria-labelledby="cfg-title" className="cfg mb-surface">
       <h2 id="cfg-title" className="mb-visually-hidden">
         {model.title}
       </h2>

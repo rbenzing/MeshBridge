@@ -1,5 +1,5 @@
 # Drives the PRODUCTION desktop executable through Windows UI Automation to exercise the real
-# Win32 dialogs (save, open, Yes/No MessageBox) end to end. Uses an isolated temporary APPDATA and
+# Win32 file dialogs (save, open) end to end. Uses an isolated temporary APPDATA and
 # only the built-in simulator. Requires an interactive desktop session (not a service/headless runner).
 [CmdletBinding()]
 param([string]$Exe)
@@ -38,9 +38,10 @@ function Invoke-Button($parent, [string]$name) {
   $b = Wait-For "enabled button '$name'" { $x = Find-Named $parent $name $CT::Button; if ($x -and $x.Current.IsEnabled) { $x } }
   $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
-function Set-Edit($parent, [string]$name, [string]$value) {
-  $e = Wait-For "edit '$name'" { Find-Named $parent $name $CT::Edit }
-  $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
+# Selects a tab of a page. WebView2 offers tabs the selection pattern only, and clicks the tab for it.
+function Select-Tab($parent, [string]$name) {
+  $t = Wait-For "tab '$name'" { Find-Named $parent $name $CT::TabItem }
+  $t.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 }
 # Native dialogs are #32770 windows of the desktop process. UI Automation lists an owned dialog
 # under its owner window, so search the desktop's children and the main window's children.
@@ -85,43 +86,6 @@ function Complete-FileDialog($dialog, [string]$path) {
   $null = [MeshBridgeTest.User32]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $path) # WM_SETTEXT
   Press-DialogButton $dialog '1'
 }
-# Chromium's <select> exposes no selection pattern to the managed UIA client: focus the select and post the
-# key presses to the WebView2 render widget window (WM_KEYDOWN/WM_KEYUP), which works without a foreground
-# window or an unlocked input desktop (SendKeys/SendInput are refused on a locked workstation), then verify.
-function Send-Key([IntPtr]$hwnd, [int]$vk) {
-  $null = [MeshBridgeTest.User32]::PostMessage($hwnd, 0x0100, [IntPtr]$vk, [IntPtr]1)
-  $null = [MeshBridgeTest.User32]::PostMessage($hwnd, 0x0101, [IntPtr]$vk, [IntPtr]0xC0000001)
-  Start-Sleep -Milliseconds 80
-}
-Add-Type -TypeDefinition @'
-using System; using System.Text; using System.Runtime.InteropServices;
-public static class MeshBridgeTestWindows {
-  delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
-  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lParam);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
-  // The WebView2 render widget is a child HWND that UI Automation does not expose by class name.
-  public static IntPtr FindChild(IntPtr parent, string className) {
-    IntPtr found = IntPtr.Zero;
-    EnumChildWindows(parent, (h, l) => { var s = new StringBuilder(256); GetClassName(h, s, 256); if (s.ToString() == className) { found = h; return false; } return true; }, IntPtr.Zero);
-    return found;
-  }
-}
-'@
-function Select-Option($parent, [string]$combo, [int]$index, [string]$expected) {
-  $hwnd = Wait-For 'WebView2 render widget' { $h = [MeshBridgeTestWindows]::FindChild([IntPtr]$parent.Current.NativeWindowHandle, 'Chrome_RenderWidgetHostHWND'); if ($h -ne [IntPtr]::Zero) { $h } }
-  for ($attempt = 1; $attempt -le 3; $attempt++) {
-    $c = Wait-For "focusable combo '$combo'" { $x = Find-Named $parent $combo $CT::ComboBox; if ($x -and $x.Current.IsEnabled -and $x.Current.IsKeyboardFocusable) { $x } }
-    $c.SetFocus()
-    Send-Key $hwnd 0x24 # VK_HOME
-    for ($i = 0; $i -lt $index; $i++) { Send-Key $hwnd 0x28 } # VK_DOWN
-    Start-Sleep -Milliseconds 300
-    $value = $c.GetCurrentPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty)
-    if ($value -eq $expected) { return }
-    Write-Host "Select '$combo' shows '$value' after keyboard selection attempt $attempt"
-  }
-  throw "Could not select '$expected' in '$combo'"
-}
-
 $exe = (Resolve-Path $Exe).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ('meshbridge-native-dialogs-' + [guid]::NewGuid().ToString('N'))
 $appData = Join-Path $work 'appdata'; $files = Join-Path $work 'files'
@@ -136,18 +100,26 @@ try {
     $AE::RootElement.FindFirst($Scope::Children, $c)
   } 45
   Write-Host "Window: $($window.Current.Name)"
-  $null = Wait-For 'React UI' { Find-Named $window 'Export log' $CT::Button } 45
+  # Labels end in an ellipsis; this script stays ASCII for Windows PowerShell 5.1.
+  $more = [string][char]0x2026
+  $exportLog = "Export log$more"; $openBackup = "Choose backup file$more"
+
+  # The first start offers the guided setup; its simulator needs no radio.
+  Invoke-Button $window 'Try the simulator'
+  $null = Wait-For 'connected simulator' { Find-Text $window 'Your radio is connected' } 45
+  Invoke-Button $window 'Diagnostics'
+  Select-Tab $window 'Console'
 
   # 1. Real save dialog writes a new file.
   $first = Join-Path $files 'console-export.txt'
-  Complete-FileDialog (Open-Dialog $window 'Export log' 'Export MeshBridge data') $first
-  $null = Wait-For 'export success status' { Find-Text $window 'Console log exported' }
+  Complete-FileDialog (Open-Dialog $window $exportLog 'Export MeshBridge data') $first
+  $null = Wait-For 'export success status' { Find-Text $window 'The console log was exported.' }
   if (-not (Test-Path $first -PathType Leaf)) { throw 'Save dialog export did not create the file' }
   $hash = (Get-FileHash $first).Hash
   Write-Host 'PASS save dialog: new file written'
 
   # 2. Choosing an existing file is refused even after the OS overwrite prompt is accepted.
-  Complete-FileDialog (Open-Dialog $window 'Export log' 'Export MeshBridge data') $first
+  Complete-FileDialog (Open-Dialog $window $exportLog 'Export MeshBridge data') $first
   # The shell's "already exists, replace?" prompt is owned by the save dialog.
   $confirm = Wait-For 'overwrite prompt' {
     $c = New-Object System.Windows.Automation.AndCondition((New-Condition $AE::ProcessIdProperty $p.Id), (New-Condition $AE::ClassNameProperty '#32770'))
@@ -160,35 +132,20 @@ try {
   Write-Host 'PASS save dialog: existing file refused and unchanged'
 
   # 3. Cancelling the save dialog writes nothing.
-  Press-DialogButton (Open-Dialog $window 'Export log' 'Export MeshBridge data') '2'
-  $null = Wait-For 'cancel status' { Find-Text $window 'Export cancelled' }
+  Press-DialogButton (Open-Dialog $window $exportLog 'Export MeshBridge data') '2'
+  $null = Wait-For 'cancel status' { Find-Text $window 'Nothing was exported.' }
   if ((Get-ChildItem $files).Count -ne 1) { throw 'Cancelled export created a file' }
   Write-Host 'PASS save dialog: cancel writes nothing'
 
-  # 4. Native Yes/No confirmation: No keeps the radio, Yes removes it.
-  Set-Edit $window 'New radio ID' 'uia-radio'
-  Invoke-Button $window 'Add radio'
-  $null = Wait-For 'radio added' { $b = Find-Named $window 'Remove radio' $CT::Button; $b -and $b.Current.IsEnabled }
-  Press-DialogButton (Open-Dialog $window 'Remove radio' 'MeshBridge: confirm') '7'
-  Start-Sleep -Seconds 2
-  if (-not (Find-Named $window 'Remove radio' $CT::Button).Current.IsEnabled) { throw 'Declined confirmation removed the radio' }
-  Press-DialogButton (Open-Dialog $window 'Remove radio' 'MeshBridge: confirm') '6'
-  $null = Wait-For 'radio removed' { -not (Find-Named $window 'Remove radio' $CT::Button).Current.IsEnabled }
-  Write-Host 'PASS confirmation dialog: No keeps, Yes removes'
-
-  # 5. Real open dialog imports a backup bundle; malformed files are rejected in Go.
-  Select-Option $window 'Protocol' 1 'Meshtastic'
-  # Meshtastic radios use the full settings backup panel; the open dialog is the same native OpenBackup binding.
-  $openBackup = 'Open full backup' + [char]0x2026 # keep this script ASCII for Windows PowerShell 5.1
-  Invoke-Button $window 'Connect'
-  Invoke-Button $window 'Settings'
+  # 4. Real open dialog reads a backup file; malformed files are rejected in Go.
+  Invoke-Button $window 'Maintenance'
   $good = Join-Path $files 'backup-good.json'; '{"bundle":"uia-native-dialog-test"}' | Set-Content -Encoding ascii -NoNewline $good
   $bad = Join-Path $files 'backup-bad.json'; '{"bundle":"x","extra":1}' | Set-Content -Encoding ascii -NoNewline $bad
   Complete-FileDialog (Open-Dialog $window $openBackup 'Open encrypted MeshBridge settings backup') $good
-  $null = Wait-For 'backup loaded' { Find-Text $window 'Backup loaded' }
+  $null = Wait-For 'backup loaded' { Find-Text $window 'Backup file chosen.' }
   Write-Host 'PASS open dialog: backup bundle loaded'
   Complete-FileDialog (Open-Dialog $window $openBackup 'Open encrypted MeshBridge settings backup') $bad
-  $null = Wait-For 'invalid backup error' { Find-Text $window 'invalid backup file' }
+  $null = Wait-For 'invalid backup error' { Find-Text $window 'This file is not a MeshBridge settings backup.' }
   Write-Host 'PASS open dialog: malformed backup rejected'
 
   if (-not $p.CloseMainWindow()) { throw 'Could not close desktop window' }

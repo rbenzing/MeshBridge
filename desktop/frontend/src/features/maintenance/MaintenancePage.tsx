@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { api } from '../../bridge/api';
 import { save } from '../../bridge/native';
 import type { Protocol } from '../../bridge/types';
-import { useLongOp } from '../../ui';
+import { useLongOp } from '../../state/useLongOp';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { InfoButton } from '../../ui/InfoButton';

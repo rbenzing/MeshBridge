@@ -3,7 +3,8 @@ import { plainCoreRefusal } from '../../bridge/errors';
 import { save } from '../../bridge/native';
 import { remoteRoles, type Contact, type ContactDetail } from '../../bridge/types';
 import { coreRequest } from '../../config/model';
-import { useLongOp } from '../../ui';
+import type { Question } from '../../state/confirmation';
+import { useLongOp } from '../../state/useLongOp';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { FactList } from '../../ui/FactList';
@@ -44,7 +45,7 @@ export function ContactDetails({
   );
   const op = useLongOp({ format: plainCoreRefusal, radio }),
     [result, setResult] = useState('');
-  const act = (action: 'reset-path' | 'share', label: string, done: string, question: string) =>
+  const act = (action: 'reset-path' | 'share', label: string, done: string, question: Question) =>
     void op.start(
       label,
       async () => {
@@ -111,12 +112,11 @@ export function ContactDetails({
         <Button
           disabledReason={locked}
           onClick={() =>
-            act(
-              'reset-path',
-              'Resetting the route',
-              'The route was reset.',
-              `Reset the stored route to ${name}? The next message goes through the whole mesh until a new route is found.`,
-            )
+            act('reset-path', 'Resetting the route', 'The route was reset.', {
+              title: `Reset the route to ${name}?`,
+              text: 'The next message goes through the whole mesh until a new route is found.',
+              confirm: 'Reset the route',
+            })
           }
         >
           Reset route
@@ -124,12 +124,12 @@ export function ContactDetails({
         <Button
           disabledReason={locked}
           onClick={() =>
-            act(
-              'share',
-              'Sharing the contact',
-              'Sent to radios nearby.',
-              `Transmit the contact ${name} to the radios in direct range?`,
-            )
+            act('share', 'Sharing the contact', 'Sent to radios nearby.', {
+              title: `Share ${name}?`,
+              text: 'The contact is sent to the radios in direct range.',
+              facts: [['Radio', radio]],
+              confirm: 'Share',
+            })
           }
         >
           Share nearby

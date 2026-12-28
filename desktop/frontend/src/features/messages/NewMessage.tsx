@@ -33,7 +33,7 @@ export function NewMessage({
     else onChoose(personConversation(id.toString(16).padStart(8, '0')));
   };
   return (
-    <section ref={root} className="messages__pane" aria-labelledby="messages-title">
+    <section ref={root} className="messages__pane mb-surface" aria-labelledby="messages-title">
       <header className="messages__head">
         <h2 id="messages-title">New message</h2>
       </header>

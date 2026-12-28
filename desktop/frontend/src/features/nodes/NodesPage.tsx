@@ -117,7 +117,13 @@ function NodesView({
         return deleted === 1 ? 'One stored entry was deleted.' : `${deleted} stored entries were deleted.`;
       },
       {
-        question: `Delete everything that is stored about ${name(id)} on radio "${radio}"? This cannot be undone. The node appears again when it is heard.`,
+        question: {
+          title: `Delete everything stored about ${name(id)}?`,
+          text: 'This cannot be undone. The node appears again when it is heard.',
+          facts: [['Radio', radio]],
+          confirm: 'Delete',
+          destructive: true,
+        },
       },
     );
 

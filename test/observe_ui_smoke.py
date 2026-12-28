@@ -26,7 +26,7 @@ from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, build_opener, ProxyHandler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from e2e.harness import REPO, Host, add_radio, axe_source, connect, disconnect, redact, select_radio  # noqa: E402
+from e2e.harness import REPO, Host, add_radio, answer, axe_source, connect, disconnect, redact, select_radio  # noqa: E402
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 
 AXE = axe_source()
@@ -455,8 +455,8 @@ class Desktop:
     """The Nodes & map page of the React desktop UI."""
     label = 'React desktop'
 
-    def __init__(self, page, host, prompts):
-        self.page, self.host, self.prompts = page, host, prompts
+    def __init__(self, page, host):
+        self.page, self.host = page, host
         self.root = page.locator('.nodes')
         self.side = page.get_by_role('complementary', name='Nodes of the map')
 
@@ -611,7 +611,7 @@ def graph_is_whole(ui):
 
 
 def desktop_topology(ui):
-    page, host, root, prompts = ui.page, ui.host, ui.root, ui.prompts
+    page, host, root = ui.page, ui.host, ui.root
     ui.tab('Topology')
     expect(root.locator('line.obs-link-confirmed')).to_have_count(2); expect(root.locator('line.obs-link-path')).to_have_count(0)
     graph = root.locator('.nodes__graph'); expect(graph).to_contain_text('6.5 dB'); expect(graph).to_have_attribute('data-render-ms', re.compile(r'^\d'))
@@ -622,18 +622,17 @@ def desktop_topology(ui):
     ui.tab('Nodes'); ui.button('Distant node').click(); ui.slideout('Distant node').get_by_role('button', name='Trace route').click()
     expect(page.get_by_role('combobox', name='To', exact=True)).to_have_value('Distant node')
     expect(root).to_contain_text('No traceroute to Distant node yet.')
-    ui.button('Send traceroute').click()
+    ui.button('Send traceroute').click(); answer(page, 'Send a traceroute to Distant node?', 'It is sent by radio')
     expect(root.get_by_text(re.compile(r'Distant node answered after [\d.]+ s\.'))).to_be_visible(timeout=70000)
     earlier = root.get_by_role('list', name='Earlier traceroutes')
     expect(earlier).to_contain_text('There: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node')
     expect(earlier).to_contain_text('Back: Distant node → Chatty peer (-5 dB) → Demo peer (2 dB) → This radio (6 dB)')
     expect(earlier.get_by_role('listitem')).to_have_count(1)
-    assert any('Send a traceroute to Distant node' in p for p in prompts), prompts
     # The hop nobody measured is dashed, and the picture shows every node whole.
     expect(root.locator('line.obs-link-path')).to_have_count(1); expect(root).to_contain_text('possible hop, not a direct link'); graph_is_whole(ui)
     ui.check('topology')
     # The second one within 30 seconds is refused before it is sent.
-    ui.button('Send traceroute').click(); expect(root.get_by_text('Please wait a moment')).to_be_visible()
+    ui.button('Send traceroute').click(); answer(page, 'Send a traceroute to Distant node?'); expect(root.get_by_text('Please wait a moment')).to_be_visible()
     root.get_by_role('radio', name='List').check(); expect(root.get_by_text('Please wait a moment')).to_be_visible()
     links = root.get_by_role('region', name='Links'); expect(links).to_contain_text('Possible hop'); expect(links).to_contain_text('Direct radio link')
     assert links.get_by_role('rowheader').count() == len(api(host, 'observe/links?limit=5000'))
@@ -665,15 +664,15 @@ def desktop_export(ui, exported):
     expect(field('Format')).to_have_value('geojson'); expect(field('Format').locator('option[value=kml]')).to_have_count(0)
     field('What').select_option('nodes'); field('Format').select_option('geojson')
     ui.check('export')
-    def run():
-        n = len(exported); go.click(); wait_for('export', lambda: len(exported) > n, 10, page); expect(panel.get_by_text('The file was saved.')).to_be_visible()
+    def run(asked=None):
+        n = len(exported); go.click()
+        if asked: answer(page, asked, 'Anyone with the file')
+        wait_for('export', lambda: len(exported) > n, 10, page); expect(panel.get_by_text('The file was saved.')).to_be_visible()
         assert exported[-1][0] == 'observe-geojson', exported[-1][0]
         return json.loads(exported[-1][1])
     plain = run(); assert plain['features'] and all(f['geometry'] is None for f in plain['features']), plain
-    assert not any('Include locations' in p for p in ui.prompts), ui.prompts
-    include.click(); located = run(); coords = [f['geometry']['coordinates'] for f in located['features'] if f['geometry']]
+    include.click(); located = run('Include locations in the export?'); coords = [f['geometry']['coordinates'] for f in located['features'] if f['geometry']]
     assert len(coords) == 2 and any(abs(c[0] + 81.862) < 1e-6 and abs(c[1] - 26.562) < 1e-6 for c in coords), coords
-    assert any('Include locations in the export?' in p for p in ui.prompts), ui.prompts
     log(f'{ui.label}: export without location has {len(plain["features"])} features with null geometry; with location {len(coords)} placed')
     page.keyboard.press('Escape'); expect(panel).to_have_count(0)
 
@@ -694,7 +693,7 @@ def desktop_radios(ui, switch, requests):
     paths = [l for l in api(host, 'observe/links', 'remote') if l['kind'] == 'route-path']; assert paths and not any(l['confirmed'] for l in paths), paths
     expect(root.locator('line.obs-link-path')).to_have_count(len(paths), timeout=20000); expect(root.locator('line.obs-link-confirmed')).to_have_count(0)
     expect(root).to_contain_text('Known route or possible hop, not a direct link'); graph_is_whole(ui)
-    ui.choose('To', 'Sim repeater', re.compile('^Sim repeater')); ui.button('Send traceroute').click()
+    ui.choose('To', 'Sim repeater', re.compile('^Sim repeater')); ui.button('Send traceroute').click(); answer(page, 'Send a traceroute to Sim repeater?')
     expect(root.get_by_role('list', name='Earlier traceroutes')).to_contain_text('There: This radio → Repeater ab… (6 dB) → Sim repeater (4.5 dB)', timeout=30000)
     ui.check('topology of known routes')
     log(f'{ui.label}: radio separation and MeshCore route paths ({len(paths)}) verified')
@@ -702,7 +701,7 @@ def desktop_radios(ui, switch, requests):
 
 
 def desktop_data(ui):
-    page, host, root, prompts = ui.page, ui.host, ui.root, ui.prompts
+    page, host, root = ui.page, ui.host, ui.root
     data = ui.maps_and_data(); data.get_by_label('Radio', exact=True).select_option('default')
     expect(data).to_contain_text(re.compile(r'\d+ values were left out since MeshBridge started'))  # latitude 95 and 0/0
     field = lambda name: data.locator('.settings__limits').get_by_label(name, exact=True)
@@ -712,20 +711,18 @@ def desktop_data(ui):
     for name, key in (('Locations', 'positionDays'), ('Readings', 'telemetryDays'), ('Links', 'linkDays'), ('At most, of each kind', 'maxRowsPerRadio')):
         field(name).fill(str(want[key]))
     ui.check('maps and data')
-    save.click(); expect(data.get_by_text('The new limits are in use.')).to_be_visible(); assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
-    assert any('Use these limits for all radios?' in p for p in prompts), prompts
+    save.click(); answer(page, 'Use these limits for all radios?', 'cannot be brought back'); expect(data.get_by_text('The new limits are in use.')).to_be_visible(); assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
     ui.go('Nodes & map'); ui.tab('Nodes'); root.get_by_role('button', name='Distant node', exact=True).click()
-    ui.slideout('Distant node').get_by_role('button', name='Delete what is stored…').click()
+    ui.slideout('Distant node').get_by_role('button', name='Delete what is stored…').click(); answer(page, 'Delete everything stored about Distant node?', 'default')
     expect(root.get_by_text(re.compile(r'^[1-9]\d* stored entries were deleted\.$'))).to_be_visible()
     assert api(host, f'observe/positions?node={DISTANT}') == [], 'node history not deleted'
-    assert any('Delete everything that is stored about Distant node on radio "default"' in p for p in prompts), prompts
     core_before = len(api(host, 'observe/nodes', 'core'))
-    ui.maps_and_data(); ui.button('Delete everything it heard…').click()
+    ui.maps_and_data(); ui.button('Delete everything it heard…').click(); answer(page, 'Delete everything default has heard?')
     wait_for('everything deleted', lambda: api(host, 'observe/nodes') == [], 10, page)
     assert len(api(host, 'observe/nodes', 'core')) == core_before > 0, 'deleting one radio history touched another radio'
     ui.go('Nodes & map'); expect(root.get_by_text('No nodes heard yet')).to_be_visible()
     expect(ui.button('Export…')).to_have_attribute('aria-disabled', 'true')
-    ui.maps_and_data(); ui.button('Delete ' + FIXTURE.name).click(); expect(data.get_by_text(FIXTURE.name + ' was deleted.')).to_be_visible()
+    ui.maps_and_data(); ui.button('Delete ' + FIXTURE.name).click(); answer(page, 'Delete this offline map?', FIXTURE.name); expect(data.get_by_text(FIXTURE.name + ' was deleted.')).to_be_visible()
     assert api(host, 'maps/packages') == [], api(host, 'maps/packages')
     log(f'{ui.label}: limits applied; one node, then the whole "default" history, then the map deleted; "core" kept {core_before} nodes')
 
@@ -741,7 +738,7 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
     threading.Thread(target=web.serve_forever, daemon=True).start()
     try:
         hu = urlsplit(host.url); static = f'http://127.0.0.1:{web.server_port}'
-        external, csp, errors, prompts, exported, tiles, requests = [], [], [], [], [], [], []
+        external, csp, errors, exported, tiles, requests = [], [], [], [], [], []
         pending_import, observe_open = {}, {'on': False}
         def bridge(route, radio, body):
             path = route.partition('?')[0]
@@ -777,12 +774,11 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         page = ctx.new_page(); page.set_default_timeout(20000)
         watch_page(page, errors, csp)
         page.expose_function('testBridge', bridge)
-        page.expose_function('testConfirm', lambda m: (prompts.append(m), True)[1])
         page.expose_function('testExport', lambda kind, contents: (exported.append((kind, contents)), True)[1])
         page.expose_function('testImport', import_package)
         page.add_init_script("""window.go={main:{Desktop:{
  Request:async(r,ra,b)=>{const x=JSON.parse(await window.testBridge(r,ra,b));if('error' in x)throw x.error;return x.body},
- Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject('not tested'),Confirm:m=>window.testConfirm(m),SetUnreadTitle:()=>Promise.resolve(),
+ Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject('not tested'),SetUnreadTitle:()=>Promise.resolve(),
  ImportMapPackage:async()=>{const x=JSON.parse(await window.testImport());if('error' in x)throw x.error;return x.name},
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
  SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs='{"version":1,"onboarding":{"state":"dismissed","reason":"","at":"2026-12-11T10:00:00Z"}}';""")
@@ -837,7 +833,7 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         page.keyboard.press('Escape'); expect(sessions).to_have_count(0)
         switch('default')
         go('Nodes & map'); observe_open['on'] = True
-        ui = Desktop(page, host, prompts)
+        ui = Desktop(page, host)
         def import_file(data):
             pending_import['data'] = data
             page.get_by_role('button', name='Import a map…').first.click()

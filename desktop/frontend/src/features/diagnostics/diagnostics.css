@@ -1,0 +1,14 @@
+/* The log fills what the window has left, so that the input below it stays in sight. */
+.console__log {
+  height: 34vh;
+  min-height: 160px;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sidebar);
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

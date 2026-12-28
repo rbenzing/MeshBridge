@@ -51,7 +51,11 @@ export function ExportPanel({ radio, actions, onClose }: { radio: string; action
       },
       {
         question: includeLocation
-          ? 'Include locations in the export? Anyone with the file can see where these radios were.'
+          ? {
+              title: 'Include locations in the export?',
+              text: 'Anyone with the file can see where these radios were.',
+              confirm: 'Export with locations',
+            }
           : undefined,
       },
     );

@@ -1,8 +1,5 @@
 // Texts about what an action on a radio leads to (docs/ux/05-modes-onboarding-config.md §3.5).
 
-/** Shown before any setting marked strandRisk (e.g. radio, tx): the node is reachable only over RF. */
-export const strandRiskWarning = (name: string, node: string) =>
-  `STRAND RISK: changing ${name} on ${node} can make the node unreachable. It is reachable only over RF; if the new value does not match the mesh, nobody may be able to reach it again without physical access. Continue only if you can recover it.`;
 /** Static from docs/SETTINGS-BACKUP.md "These settings are not restorable". */
 export const notRestorable: [string, string][] = [
   ['Allowed repeat frequencies', 'Fixed by the firmware.'],

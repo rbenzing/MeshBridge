@@ -3,7 +3,7 @@
 Browser host: `internal/webapp/ui/{index.html,app.js,history.js,settings.js,ble.js}` over the token-protected
 localhost API. Native desktop: `desktop/frontend/src/{main,settings,ui,api}.tsx?` over the in-process Wails binding
 `Desktop.Request` (route allowlist in `internal/application/bridge.go`) plus the native-only bindings
-`Export`, `OpenBackup`, `Confirm`, `SetUnreadTitle` in `desktop/native.go`.
+`Export`, `OpenBackup`, `SetUnreadTitle` in `desktop/native.go`.
 
 Verification keys:
 
@@ -19,7 +19,7 @@ Verification keys:
 - **Code** = present in code and type-checked, not exercised by an automated test.
 
 All device-supplied strings are rendered as React text children (no `dangerouslySetInnerHTML`, no HTML
-strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
+strings), also in the questions before an action.
 
 ## Bridge routes used by the browser UI
 
@@ -60,7 +60,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | `meshcore/remote/status`, `meshcore/remote/telemetry` (records + undecoded count) | yes | yes | React: NS; browser host: Code + Go bridge tests |
 | `meshcore/remote/get`, `meshcore/remote/set` (set needs a prior get; that value is `expected`) | yes | yes | React: NS (get, set, stale value refused); browser host: Code + Go bridge tests |
 | `meshcore/telemetry` (self telemetry, gated on `selfTelemetry`) | yes | yes | NS (21.5 °C), PW-host |
-| `meshcore/remote/set` with `strandRisk` (native/confirm strand-risk prompt, `acceptStrandRisk`) and `pending` shown; `coordinate` and `radio` editors | yes | yes | React: NS (radio set within band, pending note, strand prompt; out-of-band value refused with the server reason seen during development); browser host: Code (no remote nodes in the plain simulator) |
+| `meshcore/remote/set` with `strandRisk` (browser: `confirm`; desktop: the start of the node's key typed; `acceptStrandRisk`) and `pending` shown; `coordinate` and `radio` editors | yes | yes | React: NS (radio set within band, pending note, strand prompt; out-of-band value refused with the server reason seen during development); browser host: Code (no remote nodes in the plain simulator) |
 | `meshcore/remote/password` (admin session; admin/guest/read-only, read-only hidden for room servers; cleared on submit, never echoed) | yes | yes | React: NS (read-only password set, input cleared, not echoed); browser host: Code |
 | `meshcore/remote/logout` | yes | yes | Code + Go bridge tests only. Over the test's browser-BLE lease it deadlocks in the core (see "Core defect" below) |
 | `ble/scan/start`, `ble/scan`, `ble/scan/cancel` (native OS discovery) | yes (native panel) | yes | NS and PW (both UIs): start, status, settled outcome; adapter off on this host → classified failure rendered and cancel disabled; NS-Go checks the final status. Running → cancel: Code + PW branch, not exercised here (radio off) |
@@ -84,7 +84,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
 | Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |
 | Reconnect/last-error details | yes | yes | Code |
-| Saved connection profiles (select/save/delete) | yes | yes (Radios › Saved connections: connect, edit, delete; delete asks for native confirmation) | NS save and edit; PW connect, edit and delete |
+| Saved connection profiles (select/save/delete) | yes | yes (Radios › Saved connections: connect, edit, delete; delete asks first) | NS save and edit; PW connect, edit and delete |
 | Transports: simulator / TCP / USB-COM with baud, auto-reconnect | yes | yes | NS simulator; TCP/USB: Code (no hardware) |
 | Serial port scan | yes | yes | Code |
 | Bluetooth (native): transport option, firmware picker (no raw console), scan with progress/cancel, results with name/RSSI/firmware and address shown only as identifier, select → connect, auto-reconnect, save as profile | yes | yes (the desktop search always takes 10 s, the browser host lets you choose 1–30 s) | NS, PW (the search needs a powered adapter to show results) |
@@ -116,7 +116,7 @@ strings); native confirmation text is shown by Win32 `MessageBox` as plain text.
 | History: search, conversation list (desktop: with unread counts), messages of earlier connections, older pages | yes | yes | search: NS; all: PW |
 | Outbox: offline draft, explicit release with confirmation, cancel/delete | yes | yes | NS (declined + accepted release), PW (release, delete, refused over another connection) |
 | History page export JSON | download | native save dialog | NS, NS-Go |
-| Destructive/transmit confirmations | `window.confirm` | native Win32 Yes/No (default No) via `Confirm` | NS (decline and accept paths), UT |
+| Destructive/transmit confirmations | `window.confirm` | dialogs in the app, Cancel focused | NS and PW (decline and accept paths), UT (`confirmation.test.ts`) |
 | Browser notifications (Web Notification API) | yes | n/a (replaced by native notifications toggle) | n/a |
 | Native OS notifications toggle | yes | yes | Code; display owned by the notifications engineer |
 | Accessibility: labelled controls, keyboard-reachable actions, visible focus | partial | yes: every control wrapped in its `<label>`, native buttons only, `:focus-visible` ring on all focusable elements, focusable scroll regions with `aria-label`, `role=status`/`role=alert` regions, `aria-current` tabs | NS uses label text to find every control; manual keyboard pass not recorded |

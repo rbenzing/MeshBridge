@@ -25,6 +25,16 @@ AXE_SHA256 = '29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c'
 AXE_VENDORED = REPO / 'test' / 'vendor' / 'axe-core-4.14.1' / 'axe.min.js'
 
 
+def answer(page, title, *said, no=False):
+    """Answers the question the desktop UI asks before an action: checks what it says, then presses its button, or
+    Cancel for a No."""
+    dialog = page.get_by_role('dialog', name=title, exact=True)
+    for text in said:
+        expect(dialog).to_contain_text(text)
+    (dialog.get_by_role('button', name='Cancel') if no else dialog.locator('.mb-dialog__footer button').last).click()
+    expect(dialog).to_have_count(0)
+
+
 def axe_source(path=None):
     """The axe-core 4.14.1 script: `path`, else AXE_CORE, else the test-only vendored copy (test/vendor, MPL-2.0).
     Whichever file is used must match the pinned sha256, so every run audits with the same rules."""

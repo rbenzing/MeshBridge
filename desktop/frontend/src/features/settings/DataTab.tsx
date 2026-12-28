@@ -46,7 +46,14 @@ function HeardPanel({ radios, active, actions }: { radios: Radio[]; active: stri
         const { deleted } = await api<{ deleted: number }>('observe/delete', radio, { all: true, confirm: true });
         return deleted === 1 ? 'One stored entry was deleted.' : `${count(deleted)} stored entries were deleted.`;
       },
-      { question: `Delete everything radio "${radio}" has heard? This cannot be undone. Messages and contacts stay.` },
+      {
+        question: {
+          title: `Delete everything ${radio} has heard?`,
+          text: 'This cannot be undone. Messages and contacts stay.',
+          confirm: 'Delete',
+          destructive: true,
+        },
+      },
     );
   return (
     <Panel
@@ -97,7 +104,15 @@ function MapsPanel({ radio, actions }: { radio: string; actions: NodeActions }) 
         await maps.refresh();
         return `${p.name} was deleted.`;
       },
-      { question: `Delete the offline map "${p.name}" from this computer? The file you imported it from stays.` },
+      {
+        question: {
+          title: 'Delete this offline map?',
+          text: 'MeshBridge deletes its copy. The file you imported it from stays.',
+          facts: [['Map', p.name]],
+          confirm: 'Delete',
+          destructive: true,
+        },
+      },
     );
   const { packages = [], problems = [] } = maps.value ?? {};
   return (
@@ -206,8 +221,12 @@ function RetentionPanel({ radio, actions }: { radio: string; actions: NodeAction
         return 'The new limits are in use.';
       },
       {
-        question:
-          'Use these limits for all radios? Observations beyond them are deleted now and cannot be brought back.',
+        question: {
+          title: 'Use these limits for all radios?',
+          text: 'Observations beyond them are deleted now and cannot be brought back.',
+          confirm: 'Use these limits',
+          destructive: true,
+        },
       },
     );
   return (

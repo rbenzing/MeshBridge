@@ -1,11 +1,11 @@
 import React, { type ReactNode } from 'react';
 import { remoteTimeoutSeconds } from '../bridge/errors';
-import type { useLongOp } from '../ui';
+import type { LongOp } from '../state/useLongOp';
 import { Banner } from '../ui/Banner';
 import { Progress } from '../ui/Progress';
 
 /** Every action of a page waits while another one runs; this is the reason shown on its buttons. */
-export const waitReason = (op: ReturnType<typeof useLongOp>) =>
+export const waitReason = (op: LongOp) =>
   op.pending ? 'Another action is running. Wait until it finishes.' : undefined;
 
 /**
@@ -17,7 +17,7 @@ export function ActionStatus({
   result,
   unverified = false,
 }: {
-  op: ReturnType<typeof useLongOp>;
+  op: LongOp;
   result?: ReactNode;
   unverified?: boolean;
 }) {

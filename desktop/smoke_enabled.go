@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +26,7 @@ var smokeScript string
 const smokeTimeout = 540 * time.Second
 
 // smokeDialogs replaces only the OS prompt UI. Every renderer call still crosses
-// the real Wails binding and the production Export/OpenBackup/Confirm code; the
+// the real Wails binding and the production Export and OpenBackup code; the
 // files are written by the production writer into an isolated directory.
 type smokeDialogs struct {
 	mu          sync.Mutex
@@ -121,7 +122,7 @@ func (c *SmokeControl) shutdown() {
 
 func (c *SmokeControl) set(flag *bool) { c.s.mu.Lock(); *flag = true; c.s.mu.Unlock() }
 
-// DeclineNext answers the next confirmation with No.
+// DeclineNext answers the next native question with No.
 func (c *SmokeControl) DeclineNext() { c.set(&c.s.declineNext) }
 
 // CancelNext cancels the next save dialog.
@@ -140,7 +141,7 @@ func (c *SmokeControl) PickFixtureMap() {
 	c.s.mu.Unlock()
 }
 
-// LastPrompt returns the text of the most recent native confirmation.
+// LastPrompt returns the text of the most recent native question.
 func (c *SmokeControl) LastPrompt() string {
 	c.s.mu.Lock()
 	defer c.s.mu.Unlock()
@@ -367,15 +368,12 @@ func verifyLiveEvidence(d *Desktop, s *smokeDialogs) error {
 			return fmt.Errorf("native export %s is not JSON", f.name)
 		}
 	}
+	// Everything else is asked inside the app, where native_smoke.js answers it.
 	s.mu.Lock()
-	prompts := strings.Join(s.prompts, "\n")
+	prompts := slices.Clone(s.prompts)
 	s.mu.Unlock()
-	for _, want := range []string{"Remove the radio “fourth”", "Set the radio clock", "Restore LoRa radio on", "Restore Name on", "as a contact on this radio", "Transmit", "Include every channel key", "location sharing", "Reset the stored route", "Change “Advert interval, nearby” of Sim repeater", "Restore Tuning on",
-		"Send a traceroute to Distant node", "Send a traceroute to Sim repeater", "Include locations in the export", "Use these limits for all radios", "Delete everything that is stored about Distant node",
-		smokeCloseGuard + "\n\nQuit anyway?"} {
-		if !strings.Contains(prompts, want) {
-			return fmt.Errorf("native confirmation %q was not shown; prompts:\n%s", want, prompts)
-		}
+	if want := smokeCloseGuard + "\n\nQuit anyway?"; !slices.Equal(prompts, []string{want}) {
+		return fmt.Errorf("native questions %q, want only %q", prompts, want)
 	}
 	return verifyObservations(d)
 }

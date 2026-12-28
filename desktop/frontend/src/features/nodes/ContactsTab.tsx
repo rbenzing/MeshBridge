@@ -3,7 +3,8 @@ import { plainCoreRefusal } from '../../bridge/errors';
 import type { Contact, ContactAdmin, Core } from '../../bridge/types';
 import { coreRequest } from '../../config/model';
 import { adminGate } from '../../config/units/meshcore';
-import { useLongOp } from '../../ui';
+import type { Question } from '../../state/confirmation';
+import { useLongOp } from '../../state/useLongOp';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { InfoButton } from '../../ui/InfoButton';
@@ -46,7 +47,7 @@ export function ContactsTab({
     contact: Contact,
     doing: string,
     done: string,
-    question: string,
+    question: Pick<Question, 'title' | 'text' | 'confirm' | 'destructive'>,
     revision = '',
   ) =>
     void op.start(
@@ -58,7 +59,13 @@ export function ContactsTab({
         if (action === 'remove') setOpen(undefined);
         setResult(`${contactName(contact)} was ${done}.`);
       },
-      question,
+      {
+        ...question,
+        facts: [
+          ['Radio', radio],
+          ['Key', contact.key],
+        ],
+      },
     );
   const blocked = waitReason(op);
   const detailed = reading.value?.saved?.find((c) => c.key === open);
@@ -101,7 +108,11 @@ export function ContactsTab({
                               contact,
                               'Saving',
                               'saved',
-                              `Save ${contactName(contact)} as a contact on this radio?\nKey: ${contact.key}`,
+                              {
+                                title: `Save ${contactName(contact)} as a contact?`,
+                                text: 'Anyone can use any name. Compare the key with the owner if you want to be sure.',
+                                confirm: 'Save contact',
+                              },
                               revision,
                             )
                           }
@@ -118,7 +129,11 @@ export function ContactsTab({
                               contact,
                               'Dismissing',
                               'dismissed',
-                              `Dismiss ${contactName(contact)}? It appears again when that radio next announces itself.`,
+                              {
+                                title: `Dismiss ${contactName(contact)}?`,
+                                text: 'It appears again when that radio next announces itself.',
+                                confirm: 'Dismiss',
+                              },
                               revision,
                             )
                           }
@@ -176,13 +191,12 @@ export function ContactsTab({
           onClose={() => setOpen(undefined)}
           onAdminister={onAdminister}
           onRemove={() =>
-            change(
-              'remove',
-              detailed,
-              'Removing',
-              'removed',
-              `Remove ${contactName(detailed)} from this radio? You can no longer send direct messages to this contact until it announces itself again.`,
-            )
+            change('remove', detailed, 'Removing', 'removed', {
+              title: `Remove ${contactName(detailed)}?`,
+              text: 'You can no longer send direct messages to this contact until it announces itself again.',
+              confirm: 'Remove',
+              destructive: true,
+            })
           }
         />
       )}

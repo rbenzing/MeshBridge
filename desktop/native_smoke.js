@@ -33,13 +33,16 @@
     (await wait('button ' + name, () => button(name, root))).click();
     await sleep(150);
   };
-  // A control is inside its label (old views) or named by the label's "for" (design system).
+  // A control is inside its label or named by the label's "for".
   const field = (name, root = document) => {
-    const l = [...root.querySelectorAll('label')].find((e) => visible(e) && e.firstChild?.textContent.trim() === name);
+    // The whole label, or its first part when the label also holds its control or a hint.
+    const l = [...root.querySelectorAll('label')].find(
+      (e) => visible(e) && [e.textContent.trim(), e.firstChild?.textContent.trim()].includes(name),
+    );
     return l && (l.querySelector('input,textarea,select') ?? document.getElementById(l.htmlFor));
   };
   const check = (name, root = document) =>
-    [...root.querySelectorAll('label.check')]
+    [...root.querySelectorAll('label.mb-checkbox')]
       .find((e) => visible(e) && e.textContent.trim() === name)
       ?.querySelector('input');
   const fill = async (name, value, root = document) => {
@@ -212,8 +215,25 @@
     );
   const contains = (title, str) => section(title)?.textContent.includes(str);
   const waitIn = (title, str) => wait(`${title}: ${str}`, () => contains(title, str));
-  // The app-wide alert (errors from any page's action) sits above the pages.
-  const alertText = () => document.querySelector('.shell-content>p.error[role=alert]')?.textContent || '';
+  // Problems that belong to no page are banners above the pages.
+  const alertText = () =>
+    [...document.querySelectorAll('.shell-content>.mb-banner[role=alert]')].map((e) => e.textContent).join(' ');
+  // Every action that transmits, deletes or changes a radio asks first, in a dialog of the app. It is answered by its
+  // button, or by Cancel for a No.
+  const answer = async (title, { says = [], no = false } = {}) => {
+    const dialog = await wait('question: ' + title, () =>
+      [...document.querySelectorAll('dialog[open]')].find((d) => d.querySelector('h2')?.textContent === title),
+    );
+    for (const text of says)
+      if (!dialog.textContent.includes(text)) throw Error(`Question without "${text}": ${dialog.textContent}`);
+    if (no) await click('Cancel', dialog);
+    else {
+      const last = () => [...dialog.querySelectorAll('.mb-dialog__footer button')].at(-1);
+      (await wait('answer to: ' + title, () => usable(last()) && last())).click();
+      await sleep(150);
+    }
+    await wait('question closed: ' + title, () => !dialog.isConnected);
+  };
   const scripted = (name) => window.go.main.SmokeControl[name]();
   const consoleText = () => document.querySelector('[aria-label="Radio console"]')?.textContent || '';
   // Sidebar pages (S4a shell); a page keeps its state while another is shown.
@@ -265,7 +285,6 @@
       const d = window.go?.main?.Desktop;
       return (
         d?.Request &&
-        d.Confirm &&
         d.OpenBackup &&
         d.GetPreferences &&
         d.SetPreferences &&
@@ -400,14 +419,15 @@
     await wait('text view', () => consoleText().includes('[RX] native-raw-smoke'));
 
     step('console export via native save dialog');
-    await click('Export log');
-    await waitIn('Raw console', 'Console log exported');
+    await click('Export log…');
+    await waitIn('Raw console', 'The console log was exported.');
     await scripted('ReuseNext');
-    await click('Export log');
-    await wait('overwrite refused', () => alertText().includes('choose a new export file'));
+    await click('Export log…');
+    await waitIn('Raw console', 'choose a new export file');
     await scripted('CancelNext');
-    await click('Export log');
-    await waitIn('Raw console', 'Export cancelled');
+    await click('Export log…');
+    await waitIn('Raw console', 'Nothing was exported.');
+    if (contains('Raw console', 'choose a new export file')) throw Error('The error of the last export is still shown');
 
     step('second radio and profile');
     await addSimulator('second', 'meshtastic', 'smoke-mt');
@@ -495,12 +515,13 @@
     await clickAria('Connect second');
     await page('Messages');
     await openConversation('Demo');
-    await scripted('DeclineNext');
     await click('Release to radio');
+    await answer('Send this message now?', { no: true });
     await sleep(600);
     if (messageRow('Chatty peer heard: native-offline-draft') || !button('Release to radio'))
       throw Error('Declined release still transmitted');
     await click('Release to radio');
+    await answer('Send this message now?', { says: ['It is sent once', 'second'] });
     await threadSays('Chatty peer heard: native-offline-draft');
 
     step('meshtastic settings: direct channel write and secrets');
@@ -745,6 +766,7 @@
     if (/hop_limit|settings\.psk|config\./.test(section(restoring).textContent))
       throw Error('Raw field names in the differences: ' + section(restoring).textContent);
     await clickAria('Restore LoRa radio');
+    await answer('Restore LoRa radio?', { says: ['second', 'Hop limit', '2 → '] });
     await wait('restored', () => contains(restoring, 'LoRa radio was restored and checked.'), 60000);
     await click('Export configuration report…');
     await waitIn('Configuration report', 'Report saved.');
@@ -767,6 +789,7 @@
     await cfgSet('Latitude', '12.5');
     await cfgSet('Longitude', '-45.25');
     await click('Sync clock');
+    await answer('Set the radio clock?', { says: ['third'] });
     await waitIn('Clock', 'matches this computer');
     await cfgTab('Radio');
     await cfgSet('Frequency', '915.125');
@@ -797,13 +820,14 @@
     await cfgTab('Contacts');
     await waitIn('New contacts', 'Demo pending');
     await clickAria('Save Demo pending');
+    await answer('Save Demo pending as a contact?', { says: ['Compare the key'] });
     await wait(
       'approved',
       () => savedContacts().includes('Demo pending') && contains('New contacts', 'Nobody is waiting.'),
     );
-    await scripted('DeclineNext');
     await clickAria('Details of Demo peer');
     await click('Remove contact');
+    await answer('Remove Demo peer?', { no: true });
     await sleep(600);
     if (!savedContacts().includes('Demo peer')) throw Error('Declined removal changed contacts');
     await closeSlideOut();
@@ -914,14 +938,17 @@
       slide = () => document.querySelector('.mb-slideout'),
       slideSays = (text) => wait('contact: ' + text, () => slide()?.textContent.includes(text));
     await click('Announce nearby');
+    await answer('Announce this radio?', { says: ['location sharing', 'Radios in direct range'] });
     await waitIn(announce, 'Sent to radios nearby.');
     await click('Export my contact card…');
     await waitIn(announce, 'Your contact card was saved.');
     await clickAria('Details of Demo peer');
     await slideSays('22'.repeat(32));
     await click('Reset route', slide());
+    await answer('Reset the route to Demo peer?');
     await slideSays('The route was reset.');
     await click('Share nearby', slide());
+    await answer('Share Demo peer?', { says: ['radios in direct range'] });
     await slideSays('Sent to radios nearby.');
     await click('Export contact card…', slide());
     await slideSays('The contact card was saved.');
@@ -934,6 +961,7 @@
     await fill('Backup passphrase', passphrase);
     await fill('Channels in the backup', 'all');
     await click('Create backup…');
+    await answer('Save secrets in the backup?', { says: ['Every channel key'] });
     await waitIn(making, 'Backup saved.');
     await page('Configuration');
     await cfgTab('General');
@@ -950,6 +978,7 @@
       30000,
     );
     await clickAria('Restore Name');
+    await answer('Restore Name?', { says: ['Changed before restore → Native smoke core'] });
     await wait('name restored', () => contains(restoring, 'Name was restored and checked.'), 30000);
     await page('Configuration');
     await cfgTab('General');
@@ -957,6 +986,7 @@
     await page('Maintenance');
     // The differences were read again after the restore, so the next part can follow at once.
     await clickAria('Restore Tuning');
+    await answer('Restore Tuning?');
     await wait('tuning restored', () => contains(restoring, 'Tuning was restored and checked.'), 30000);
 
     step('meshcore remote administration (simulated remote nodes)');
@@ -991,7 +1021,7 @@
     await cfgTab('Telemetry');
     await click('Ask for telemetry', remote());
     await wait('telemetry', () => says('Voltage'), 60000);
-    // Strand-risk setting: native strand-risk confirmation, then the deferred effect is shown.
+    // A setting that can cut the node off needs the start of its key typed; then the deferred effect is shown.
     await cfgTab('Settings');
     await fill('Setting', 'radio', remote());
     await wait('strand risk note', () => says('This change can cut the node off'));
@@ -999,14 +1029,17 @@
     await wait('radio read', () => field('Spreading factor', remote()), 60000);
     await fill('Spreading factor', '11', remote());
     await click('Apply to the node…', remote());
+    const risk = await wait('strand risk question', () => document.querySelector('dialog[open]'));
+    if (button('Change', risk)) throw Error('A change that can cut the node off was offered without typing');
+    await fill('Type 44444444 to confirm', '44444444', risk);
+    await answer('Change “Radio settings”?', { says: ['This can cut the node off', 'Sim repeater'] });
     await wait('radio set with pending note', () => says('It takes effect when the node restarts.'), 60000);
-    if (!(await window.go.main.SmokeControl.LastPrompt()).includes('STRAND RISK'))
-      throw Error('Strand-risk set without its confirmation');
     // Remote password: sent once, cleared on submit, never echoed.
     await cfgTab('Access');
     await fill('Password to set', 'read-only', remote());
     await fill('New password', 'smoke-ro-pass', remote());
     await click('Set password…', remote());
+    await answer('Set a new read-only password?', { says: ['Sim repeater'] });
     if (field('New password')?.value) throw Error('Remote password input not cleared');
     await wait('password set', () => says('The read-only password was set.'), 60000);
     if (document.body.textContent.includes('smoke-ro-pass')) throw Error('Remote password echoed');
@@ -1016,6 +1049,7 @@
     await wait('remote get', () => says('On the node: 120 min'), 60000);
     await fill('New value', 240, remote());
     await click('Apply to the node…', remote());
+    await answer('Change “Advert interval, nearby”?', { says: ['Sim repeater', '120 min', '240 min'] });
     await wait('remote set', () => says('is now 240 min'), 60000);
     // Stale remote value: changed elsewhere after this UI read it.
     await click('Read again', remote());
@@ -1034,6 +1068,7 @@
     );
     await fill('New value', 180, remote());
     await click('Apply to the node…', remote());
+    await answer('Change “Advert interval, nearby”?');
     await wait('stale remote value refused', () => says('changed on the node after you read it'), 60000);
     await click('Log out', remote());
     await wait('logout', () => says('Logged out.') && field('Password', remote()), 60000);
@@ -1161,6 +1196,7 @@
     await choose('To', 'Distant node');
     await nodesSay('No traceroute to Distant node yet.');
     await click('Send traceroute', nodesPage());
+    await answer('Send a traceroute to Distant node?', { says: ['It is sent by radio'] });
     await nodesSay('There: This radio → Demo peer (6.5 dB) → Chatty peer (2.25 dB) → Distant node', 70000);
     await wait('possible hop', () => nodesPage().querySelectorAll('line.obs-link-path').length === 1);
     timings.topology = ms('.nodes__graph');
@@ -1200,9 +1236,7 @@
     optIn.click();
     await wait('location opt-in', () => optIn.getAttribute('aria-checked') === 'true');
     await click('Export…', ex);
-    await wait('the question about locations', async () =>
-      (await scripted('LastPrompt')).includes('Include locations in the export?'),
-    );
+    await answer('Include locations in the export?', { says: ['Anyone with the file'] });
     await panelSays('The file was saved.');
     await closeSlideOut();
     step('observations: retention and delete');
@@ -1219,11 +1253,13 @@
     ])
       await fill(name, value, keep);
     await click('Save…', keep);
+    await answer('Use these limits for all radios?', { says: ['cannot be brought back'] });
     await settingsSay('The new limits are in use.');
     await page('Nodes & map');
     await cfgTab('Nodes');
     await click('Distant node', nodesPage());
     await click('Delete what is stored…', await wait('node details', panel));
+    await answer('Delete everything stored about Distant node?', { says: ['obs'] });
     await wait('node history deleted', () => /[1-9]\d* stored entries were deleted\./.test(nodesPage().textContent));
     step('observations: radio separation and MeshCore trace');
     await radio('third');
@@ -1247,6 +1283,7 @@
     timings.routePaths = ms('.nodes__graph');
     await choose('To', 'Sim repeater');
     await click('Send traceroute', nodesPage());
+    await answer('Send a traceroute to Sim repeater?');
     await nodesSay('There: This radio → Repeater ab… (6 dB) → Sim repeater (4.5 dB)', 30000);
     document.removeEventListener('securitypolicyviolation', onCsp);
     const offsite = performance
@@ -1292,13 +1329,14 @@
     await click('Save', panel());
     await wait('saved connection changed', () => !panel());
 
-    step('remove radio with native confirmation');
+    step('remove radio');
     await cfgTab('Radios');
-    await scripted('DeclineNext');
     await radioMenu('fourth', 'Remove radio…');
+    await answer('Remove fourth from the list?', { no: true });
     await sleep(600);
     if (activeRadio() !== 'fourth') throw Error('Declined removal removed the radio');
     await radioMenu('fourth', 'Remove radio…');
+    await answer('Remove fourth from the list?', { says: ['Its message history is kept.'] });
     await wait('radio removed', () => activeRadio() === 'default');
     await openSwitcher();
     await wait(
@@ -1310,8 +1348,7 @@
     step('radio isolation');
     await radio('default');
     await wait('raw isolation', () => consoleText().includes('native-raw-smoke'));
-    if (alertText().trim() && !alertText().includes('choose a new export file'))
-      throw Error('Unexpected UI error: ' + alertText());
+    if (alertText()) throw Error('Unexpected UI error: ' + alertText());
     if (errors.length) throw Error(errors.join('; '));
     window.runtime.EventsEmit('meshbridge:native-smoke-result', 'PASS');
   } catch (e) {

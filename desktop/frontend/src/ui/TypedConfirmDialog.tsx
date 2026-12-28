@@ -20,6 +20,7 @@ export function typedMatches(typed: string, identifier: string, hex: boolean) {
  */
 export function TypedConfirmDialog({
   title,
+  warning = 'This cannot be undone',
   consequences,
   irreversible,
   target,
@@ -31,6 +32,8 @@ export function TypedConfirmDialog({
   onCancel,
 }: {
   title: string;
+  /** The heading of the banner. */
+  warning?: string;
   consequences: string[];
   irreversible: string;
   target: [string, string][];
@@ -70,7 +73,7 @@ export function TypedConfirmDialog({
         </>
       }
     >
-      <Banner variant="critical" title="This cannot be undone">
+      <Banner variant="critical" title={warning}>
         <p>{irreversible}</p>
         <ul>
           {consequences.map((c) => (

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { useLongOp } from '../../ui';
+import type { Question } from '../../state/confirmation';
+import { useLongOp } from '../../state/useLongOp';
 import { waitReason } from '../ActionStatus';
 
 /**
@@ -16,11 +17,11 @@ export function useNodeActions(radio?: string) {
     (
       label: string,
       task: () => Promise<string>,
-      { question, seconds = 30 }: { question?: string; seconds?: number } = {},
+      { question, seconds = 30 }: { question?: Question; seconds?: number } = {},
     ) => {
       setResult('');
       setLimit(seconds);
-      void start(label, async () => setResult(await task()), ...(question ? [question] : []));
+      void start(label, async () => setResult(await task()), question);
     },
     [start],
   );

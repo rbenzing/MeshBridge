@@ -4,7 +4,8 @@ import { needsRecipientKey } from '../../bridge/delivery';
 import { messageProblem } from '../../bridge/errors';
 import { copyText, save } from '../../bridge/native';
 import type { ConversationList, History, RecordItem } from '../../bridge/types';
-import { usePoll, type useLongOp } from '../../ui';
+import type { LongOp } from '../../state/useLongOp';
+import { usePoll } from '../../state/usePoll';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
@@ -45,7 +46,7 @@ export function ThreadPane({
   onOpen: (conversation: string) => void;
   /** Something changed that the conversation list shows. */
   onChanged: () => Promise<void>;
-  op: ReturnType<typeof useLongOp>;
+  op: LongOp;
 }) {
   const [thread, setThread] = useState<Thread>(),
     [error, setError] = useState(''),
@@ -126,7 +127,7 @@ export function ThreadPane({
     );
   };
   return (
-    <section className="messages__pane" aria-labelledby="messages-title">
+    <section className="messages__pane mb-surface" aria-labelledby="messages-title">
       <header className="messages__head">
         <h2 id="messages-title">{title}</h2>
         {id && <span className="messages__id">{id}</span>}
@@ -210,7 +211,15 @@ export function ThreadPane({
                     api('history/dispatch', radio, { id: r.id }).then(changed, (e) =>
                       changed().then(() => Promise.reject(e)),
                     ),
-                  `Transmit this message to ${conversationName(r.conversation, names)} now? It is sent once, with the channel settings the radio has now.`,
+                  {
+                    title: 'Send this message now?',
+                    text: 'It is sent once, with the channel settings the radio has now.',
+                    facts: [
+                      ['Radio', radio],
+                      ['To', conversationName(r.conversation, names)],
+                    ],
+                    confirm: 'Send now',
+                  },
                 )
               }
               onRequestKey={r.id === keyless ? requestKey : undefined}
@@ -222,9 +231,15 @@ export function ThreadPane({
                     setThread((t) => t && without(t, r.id));
                     await changed();
                   },
-                  r.status === 'queued'
-                    ? 'Delete this message from the outbox? It was not sent.'
-                    : 'Delete this message from this computer? A message that was sent cannot be taken back.',
+                  {
+                    title: 'Delete this message?',
+                    text:
+                      r.status === 'queued'
+                        ? 'It is removed from the outbox and was not sent.'
+                        : 'It is deleted on this computer only. A message that was sent cannot be taken back.',
+                    confirm: 'Delete',
+                    destructive: true,
+                  },
                 )
               }
             />

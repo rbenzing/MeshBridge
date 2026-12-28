@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { save } from '../../bridge/native';
 import type { Protocol } from '../../bridge/types';
-import { useLongOp } from '../../ui';
+import { useLongOp } from '../../state/useLongOp';
 import { Button } from '../../ui/Button';
 import { Checkbox } from '../../ui/Checkbox';
 import { Field } from '../../ui/Field';
@@ -13,7 +13,6 @@ import { Select } from '../../ui/Select';
 import { ActionStatus, waitReason } from '../ActionStatus';
 import { passphraseProblem, plainBackup, type BackupModel } from './backup';
 
-const apart = 'Keep the file and its passphrase in separate places.';
 const channelChoices = [
   { value: 'none', label: 'No channels' },
   { value: 'all', label: 'All channels with their keys' },
@@ -46,16 +45,13 @@ export function CreateBackup({
     core && channels === 'one' && !(/^\d+$/.test(slot) && Number(slot) < slots)
       ? `Enter a channel number from 0 to ${slots - 1}.`
       : undefined;
-  /** What goes into the file, and the question that comes with keys. */
-  const [options, question] = !core
-    ? [
-        { includeSecrets: secrets },
-        secrets && `Include channel keys, Wi-Fi and MQTT passwords and the Bluetooth PIN in the backup? ${apart}`,
-      ]
+  /** What goes into the file, and which secrets that includes. */
+  const [options, included] = !core
+    ? [{ includeSecrets: secrets }, secrets && 'Channel keys, Wi-Fi and MQTT passwords, the Bluetooth PIN']
     : channels === 'all'
-      ? [{ allChannels: true }, `Include every channel key in the backup? ${apart}`]
+      ? [{ allChannels: true }, 'Every channel key']
       : channels === 'one'
-        ? [{ channel: Number(slot) }, `Include the key of channel ${slot} in the backup? ${apart}`]
+        ? [{ channel: Number(slot) }, `The key of channel ${slot}`]
         : [{}, ''];
   const create = () =>
     void op.start(
@@ -68,7 +64,17 @@ export function CreateBackup({
           setResult('Backup saved.');
         } else setResult('Nothing was saved.');
       },
-      ...(question ? [question] : []),
+      included
+        ? {
+            title: 'Save secrets in the backup?',
+            text: 'Whoever has the file and its passphrase can read them. Keep the two in separate places.',
+            facts: [
+              ['Radio', radio],
+              ['Included', included],
+            ],
+            confirm: 'Create the backup',
+          }
+        : undefined,
     );
   return (
     <Panel

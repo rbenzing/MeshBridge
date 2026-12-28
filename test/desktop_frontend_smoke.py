@@ -5,7 +5,7 @@ Playwright Chromium and a built desktop/frontend/dist and console executable.
 import functools, http.server, json, os, re, signal, subprocess, sys, tempfile, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from e2e.harness import axe_source  # noqa: E402
+from e2e.harness import answer, axe_source  # noqa: E402
 from urllib.error import HTTPError
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, ProxyHandler
@@ -164,10 +164,12 @@ def check_messages(page,go,bridge):
     message.fill('queued-desktop');page.get_by_role('button',name='Save to outbox').click();queued=row('queued-desktop')
     expect(queued).to_contain_text('In outbox');release=queued.get_by_role('button',name='Release to radio');expect(release).to_have_attribute('aria-disabled','true')
     themed(page,'light');run_axe(page,'React desktop UI (Messages offline with an outbox entry, light theme)')
-    message.fill('changed my mind');message.press('Enter');command('Delete from the outbox…',row('changed my mind'));expect(row('changed my mind')).to_have_count(0)
+    message.fill('changed my mind');message.press('Enter');command('Delete from the outbox…',row('changed my mind'))
+    answer(page,'Delete this message?','was not sent',no=True);expect(row('changed my mind')).to_be_visible()
+    command('Delete from the outbox…',row('changed my mind'));answer(page,'Delete this message?');expect(row('changed my mind')).to_have_count(0)
     # What went wrong is said where there is no text field too, and does not follow into another conversation.
     message.fill('not deleted');message.press('Enter');expect(row('not deleted')).to_be_visible();entry('All messages').click()
-    page.evaluate("window.testFail={'history/delete':'message in flight'}");command('Delete from the outbox…',row('not deleted'))
+    page.evaluate("window.testFail={'history/delete':'message in flight'}");command('Delete from the outbox…',row('not deleted'));answer(page,'Delete this message?')
     expect(pane.get_by_text('This message is being sent')).to_be_visible();page.evaluate("window.testFail={}")
     entry('Demo').click();title('Demo');expect(pane.get_by_text('This message is being sent')).to_have_count(0)
     spec=json.loads(bridge('state','second',''))['spec'];other={**spec,'address':'pw-other','auto':False};bridge('connect','second',json.dumps(other))
@@ -175,7 +177,7 @@ def check_messages(page,go,bridge):
     note=pane.page.get_by_text('from an earlier connection or other channel settings are hidden');expect(note).to_be_visible();expect(row('queued-desktop')).to_have_count(0)
     page.get_by_role('button',name='Show them').click();expect(queued).to_be_visible();expect(release).to_have_attribute('aria-disabled','true');page.get_by_role('button',name='Hide them').click()
     bridge('disconnect','second','{}');bridge('connect','second',json.dumps({**spec,'auto':False}))
-    entry('Demo').click();expect(release).to_be_enabled();release.click();expect(row(heard+'queued-desktop')).to_be_visible();expect(release).to_have_count(0)
+    entry('Demo').click();expect(release).to_be_enabled();release.click();answer(page,'Send this message now?','It is sent once','Demo');expect(row(heard+'queued-desktop')).to_be_visible();expect(release).to_have_count(0)
     print('Messages: sending, delivery in words, unread, search, paging, outbox and earlier connections: PASS')
 
 def check_messages_meshcore(page,go,switch_to):
@@ -193,6 +195,16 @@ def check_messages_meshcore(page,go,switch_to):
     themed(page,'dark');run_axe(page,'React desktop UI (Messages, MeshCore, dark theme)')
     # A radio that was never connected has no conversations; the page says what to do.
     print('Messages on MeshCore: PASS')
+
+def check_question(page,button,status):
+    """The question before an action (04 §5.13): Cancel has the focus, so Enter and Escape both change nothing; shortcuts wait
+    until it is answered, and the focus returns to where it came from."""
+    dialog=page.get_by_role('dialog',name='Remove lab from the list?')
+    for leave in ('Enter','Escape'):
+        button('More for lab').click();page.get_by_role('menuitem',name='Remove radio…').click()
+        expect(dialog.get_by_role('button',name='Cancel')).to_be_focused();page.keyboard.press('Control+k');page.keyboard.press('Control+2')
+        expect(page.get_by_role('dialog')).to_have_count(1);expect(page.get_by_role('heading',name='Radios',exact=True,level=1)).to_be_visible()
+        page.keyboard.press(leave);expect(dialog).to_have_count(0);expect(status('lab')).to_be_visible();expect(button('More for lab')).to_be_focused()
 
 def check_radios_page(page,go,switch_to,bridge):
     """S6: Radios (03 §4.10) with a simulator and a closed local port: what the form refuses, a failed connection in
@@ -239,9 +251,8 @@ def check_radios_page(page,go,switch_to,bridge):
     page.keyboard.press('Escape');expect(panel).to_have_count(0)
     # Removing asks first and keeps the saved connection, which then brings the radio back.
     def remove(radio):
-        button('More for '+radio).click();page.get_by_role('menuitem',name='Remove radio…').click();expect(status(radio)).to_have_count(0)
-        assert page.evaluate('window.testPrompts.at(-1)').startswith(f'Remove the radio “{radio}” from the list?')
-    remove('lab');assert 'lab' not in radios() and 'lab' in saved()
+        button('More for '+radio).click();page.get_by_role('menuitem',name='Remove radio…').click();answer(page,f'Remove {radio} from the list?','Its message history is kept.');expect(status(radio)).to_have_count(0)
+    check_question(page,button,status);remove('lab');assert 'lab' not in radios() and 'lab' in saved()
     button('More for default').click();expect(page.get_by_role('menuitem',name=re.compile('^Remove radio…'))).to_have_attribute('aria-disabled','true');page.keyboard.press('Escape')
     tab('Saved connections')
     for scheme in ('dark','light'):
@@ -254,7 +265,7 @@ def check_radios_page(page,go,switch_to,bridge):
     button('Edit lab').click();panel=page.get_by_role('complementary',name='Saved connection lab')
     panel.get_by_label('Firmware',exact=True).select_option('meshcore');panel.get_by_role('button',name='Save',exact=True).click();expect(panel).to_have_count(0)
     assert saved()['lab']['spec']['protocol']=='meshcore' and radios()['lab']['spec']['protocol']=='meshtastic'
-    button('Delete lab').click();expect(button('Delete lab')).to_have_count(0);assert 'lab' not in saved()
+    button('Delete lab').click();answer(page,'Delete the saved connection lab?');expect(button('Delete lab')).to_have_count(0);assert 'lab' not in saved()
     tab('Radios');remove('lab');expect(page.locator('.shell-switcher-name').first).to_have_text('default')
     print('Radios page: PASS')
 
@@ -268,15 +279,15 @@ def run_axe(page,view):
     assert not found,(view,found)
     print(f'axe {page.evaluate("() => axe.version")}: no serious/critical violations in {view}')
 
-# Test binding shim: Request goes to the real Go host; native dialogs accept; preferences are held
-# in the page (first run: '{}'); the close guard, questions and exports are recorded, and window.testBackup is the file
+# Test binding shim: Request goes to the real Go host; native file dialogs accept; preferences are held
+# in the page (first run: '{}'); the close guard and exports are recorded, and window.testBackup is the file
 # the open dialog returns. Browser dialogs must never appear. window.testDelay
 # ({route: ms}) holds a route's response back after the host answered, to reproduce a slow round trip; window.testFail
 # ({route: error}) loses the answer: the host did the work, the page gets the error.
 SHIM="""window.go={main:{Desktop:{Request:(...a)=>window.testBridge(...a).then(v=>{if(window.testFail?.[a[0]])throw Error(window.testFail[a[0]]);return v}).then(v=>window.testDelay?.[a[0]]?new Promise(r=>setTimeout(()=>r(v),window.testDelay[a[0]])):v),Export:(kind,text)=>{window.testExports.push([kind,text]);return Promise.resolve(true)},
- OpenBackup:()=>Promise.resolve(window.testBackup),Confirm:m=>{window.testPrompts.push(m);return Promise.resolve(true)},SetUnreadTitle:()=>Promise.resolve(),
+ OpenBackup:()=>Promise.resolve(window.testBackup),SetUnreadTitle:()=>Promise.resolve(),
  GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
- SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs=%s;window.testPrompts=[];window.testExports=[];window.testBackup='';"""
+ SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs=%s;window.testExports=[];window.testBackup='';"""
 
 def shim(prefs='{}'):return SHIM%json.dumps(prefs)
 
@@ -533,8 +544,8 @@ def check_meshcore_configuration(page,go,trigger,active,bridge):
     print('MeshCore configuration: order of writes, unknown outcome, lost connection, channels and search: PASS')
 
 def fresh(page):
-    """Forgets the questions and exports recorded so far."""
-    page.evaluate('()=>{window.testPrompts=[];window.testExports=[]}')
+    """Forgets the exports recorded so far."""
+    page.evaluate('()=>{window.testExports=[]}')
 
 def both_themes(page,view):
     for scheme in ('dark','light'):
@@ -546,18 +557,17 @@ def check_maintenance(page,go,switch_to,bridge):
     panel=lambda name:page.locator('.mb-panel').filter(has=page.get_by_role('heading',name=name,exact=True))
     create,restore=panel('Create a backup'),panel('Restore a backup');secret='browser-smoke-passphrase-3'
     differences=restore.get_by_role('list',name='Differences')
-    def backup(options=lambda:None):
+    def backup(options,included):
         fresh(page);button=create.get_by_role('button',name='Create backup…')
         create.get_by_label('Backup passphrase').fill('too short');expect(button).to_have_attribute('aria-disabled','true')
-        create.get_by_label('Backup passphrase').fill(secret);options();button.click();expect(create.get_by_text('Backup saved.')).to_be_visible()
+        create.get_by_label('Backup passphrase').fill(secret);options();button.click();answer(page,'Save secrets in the backup?',included);expect(create.get_by_text('Backup saved.')).to_be_visible()
         expect(create.get_by_label('Backup passphrase')).to_have_value('')
         page.evaluate('()=>{window.testBackup=JSON.parse(window.testExports[0][1]).bundle}')
     def compare(passphrase=secret):
         restore.get_by_role('button',name='Choose backup file…').click();expect(restore.get_by_text('Backup file chosen.')).to_be_visible()
         restore.get_by_label('Passphrase of the backup').fill(passphrase);restore.get_by_role('button',name='Show differences').click()
-    prompts=lambda:page.evaluate('window.testPrompts')
     switch_to('second');go('Maintenance')
-    backup(lambda:create.get_by_label('Include keys and passwords').check());assert 'Include channel keys' in prompts()[0]
+    backup(lambda:create.get_by_label('Include keys and passwords').check(),'Channel keys, Wi-Fi and MQTT passwords')
     compare('browser-smoke-passphrase-X');expect(restore.get_by_text('The passphrase is wrong, or the file is damaged.')).to_be_visible()
     compare();expect(restore.get_by_text('The radio already has these settings.')).to_be_visible()
     lora=json.loads(bridge('meshtastic/section?section=config.lora','second',''))
@@ -567,18 +577,18 @@ def check_maintenance(page,go,switch_to,bridge):
     restore.get_by_role('button',name='Show differences').click();row=differences.get_by_role('listitem').filter(has_text='LoRa radio')
     expect(row).to_contain_text('Hop limit');expect(row).to_contain_text(f'{changed} → {before}');both_themes(page,'Maintenance, Meshtastic')
     assert not re.search(r'hop_limit|config\.|settings\.|[{}]',restore.inner_text()),restore.inner_text()
-    fresh(page);row.get_by_role('button',name='Restore LoRa radio').click();expect(restore.get_by_text('LoRa radio was restored and checked.')).to_be_visible()
-    expect(restore.get_by_text('The radio already has these settings.')).to_be_visible();assert f'Hop limit: {changed} → {before}' in prompts()[0],prompts()
+    row.get_by_role('button',name='Restore LoRa radio').click();answer(page,'Restore LoRa radio?','second','Hop limit',f'{changed} → {before}');expect(restore.get_by_text('LoRa radio was restored and checked.')).to_be_visible()
+    expect(restore.get_by_text('The radio already has these settings.')).to_be_visible()
     panel('Configuration report').get_by_role('button',name='Export configuration report…').click();expect(page.get_by_text('Report saved.')).to_be_visible()
     # MeshCore: a restore whose answer is lost must not read as done, nor as nothing happened.
     switch_to('core');go('Maintenance')
-    backup(lambda:create.get_by_label('Channels in the backup').select_option('all'));assert 'every channel key' in prompts()[0]
+    backup(lambda:create.get_by_label('Channels in the backup').select_option('all'),'Every channel key')
     device=json.loads(bridge('meshcore/device','core',''))
     def rename(old,new):bridge('meshcore/device/set','core',json.dumps({'identity':device['self']['key'],'expectedName':old,'name':new,'syncClock':False,'confirm':True}))
     name=device['self']['name'];rename(name,'Renamed elsewhere');compare()
     row=differences.get_by_role('listitem').filter(has_text='Name');expect(row).to_contain_text(f'Renamed elsewhere → {name}');both_themes(page,'Maintenance, MeshCore')
     page.evaluate("window.testFail={'settings/restore':'restore not verified; read live settings before retrying: MeshCore response timeout; reconnect to avoid mismatched replies'}")
-    row.get_by_role('button',name='Restore Name').click();expect(restore.get_by_text('Written, unverified')).to_be_visible()
+    row.get_by_role('button',name='Restore Name').click();answer(page,'Restore Name?');expect(restore.get_by_text('Written, unverified')).to_be_visible()
     expect(restore.get_by_text('The differences could not be read again')).to_be_visible();expect(restore.get_by_text('was restored and checked')).to_have_count(0)
     page.evaluate("window.testFail={}");restore.get_by_role('button',name='Show differences').click()
     expect(restore.get_by_text('The radio already has these settings.')).to_be_visible();expect(restore.get_by_text('Written, unverified')).to_have_count(0)
@@ -687,7 +697,7 @@ def check_overview(page,go,switch_to,bridge):
     go('Messages');page.get_by_role('listbox',name='Conversations').get_by_role('option').filter(has_text=channel).first.click();heading(channel);page.get_by_label('Message',exact=True).fill('overview-waits');button('Save to outbox').click()
     queued=page.locator('.messages__pane').get_by_role('listitem').filter(has=text('overview-waits'));expect(queued).to_be_visible()
     go('Overview');expect(text('1 message waits in the outbox')).to_be_visible();expect(strip).to_contain_text('1 in the outbox');both_themes(page,'Overview without a connection')
-    button('Open the conversation').click();expect(queued).to_be_visible();queued.get_by_role('button',name=re.compile('^More for')).click();page.get_by_role('menuitem',name='Delete from the outbox…').click();expect(queued).to_have_count(0)
+    button('Open the conversation').click();expect(queued).to_be_visible();queued.get_by_role('button',name=re.compile('^More for')).click();page.get_by_role('menuitem',name='Delete from the outbox…').click();answer(page,'Delete this message?');expect(queued).to_have_count(0)
     # An attempt that seemed to fail is forgotten once the radio is connected after all.
     refused=page.get_by_text('The radio refused the connection',exact=True).locator('visible=true')
     go('Overview');page.evaluate("window.testFail={connect:'dial tcp 192.0.2.1:4403: connectex: No connection could be made because the target machine actively refused it.'}")
@@ -725,17 +735,16 @@ def check_health_and_contacts(page,go,switch_to,bridge):
     ask_about_contacts(bridge);switch_to('core');go('Nodes & map');page.get_by_role('tab',name='Contacts').click()
     waiting=page.get_by_role('list',name='New contacts');expect(waiting).to_contain_text('Demo pending')
     assert re.search(r'\b[0-9a-f]{64}\b',waiting.inner_text()),'the whole key is shown before a contact is saved'
-    both_themes(page,'Contacts');fresh(page);waiting.get_by_role('button',name='Save Demo pending').click()
+    both_themes(page,'Contacts');waiting.get_by_role('button',name='Save Demo pending').click()
+    key=re.search(r'\b[0-9a-f]{64}\b',waiting.inner_text()).group();both_themes(page,'a question before an action');answer(page,'Save Demo pending as a contact?',key)
     saved=page.get_by_role('region',name='Saved contacts');expect(saved).to_contain_text('Demo pending');expect(page.get_by_text('Nobody is waiting.',exact=False)).to_be_visible()
-    assert re.search('[0-9a-f]{64}',page.evaluate('window.testPrompts[0]')),'the question names the key'
     saved.get_by_role('button',name='Details of Demo peer').click();slide=page.locator('.mb-slideout')
     expect(slide.get_by_text('Reading…')).to_have_count(0);both_themes(page,'contact details')
-    slide.get_by_role('button',name='Reset route').click();expect(slide.get_by_text('The route was reset.')).to_be_visible()
+    slide.get_by_role('button',name='Reset route').click();answer(page,'Reset the route to Demo peer?');expect(slide.get_by_text('The route was reset.')).to_be_visible()
     slide.get_by_role('button',name='Export contact card…').click();expect(slide.get_by_text('The contact card was saved.')).to_be_visible()
     slide.get_by_role('button',name='Close',exact=True).click();expect(slide).to_have_count(0)
-    page.get_by_role('button',name='Announce nearby').click();expect(page.get_by_text('Sent to radios nearby.',exact=False)).to_be_visible()
-    assert 'location sharing' in page.evaluate('window.testPrompts.at(-1)')
-    saved.get_by_role('button',name='Details of Demo pending').click();slide.get_by_role('button',name='Remove contact').click()
+    page.get_by_role('button',name='Announce nearby').click();answer(page,'Announce this radio?','location sharing','Radios in direct range');expect(page.get_by_text('Sent to radios nearby.',exact=False)).to_be_visible()
+    saved.get_by_role('button',name='Details of Demo pending').click();slide.get_by_role('button',name='Remove contact').click();answer(page,'Remove Demo pending?')
     expect(slide).to_have_count(0);expect(saved).not_to_contain_text('Demo pending');expect(page.get_by_text('Demo pending was removed.')).to_be_visible()
     go('Remote nodes');expect(page.get_by_text('No repeaters, room servers or sensors')).to_be_visible()
     page.get_by_role('button',name='Open contacts').click();expect(saved).to_be_visible()
@@ -758,16 +767,17 @@ def check_remote_nodes(page,go,switch_to):
     apply=node.get_by_role('button',name='Apply to the node…')
     setting.select_option(label='Advert interval, nearby');read.click();expect(node.get_by_text('On the node: 120 min')).to_be_visible(timeout=60000)
     value=node.get_by_role('textbox',name='New value');value.fill('61');expect(node.locator('.mb-field__error')).to_have_text('Use a multiple of 2.');expect(apply).to_have_attribute('aria-disabled','true')
-    fresh(page);value.fill('240');apply.click();expect(node.get_by_text('“Advert interval, nearby” is now 240 min, checked on the node.')).to_be_visible(timeout=60000)
-    assert page.evaluate('window.testPrompts')==['Change “Advert interval, nearby” of Sim repeater from 120 min to 240 min?']
+    value.fill('240');apply.click();answer(page,'Change “Advert interval, nearby”?','Sim repeater','120 min','240 min');expect(node.get_by_text('“Advert interval, nearby” is now 240 min, checked on the node.')).to_be_visible(timeout=60000)
     setting.select_option(label='Radio settings');expect(node.get_by_text('This change can cut the node off')).to_be_visible();read.click()
     expect(node.get_by_role('textbox',name='Frequency (MHz)')).to_be_visible(timeout=60000);node.get_by_label('Coding rate').select_option('6')
     parts=page.locator('.remote__parts').bounding_box();assert parts['height']<100,('the radio fields are stretched apart',parts)
     both_themes(page,'Remote nodes, radio settings')
-    fresh(page);apply.click();expect(node.get_by_text('It takes effect when the node restarts.',exact=False)).to_be_visible(timeout=60000)
-    asked=page.evaluate('window.testPrompts');assert len(asked)==2 and 'STRAND RISK' in asked[1],asked
+    # A change that can cut the node off needs the start of its key typed; Enter alone never sends it.
+    apply.click();risk=page.get_by_role('dialog',name='Change “Radio settings”?');expect(risk).to_contain_text('This can cut the node off');go_on=risk.get_by_role('button',name='Change',exact=True)
+    expect(go_on).to_have_attribute('aria-disabled','true');typed=risk.get_by_label('Type 44444444 to confirm');typed.fill('4444');typed.press('Enter');expect(go_on).to_have_attribute('aria-disabled','true');both_themes(page,'a change that can cut a node off')
+    typed.fill('44444444');go_on.click();expect(risk).to_have_count(0);expect(node.get_by_text('It takes effect when the node restarts.',exact=False)).to_be_visible(timeout=60000)
     node.get_by_role('tab',name='Access').click();node.get_by_label('Password to set').select_option('read-only');node.get_by_label('New password').fill('browser-ro-pw')
-    both_themes(page,'Remote nodes, access');node.get_by_role('button',name='Set password…').click();expect(node.get_by_label('New password')).to_have_value('')
+    both_themes(page,'Remote nodes, access');node.get_by_role('button',name='Set password…').click();answer(page,'Set a new read-only password?','Sim repeater');expect(node.get_by_label('New password')).to_have_value('')
     expect(node.get_by_text('The read-only password was set.')).to_be_visible(timeout=60000)
     assert 'browser-ro-pw' not in page.content() and 'sim-admin' not in page.content(),'a password stayed in the page'
     node.get_by_role('button',name='Log out').click();expect(node.get_by_text('Logged out.')).to_be_visible(timeout=60000);expect(password).to_be_visible()
@@ -815,7 +825,7 @@ def check_application_pages(page,go,switch_to,bridge):
     # Limits that were not stored: said here, and kept in Activity.
     page.get_by_role('tab',name='Maps & data',exact=True).click();days=page.get_by_label('Locations',exact=True);expect(days).not_to_have_value('')
     both_themes(page,'Maps and data');fits('Maps and data')
-    page.evaluate("window.testFail={'observe/retention/set':'disk I/O error'}");days.fill('91');button('Save…').click()
+    page.evaluate("window.testFail={'observe/retention/set':'disk I/O error'}");days.fill('91');button('Save…').click();answer(page,'Use these limits for all radios?')
     expect(content.get_by_text('That did not work',exact=True)).to_be_visible();raw=content.get_by_text('disk I/O error');expect(raw).to_have_count(1);expect(raw).to_be_hidden();page.evaluate("window.testFail={}")
     jobs=page.locator('.shell-jobs');jobs.click();popup=page.get_by_role('dialog',name='Jobs');expect(popup).to_contain_text('Changing how long observations are kept: failed')
     expect(popup).not_to_contain_text('disk I/O error');popup.get_by_role('button',name='All activity').click();expect(popup).to_have_count(0);heading('Activity')
@@ -853,7 +863,7 @@ def check_themes(browser,url,bridge):
         page=browser.new_page(bypass_csp=True);page.add_init_script(shim(json.dumps({'version':1,'startPage':start,'lastRadio':'second','lastByRadio':{'second':{'page':'messages','tab':''}}})));page.expose_function('testBridge',bridge)
         page.goto(url);expect(page.locator('.shell-switcher-name').first).to_have_text('second');expect(page.get_by_role('heading',name=want,exact=True,level=1)).to_be_visible();page.close()
     page=browser.new_page(bypass_csp=True);page.add_init_script(shim('{"version":1,"theme":"neon"}'));page.expose_function('testBridge',bridge)
-    page.goto(url);expect(page.get_by_role('alert').filter(has_text='Preferences could not be read; defaults are used.')).to_be_visible()
+    page.goto(url);expect(page.get_by_role('alert').filter(has_text='MeshBridge started with its default settings')).to_be_visible();expect(page.get_by_text('Preferences could not be read',exact=False)).to_be_hidden()
     expect(page.locator('html')).to_have_attribute('data-theme',re.compile('^(light|dark)$'));page.close()
     print('themes and start page: stored preference, live system theme and invalid-preferences fallback: PASS')
 
@@ -993,7 +1003,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page=browser.new_page(bypass_csp=True);page.set_default_timeout(20000)
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.expose_function('testBridge',bridge)
-            # The native dialogs themselves are exercised only by the WebView2 smoke; here every one accepts.
+            # The native file dialogs are exercised only by the WebView2 smoke; here every one accepts.
             # Browser dialogs must never appear.
             page.add_init_script(shim())
             page.on('dialog',lambda d:(errors.append('unexpected browser dialog: '+d.message),d.dismiss()))

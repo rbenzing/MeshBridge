@@ -9,7 +9,6 @@ whose methods are the whole renderer-to-native surface:
 | `Request(route, radio, body)` | Allowlisted in-process API (`internal/application/bridge.go`); no arbitrary routes, URLs or paths |
 | `Export(kind, contents)` | Native save dialog; writes only a **new** file (`O_EXCL`), never overwrites; cancel returns `false` |
 | `OpenBackup()` | Native open dialog for encrypted settings backups; Go reads at most 64 KiB and accepts only `{"bundle": "<string>"}`; the renderer never sees a path |
-| `Confirm(message)` | Native Win32 Yes/No prompt (default No) used for every destructive, transmit or radio-write action |
 | `SetUnreadTitle(total)` | Shows the unread total in the native window title |
 | `ImportMapPackage()` | Native open dialog for an offline map package; Go validates and copies it into the map store |
 | `GetPreferences()` / `SetPreferences(json)` | Desktop preferences (theme, experience level, onboarding state, last location); strict schema version 1, at most 16 KiB, unknown keys refused; `SetPreferences` also applies a changed theme to the native title bar |
@@ -26,6 +25,11 @@ UI-provided and device-supplied strings are rendered as React text, never HTML. 
 browser host against the same databases at the same time.
 
 Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
+
+**Questions before an action** (`frontend/src/state/confirmation.ts`, `app/Confirmation.tsx`): whatever transmits, deletes or
+changes a radio asks first, in a dialog of the app that names the radio and the facts; Cancel has the focus. A remote
+setting that can cut a node off needs the start of its key typed. Only two questions are Windows' own, because they
+are asked when the page may be gone: quitting while something is unfinished, and a start that failed.
 
 **Overview** (`frontend/src/features/overview/`): the state of the selected radio, what needs a look, the key settings and
 the latest messages. It only reads; `overview.ts` decides what is mentioned and where each entry leads. It is the page the
@@ -49,14 +53,14 @@ with simulators and a license-clean PMTiles fixture in the native WebView2 smoke
 (no hardware); see `PARITY.md` and the dependency audit in `DEPENDENCIES.md`.
 
 **Messages** (`frontend/src/features/messages/`): conversations with unread counts beside the selected thread, and one text
-field that sends or, without a connection, saves to the outbox. Releasing and deleting a message need a native
-confirmation.
+field that sends or, without a connection, saves to the outbox. Releasing and deleting a message ask
+first.
 
 **Meshtastic settings** (Configuration page of a Meshtastic radio): a section browser over every section the radio
 reports, with typed editors from the field metadata; read-only, unsupported and secret fields are shown
 distinctly. Secrets are redacted unless a read explicitly reveals them (hide again on demand) and are edited only
 with a per-write opt-in. Each write sends the read values of the changed fields as `expected` plus the revision; the
-server plans it first, and only a write that reboots the radio asks (natively) for reboot confirmation, naming the
+server plans it first, and a write that reboots the radio has to be acknowledged in the review, which names the
 reboot fields, reason and Bluetooth drop (firmware source references stay in the docs and code, never in the UI). Rebooting writes show progress, keep the UI usable and
 are verified after the automatic reconnect; "written, unverified" is shown as a distinct warning. Channels (8 slots)
 and owner names have their own panels. The full encrypted backup (secrets opt-in) is on the Maintenance page. Rebooting writes need automatic
@@ -74,7 +78,7 @@ that client repeat and RF need.
 
 **Nodes & map › Contacts** (`features/nodes/`, MeshCore only): approve, dismiss and remove contacts, contact detail with
 reset-path/share and advert-card export (native save dialog), and advert transmission (zero-hop/flood; adverts include
-the location unless location sharing is off). Transmissions and removals need a native confirmation.
+the location unless location sharing is off). Transmissions and removals ask first.
 
 **Diagnostics** (`features/diagnostics/`): Device health (battery, signal, traffic and sensors, read only) and Console.
 
@@ -175,14 +179,14 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
   Logout and local admin over that adapter (blocked by a core defect until def9efe) are driven too. Meshtastic
   settings: direct channel writes (no reboot prompt), a secret write with opt-in, reveal/hide secrets, a stale-value
   refusal, rebooting position and owner writes verified after reconnect, a "written, unverified" write while the
-  named simulator is held down by the tag-gated `smoke_hold.go`, and a full backup preview and per-section restore. Only the OS prompt windows are scripted; the Go harness then independently re-reads radio state,
+  named simulator is held down by the tag-gated `smoke_hold.go`, and a full backup preview and per-section restore. Only the Windows dialogs (files, quitting) are scripted, the questions in the app are answered with their buttons; the Go harness then independently re-reads radio state,
   the exported files and the prompts shown, and reopens both databases after a normal window shutdown. The smoke
   script and harness are absent from the production build (tag-gated; marker scan with positive control).
 - **Production restart** proves each reopen: a database that fails to open shows a "MeshBridge could not start"
   error dialog and the process exits 1, so exit code 0 on every cycle means the databases opened; a final negative
   control makes the profile database unopenable and requires that dialog and exit code 1.
 - **Native dialogs E2E** drives the production executable through Windows UI Automation: real save dialog
-  (new file, refused overwrite after the OS replace prompt, cancel), real Yes/No prompt (No keeps, Yes removes),
+  (new file, refused overwrite after the OS replace prompt, cancel) and
   real open dialog (valid backup loaded, malformed backup rejected). Needs an interactive desktop session.
 - `test/e2e_browser_chat.py` (QA browser E2E, axe-core) covers the browser host chat paths and accessibility. It
   and the Playwright smoke tests always run axe-core 4.14.1 from the test-only copy in `test/vendor/` (MPL-2.0,

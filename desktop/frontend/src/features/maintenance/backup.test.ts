@@ -11,8 +11,13 @@ test('a passphrase needs 16 to 1024 bytes', () => {
 });
 
 test('every explained backup problem is a text the backend has', () => {
-  const go = ['vault/settings.go', 'radios/settings_backup.go', 'radios/meshtastic_backup.go']
-    .map((f) => readFileSync(new URL('../../../../../internal/' + f, import.meta.url), 'utf8'))
+  const go = [
+    'internal/vault/settings.go',
+    'internal/radios/settings_backup.go',
+    'internal/radios/meshtastic_backup.go',
+    'desktop/native.go',
+  ]
+    .map((f) => readFileSync(new URL('../../../../../' + f, import.meta.url), 'utf8'))
     .join('\n');
   for (const [fragment] of backupProblems) assert.ok(go.includes(fragment), fragment);
 });

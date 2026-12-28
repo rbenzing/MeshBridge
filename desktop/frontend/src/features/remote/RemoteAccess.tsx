@@ -40,8 +40,18 @@ export function RemoteAccess({ target, role, locked }: { target: RemoteTarget; r
         onResult(`The ${kind.label.toLowerCase()} was set.`);
       },
       password
-        ? `Set a new ${kind.label.toLowerCase()} on ${name}? It is sent once by radio. MeshBridge does not keep it, so write it down.`
-        : `Switch read-only logins on ${name} off?`,
+        ? {
+            title: `Set a new ${kind.label.toLowerCase()}?`,
+            text: 'It is sent once by radio. MeshBridge does not keep it, so write it down.',
+            facts: [['Node', name]],
+            confirm: 'Set password',
+          }
+        : {
+            title: 'Switch read-only logins off?',
+            text: 'Nobody can log in with the read-only password until a new one is set.',
+            facts: [['Node', name]],
+            confirm: 'Switch off',
+          },
     );
   };
   return (

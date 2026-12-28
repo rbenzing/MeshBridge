@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { message } from '../bridge/api';
-import { ask } from '../bridge/native';
-import { useMounted } from '../ui';
+import { ask } from '../state/confirmation';
+import { useMounted } from '../state/useMounted';
 import { runJob } from '../state/jobs';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
@@ -45,7 +45,13 @@ export function ClockPanel({
     void read();
   }, [read, reloadKey]);
   const sync = async () => {
-    if (!(await ask('Set the radio clock to this computer’s time?'))) return;
+    const agreed = await ask({
+      title: 'Set the radio clock?',
+      text: 'The radio takes over the time of this computer.',
+      facts: [['Radio', radio]],
+      confirm: 'Set the clock',
+    });
+    if (!agreed) return;
     setSyncing(true);
     try {
       const v = await runJob(

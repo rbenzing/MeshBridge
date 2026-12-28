@@ -5,7 +5,7 @@ import type { Protocol } from '../../bridge/types';
 import { notEditable } from '../../config/catalog/layout';
 import { notRestorable } from '../../config/impact';
 import { settingsWritten } from '../../state/writes';
-import { useLongOp } from '../../ui';
+import { useLongOp } from '../../state/useLongOp';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { FactList, type Fact } from '../../ui/FactList';

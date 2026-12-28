@@ -3,7 +3,8 @@ import { api } from '../../bridge/api';
 import type { Profile, Radio } from '../../bridge/types';
 import { dropDrafts, unsavedCount } from '../../state/drafts';
 import { clearNotices } from '../../state/writes';
-import { useLongOp } from '../../ui';
+import type { Question } from '../../state/confirmation';
+import { useLongOp } from '../../state/useLongOp';
 import { connectionOf, connectPlan, toSpec, type Connection } from './connection';
 
 /**
@@ -36,7 +37,7 @@ export function useRadioActions({
     { about, saved }: { about: string; saved?: boolean },
     label: string,
     task: () => Promise<string>,
-    ...questions: string[]
+    question?: Question,
   ) =>
     void op.start(
       { label, radio: saved ? undefined : about },
@@ -49,7 +50,7 @@ export function useRadioActions({
           await reload();
         }
       },
-      ...questions,
+      question,
     );
   const saveAs = (name: string, c: Connection) =>
     api('profiles/save', 'default', { name, spec: toSpec(c, name), auto: c.auto });
@@ -109,8 +110,14 @@ export function useRadioActions({
           delete lastAuto.current[r.id];
           return `${r.id} was removed.`;
         },
-        `Remove the radio “${r.id}” from the list? Its message history is kept.` +
-          (unsaved ? ` ${unsaved === 1 ? '1 unsaved change is' : `${unsaved} unsaved changes are`} lost.` : ''),
+        {
+          title: `Remove ${r.id} from the list?`,
+          text:
+            'Its message history is kept.' +
+            (unsaved ? ` ${unsaved === 1 ? '1 unsaved change is' : `${unsaved} unsaved changes are`} lost.` : ''),
+          confirm: 'Remove radio',
+          destructive: true,
+        },
       );
     },
     save: (name: string, c: Connection, onSaved?: () => void) =>
@@ -127,7 +134,12 @@ export function useRadioActions({
           await api('profiles/delete', 'default', { name });
           return `The saved connection ${name} was deleted.`;
         },
-        `Delete the saved connection “${name}”? The radio itself stays in the list.`,
+        {
+          title: `Delete the saved connection ${name}?`,
+          text: 'The radio itself stays in the list.',
+          confirm: 'Delete',
+          destructive: true,
+        },
       ),
   };
 }

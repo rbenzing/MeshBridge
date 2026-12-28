@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { api } from '../../bridge/api';
 import type { Contact, RemoteCapabilities, RemoteSession, RemoteTelemetry } from '../../bridge/types';
 import { maxRemotePasswordBytes, utf8Bytes } from '../../config/validate';
-import type { useLongOp } from '../../ui';
+import type { LongOp } from '../../state/useLongOp';
 import { Banner } from '../../ui/Banner';
 import { Button } from '../../ui/Button';
 import { FactList } from '../../ui/FactList';
@@ -21,14 +21,13 @@ import { accessLabels, plainReason } from './labels';
 import { RemoteAccess } from './RemoteAccess';
 import { RemoteSettings } from './RemoteSettings';
 
-export type RemoteOp = ReturnType<typeof useLongOp>;
 /** What the tabs of one node share: whom to ask, the running request and where results are told. */
 export type RemoteTarget = {
   radio: string;
   name: string;
   /** Identifies this radio and the node in every request. */
   body: { identity: string; key: string };
-  op: RemoteOp;
+  op: LongOp;
   onResult: (text: string) => void;
 };
 
@@ -51,7 +50,7 @@ export function RemoteNode({
   radio: string;
   identity: string;
   node: Contact;
-  op: RemoteOp;
+  op: LongOp;
   onSessionChange: () => Promise<void>;
 }) {
   const { key } = node,
@@ -71,9 +70,9 @@ export function RemoteNode({
     session = can?.session,
     wait = waitReason(op);
   /** Runs a request; the result line belongs to the last one. */
-  const start: RemoteOp['start'] = (label, task, ...questions) => {
+  const start: LongOp['start'] = (...action) => {
     setResult('');
-    return op.start(label, task, ...questions);
+    return op.start(...action);
   };
   const target: RemoteTarget = { radio, name, body, op: { ...op, start }, onResult: setResult };
   const sessionChanged = () => Promise.all([caps.refresh(), onSessionChange()]);

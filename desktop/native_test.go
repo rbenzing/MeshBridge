@@ -106,30 +106,6 @@ func TestOpenBackup(t *testing.T) {
 	}
 }
 
-func TestConfirm(t *testing.T) {
-	var asked wruntime.MessageDialogOptions
-	answer := "Yes"
-	d := fakeDesktop(nativeDialogs{message: func(_ context.Context, o wruntime.MessageDialogOptions) (string, error) {
-		asked = o
-		return answer, nil
-	}})
-	if ok, err := d.Confirm("Delete?"); !ok || err != nil {
-		t.Fatalf("yes: %v %v", ok, err)
-	}
-	if asked.Type != wruntime.QuestionDialog || asked.DefaultButton != "No" || asked.Message != "Delete?" {
-		t.Fatalf("dialog options: %+v", asked)
-	}
-	answer = "No"
-	if ok, err := d.Confirm("Delete?"); ok || err != nil {
-		t.Fatalf("no: %v %v", ok, err)
-	}
-	for _, bad := range []string{"", strings.Repeat("x", maxConfirmMessage+1), "\xff"} {
-		if _, err := d.Confirm(bad); err == nil {
-			t.Errorf("accepted invalid message %q", bad)
-		}
-	}
-}
-
 func TestUnreadTitle(t *testing.T) {
 	if unreadTitle("MeshBridge 1", 0) != "MeshBridge 1" || unreadTitle("MeshBridge 1", 3) != "MeshBridge 1 · 3 unread" {
 		t.Fatal("unexpected title")

@@ -6,7 +6,6 @@ export type Native = {
   Request: (route: string, radio: string, body: string) => Promise<string>;
   Export: (kind: ExportKind, contents: string) => Promise<boolean>;
   OpenBackup: () => Promise<string>;
-  Confirm: (message: string) => Promise<boolean>;
   SetUnreadTitle: (total: number) => Promise<void>;
   /** Native open dialog, then a validated copy into the map package store. Resolves the package name, '' if cancelled. */
   ImportMapPackage: () => Promise<string>;
@@ -34,10 +33,6 @@ export function save(kind: ExportKind, contents: string) {
 /** Opens an encrypted settings backup through a native open dialog. Resolves '' when the user cancels. */
 export function openBackup() {
   return binding().OpenBackup();
-}
-/** Native Yes/No confirmation (default No). */
-export function ask(message: string) {
-  return binding().Confirm(message);
 }
 /** Puts text on the clipboard. Never used for secrets. */
 export async function copyText(text: string) {

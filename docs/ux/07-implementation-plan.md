@@ -657,3 +657,16 @@ settings are one step; the connection is saved while connecting, under the name 
 console are offered too; the region is always shown, not only when it is unset; there is no "Setup not finished" on the
 Overview, which already warns about a missing region; going to another page ends the setup; "Skip setup" is offered up to
 the step that finds the radio. The confirmation for setting the clock stays native until S8.
+
+S8 (0.6.39): the files of §11 are gone. `main.tsx` only starts the app; `app/App.tsx` holds what belongs to all radios and
+`app/RadioWorkspace.tsx` the pages of the selected one. `Confirm` is removed from `native.go` (D1).
+Points that are easy to miss:
+- An action asks through `useLongOp().start(what, task, question)` or `ask(question)` (`state/confirmation.ts`); one
+  question at a time, shown by `app/Confirmation.tsx`. Shortcuts wait while a dialog is open.
+- Two native questions stay: quitting with unfinished work (`SetCloseGuard`) and a start that failed. The page may be gone then.
+- Problems that belong to no page are banners above the pages, with the original text under "Technical details". Each goes
+  away when the same thing works again.
+- `styles/base.css` holds the rules for plain elements that `style.css` had; `.mb-surface` is the bordered box.
+Deviations: polling and long operations stay hooks (`state/usePoll.ts`, `state/useLongOp.ts`) instead of `state/poller.ts`;
+`strandRiskWarning` is not kept, its facts are the consequences of the typed question, which asks for the first eight
+characters of the node's key because the name is chosen by its owner and may be missing. Open: S9.

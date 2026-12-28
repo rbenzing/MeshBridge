@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>MeshBridge</title>
+  <!-- A suspension bridge whose towers and main cable form an M; the dot is a mesh node. Used from 48 px up. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f7ae0" />
+      <stop offset="1" stop-color="#0b3f86" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#tile)" />
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 76V84M30 66V84M52 54V84M64 68V84M76 54V84M98 66V84M107 76V84" stroke-width="3" opacity=".5" />
+    <path d="M12 86H116" stroke-width="6" />
+    <path d="M12 78Q32 68 40 34L64 66L88 34Q96 68 116 78" stroke="#7fe3d0" stroke-width="7" />
+    <path d="M40 30V104M88 30V104" stroke-width="11" />
+  </g>
+  <circle cx="64" cy="66" r="8" fill="#fff" />
+</svg>

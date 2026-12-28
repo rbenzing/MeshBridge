@@ -41,6 +41,7 @@ await build({ ...common, entryPoints: ['src/main.tsx'], outfile: 'dist/app.js', 
 await build({ ...common, format: 'iife', entryPoints: ['src/theme-boot.ts'], outfile: 'dist/theme-boot.js' });
 await writeFile('dist/style.css', await styleSheet(['src/styles/tokens.css', 'src/styles/base.css', 'src/style.css']));
 await copyFile('index.html', 'dist/index.html');
+await copyFile('../icon/icon-small.svg', 'dist/icon.svg');
 await copyFile(worker, 'dist/maplibre-gl-worker.js');
 
 // 2. Browser host: the same observation views as one ES module + CSS, emitted into the Go-embedded UI directory.

@@ -262,7 +262,8 @@
       'version render',
       () =>
         document.querySelector('.shell-status')?.textContent.includes('v' + version) &&
-        document.querySelector('.shell-brand')?.textContent.trim() === 'MeshBridge',
+        document.querySelector('.shell-brand')?.textContent.trim() === 'MeshBridge' &&
+        document.querySelector('.shell-brand img').naturalWidth > 0,
     );
 
     step('preferences, window theme and close guard');

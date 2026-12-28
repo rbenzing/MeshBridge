@@ -125,6 +125,12 @@ WebView2 runtime, and network access to the Go/npm registries. From PowerShell i
 Output: `desktop/build/bin/MeshBridge-desktop.exe`. Every build also scans the production executable for strings
 that exist only in the smoke harness and fails if any is present.
 
+### Icon
+
+`icon/icon.svg` is the icon and `icon/icon-small.svg` its bolder version for 32 px and below, which the sidebar also uses.
+After changing one, run `python desktop/icon/generate.py` (needs Playwright with Chromium) and commit the results,
+`build/appicon.png` and `build/windows/icon.ico`; Wails puts the latter into the program.
+
 ## Release
 
 1. Merge the version bump and wait until the workflows on `main` are green.

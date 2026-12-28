@@ -128,7 +128,10 @@ export function Sidebar({
 }) {
   return (
     <aside className="shell-sidebar">
-      <div className="shell-brand">MeshBridge</div>
+      <div className="shell-brand">
+        <img src="icon.svg" alt="" />
+        MeshBridge
+      </div>
       {switcher}
       <button type="button" className="shell-palette-button" onClick={onPalette} aria-keyshortcuts="Control+K">
         <Icon name="search" />

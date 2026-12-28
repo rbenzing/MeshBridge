@@ -15,10 +15,17 @@
   overflow-y: auto;
 }
 .shell-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: 0 var(--space-2);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   color: var(--color-text);
+}
+.shell-brand img {
+  width: 24px;
+  height: 24px;
 }
 /* Radio switcher (03 §4.1): status, name and "<firmware> · <transport>"; the list opens below it. */
 .shell-switcher-trigger {

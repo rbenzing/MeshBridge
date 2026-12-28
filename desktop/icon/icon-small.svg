@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>MeshBridge</title>
+  <!-- icon.svg with fewer, bolder lines so it stays readable. Used up to 32 px. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f7ae0" />
+      <stop offset="1" stop-color="#0b3f86" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#tile)" />
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 88H114" stroke-width="10" />
+    <path d="M15 72Q34 62 40 34L64 64L88 34Q94 62 113 72" stroke="#7fe3d0" stroke-width="12" />
+    <path d="M40 30V106M88 30V106" stroke-width="15" />
+  </g>
+</svg>

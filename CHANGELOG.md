@@ -6,6 +6,7 @@
 - **Maps & data** moved from Nodes & map to Settings: offline maps, how long observations are kept, and deleting everything a radio heard. What is stored about one node is deleted from its details.
 - **Help** (F1): first steps, what to try when something does not work, all keyboard shortcuts, and the version and licence.
 - **No raw error texts in the list of jobs** in the status bar any more; "All activity" leads to the entry, which keeps them under "Technical details".
+- **MeshBridge has its own icon:** a bridge whose towers form an M. It is on the program file, in the title bar and the taskbar, and beside the name in the sidebar. The README shows it too, with screenshots of the app.
 - **Small windows:** the sidebar shows every page without scrolling, down to 800×600.
 - **Code:** `features/activity`, `features/settings` and `features/help`. No backend behaviour changed.
 - **Tests:** 256 frontend tests. The browser suites cover the three pages with accessibility scans in both themes; the native smoke uses the settings, the help and the moved maps. A Go test that could look at the conversations before the simulator's last answer had arrived now waits for it.

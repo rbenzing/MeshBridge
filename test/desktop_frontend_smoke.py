@@ -932,6 +932,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.goto(f'http://127.0.0.1:{web.server_port}/')
             expect(page.locator('.shell-status').get_by_text('v'+version.split()[1],exact=True)).to_be_visible()
             expect(page.locator('.shell-brand')).to_have_text('MeshBridge')
+            page.wait_for_function("document.querySelector('.shell-brand img').naturalWidth>0")  # the icon is in the bundle
             nav=page.get_by_role('navigation',name='Pages')
             go=lambda name:nav.get_by_role('button',name=name,exact=True).click()
             # The radio switcher (docs/ux/03 §4.1): a button naming the selected radio, opening the session list.

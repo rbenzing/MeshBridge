@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.40: Maps with streets, and the final check of the redesign (UX redesign S9)
+- **Maps show streets:** a map made from Protomaps data is now drawn as a street map: water, parks, buildings, borders, and roads by their importance, each with an outline. Until now a motorway and a footpath were the same thin line. Your maps need no new import. Other map files look as before. There are still no place names, because MeshBridge ships no fonts for maps.
+- **Tracks and areas of uncertainty** on the map are purple with a white edge, so they stand out from roads, water and parks. The copyright note on the map is readable in the dark theme.
+- **Keyboard:** the bar at the bottom of the Configuration no longer hides the setting that has the focus. A "Skip to content" link is the first stop of the Tab key. Esc closes a side panel from the page behind it too, and Tab stays inside a panel that fills the window.
+- **High contrast in Windows:** the current page, remote node and module are marked with the selection colours of the system. Before, nothing marked them.
+- **Small windows and 200 % zoom:** Remote nodes no longer scrolls sideways at 800 × 600. At 200 % zoom, messages, maps, channels, modules and remote nodes put their parts below each other instead of squeezing them.
+- **Tests:** `test/desktop_matrix.py` finds every page and tab by itself and checks it in four window sizes, both themes, high contrast, with wider text spacing and with the keyboard. It found the defects above. It runs for every pull request, with the tests of the components and of the map views, which ran only by hand before.
+- **CI and releases use Node 24** instead of 22.
+- **Documents:** `desktop/PARITY.md` is ordered by the pages of the app.
+- **Gates:** none changed.
+
 ## 0.6.39: Questions inside the app (UX redesign S8)
 - **No more Windows message boxes before an action:** sending, deleting and changing a radio ask in a dialog of the app, in its theme. It says what happens in one sentence and lists the radio, the node or the old and new value. Cancel is selected, so Enter and Escape change nothing.
 - **Remote settings that can cut a node off** need the first eight characters of its key typed, so they cannot be confirmed by habit.

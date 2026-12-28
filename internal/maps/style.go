@@ -60,18 +60,19 @@ func buildStyle(parts []stylePart) ([]byte, error) {
 				sources[source+"-area"] = map[string]any{"type": "geojson", "data": coveredAreas(p, start)}
 				drawn = append(drawn, coverLayers(prefix, source+"-area", p, start)...)
 			}
-			for n, l := range part.meta.VectorLayers {
-				if n == maxStyleLayers {
-					break
+			if isBasemap(part.meta.VectorLayers) {
+				drawn = append(drawn, basemapLayers(prefix, source)...)
+			} else {
+				for _, l := range part.meta.VectorLayers[:min(maxStyleLayers, len(part.meta.VectorLayers))] {
+					if colors[l.ID] == "" {
+						colors[l.ID] = palette[len(colors)%len(palette)]
+					}
+					drawn = append(drawn, vectorLayers(prefix, source, l.ID, colors[l.ID])...)
 				}
-				if colors[l.ID] == "" {
-					colors[l.ID] = palette[len(colors)%len(palette)]
-				}
-				drawn = append(drawn, vectorLayers(prefix, source, l.ID, colors[l.ID])...)
 			}
 		}
 		for _, l := range drawn {
-			if _, own := l["minzoom"]; !own && start > 0 {
+			if own, _ := l["minzoom"].(int); own < start {
 				l["minzoom"] = start
 			}
 		}
@@ -210,26 +211,37 @@ func tileArea(bounds [4]float64, z int) (w, s, e, n float64) {
 	return lon(math.Floor(x(bounds[0]))), lat(math.Ceil(y(bounds[1]))), lon(math.Ceil(x(bounds[2]))), lat(math.Floor(y(bounds[3])))
 }
 
-// vectorLayers draws one source layer as fill, line and circle layers.
-// ["geometry-type"] reports Multi* types separately in current MapLibre, so
-// each filter matches both the single and the Multi variant.
+// geometryIs filters by geometry. ["geometry-type"] reports Multi* types
+// separately in current MapLibre, so both the single and the Multi variant match.
+func geometryIs(geometry string) []any {
+	return []any{"match", []any{"geometry-type"}, []string{geometry, "Multi" + geometry}, true, false}
+}
+
+var (
+	polygons = geometryIs("Polygon")
+	lines    = geometryIs("LineString")
+	points   = geometryIs("Point")
+)
+
+// mapLayer returns one layer of the style. Its ID is unique, because every
+// package has its own prefix.
+func mapLayer(prefix, source, id, suffix, typ string, filter []any, paint map[string]any) map[string]any {
+	return map[string]any{
+		"id":           prefix + id + "-" + suffix,
+		"type":         typ,
+		"source":       source,
+		"source-layer": id,
+		"filter":       filter,
+		"paint":        paint,
+	}
+}
+
+// vectorLayers draws one source layer of unknown meaning as fill, line and
+// circle layers.
 func vectorLayers(prefix, source, id, color string) []map[string]any {
-	geom := func(types ...string) []any {
-		return []any{"match", []any{"geometry-type"}, types, true, false}
-	}
-	layer := func(suffix, typ string, filter []any, paint map[string]any) map[string]any {
-		return map[string]any{
-			"id":           prefix + id + "-" + suffix,
-			"type":         typ,
-			"source":       source,
-			"source-layer": id,
-			"filter":       filter,
-			"paint":        paint,
-		}
-	}
 	return []map[string]any{
-		layer("fill", "fill", geom("Polygon", "MultiPolygon"), map[string]any{"fill-color": color, "fill-opacity": 0.6}),
-		layer("line", "line", geom("LineString", "MultiLineString"), map[string]any{"line-color": color, "line-width": 1}),
-		layer("circle", "circle", geom("Point", "MultiPoint"), map[string]any{"circle-color": color, "circle-radius": 2}),
+		mapLayer(prefix, source, id, "fill", "fill", polygons, map[string]any{"fill-color": color, "fill-opacity": 0.6}),
+		mapLayer(prefix, source, id, "line", "line", lines, map[string]any{"line-color": color, "line-width": 1}),
+		mapLayer(prefix, source, id, "circle", "circle", points, map[string]any{"circle-color": color, "circle-radius": 2}),
 	}
 }

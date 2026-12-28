@@ -125,7 +125,7 @@ notifications switch in the Settings, whose OS display is owned by the notificat
 
 ## Build on Windows 11 x64
 
-Prerequisites: Go 1.27.5 or newer, or any Go from 1.21 that can download it (see above), Node 22+ (verified with 24.22.1), Microsoft Edge
+Prerequisites: Go 1.27.5 or newer, or any Go from 1.21 that can download it (see above), Node 24 (used by CI; 26.15 works too), Microsoft Edge
 WebView2 runtime, and network access to the Go/npm registries. From PowerShell in the repository root:
 
 ```powershell
@@ -161,6 +161,7 @@ packages and vendored files; it fails when one has no licence text. The program 
 .\desktop\test-production-restart.ps1 -Cycles 3     # production exe: isolated APPDATA, close via window, reopen
 .\desktop\test-native-dialogs.ps1                   # production exe driven by UI Automation through real Win32 dialogs
 python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\dist   # Playwright, test binding shim
+python test\desktop_matrix.py <meshbridge-console.exe> desktop\frontend\dist   # every page, size and theme; --part, --screenshots
 ```
 
 - **Native smoke** (`-NativeSmoke`) builds a separate executable with the `meshbridge_native_smoke` tag. It opens

@@ -56,6 +56,16 @@
     grid-template-columns: minmax(0, 1fr) 240px;
   }
 }
+/* Enlarged text (200 % zoom): the side goes below the map or the drawing, and the page scrolls. */
+@media (max-width: 799px) {
+  .nodes[data-fill] {
+    flex: none;
+  }
+  .nodes__split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 320px auto;
+  }
+}
 .nodes__main {
   display: flex;
   flex: 1;

@@ -27,6 +27,11 @@
   border-radius: 6px;
   overflow: hidden;
 }
+/* The library puts this text on a white box in every theme. */
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib a {
+  color: #1c2733;
+}
 .obs-map-notice:empty {
   display: none;
 }

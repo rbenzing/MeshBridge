@@ -127,6 +127,18 @@ a:hover {
   :focus-visible {
     outline-color: Highlight;
   }
+  /* The system removes the backgrounds that mark the current entry of a list. Its own colours for a selection must win
+     over those of every page. */
+  button[aria-current],
+  button[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  button[aria-current] *,
+  button[aria-pressed='true'] * {
+    color: inherit !important;
+  }
   html {
     scrollbar-color: auto;
   }

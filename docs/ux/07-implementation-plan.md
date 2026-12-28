@@ -669,4 +669,18 @@ Points that are easy to miss:
 - `styles/base.css` holds the rules for plain elements that `style.css` had; `.mb-surface` is the bordered box.
 Deviations: polling and long operations stay hooks (`state/usePoll.ts`, `state/useLongOp.ts`) instead of `state/poller.ts`;
 `strandRiskWarning` is not kept, its facts are the consequences of the typed question, which asks for the first eight
-characters of the node's key because the name is chosen by its owner and may be missing. Open: S9.
+characters of the node's key because the name is chosen by its owner and may be missing.
+
+S9 (0.6.40): `test/desktop_matrix.py` checks every page and tab (§8.4, §8.6). `test/e2e/desktop.py` starts the UI in front of
+a real host for it and for `observe_ui_smoke.py`. `PARITY.md` is ordered by page. The CI job `desktop-ui` runs the suites
+of the components, the matrix and the map views.
+Points that are easy to miss:
+- The matrix finds pages in the sidebar and tabs on the pages. What opens above a page (dialogs, slide-outs) is listed in it.
+- With forced colours axe computes the contrast from the colours of the style sheet, not from those of the system, so that
+  one rule is off there. A check of its own looks for current entries that are not marked.
+- `internal/maps/basemap.go` draws Protomaps maps by the meaning of their layers. The test map is no such map; instead a
+  frontend test validates the style that `TestStyleFixture` writes.
+Deviations: no golden pictures (§8.4). Fonts and rendering differ between computers, so they would fail without a defect;
+the matrix measures instead, and `--screenshots` writes pictures of every view for a look by a person. The invariants of
+§8.5 do not apply, because there is no experience level. The skip link focuses the content area, not its heading.
+Open: the manual checks with NVDA and Narrator (06 §4.4), and the sidebar does not collapse at 200 % zoom.

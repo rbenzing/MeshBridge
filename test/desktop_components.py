@@ -380,6 +380,14 @@ def check_slideout_toast_rest(page, shots=None, theme='dark'):
     if shots: shot(page, shots / f'open-slideout-{theme}.png')
     run_axe(page, f'slide-out ({theme})')
     page.keyboard.press('Escape'); expect(aside).to_have_count(0); expect(opener).to_be_focused()
+    # From the page behind, Esc uncovers the control that has the focus and leaves the focus there.
+    opener.click(); behind = page.get_by_role('button', name='Connection settings…').first; behind.focus(); page.keyboard.press('Escape')
+    expect(aside).to_have_count(0); expect(behind).to_be_focused()
+    # At full width nothing behind can be seen: Tab stays inside.
+    size = page.viewport_size; page.set_viewport_size({'width': 800, 'height': 600}); opener.click()
+    for _ in range(12):
+        page.keyboard.press('Tab'); assert aside.evaluate('(e) => e.contains(document.activeElement)'), 'Tab left the slide-out'
+    page.keyboard.press('Escape'); expect(aside).to_have_count(0); page.set_viewport_size(size)
     # Toasts on a fresh page, so the 6 s auto-dismissal is timed from a known start.
     tp = page.context.browser.new_page(viewport={'width': 1280, 'height': 800}); tp.goto(page.url.split('?')[0] + '?only=toast&theme=' + theme); t = sec(tp, 'toast')
     region = t.get_by_role('region', name='Notifications'); expect(region.locator('li')).to_have_count(3)
@@ -404,7 +412,7 @@ def check_slideout_toast_rest(page, shots=None, theme='dark'):
     # Exact: "Not delivered: …" contains the word as well.
     expect(dl.locator('.status-delivered')).to_have_text(['Delivered', 'Delivered'])
     expect(dl.locator('.mb-delivery').filter(has_text=re.compile('^Delivered'))).to_have_count(2)
-    passed('SlideOut (focus to title, non-modal, Esc, focus return), Toast (dismiss, 6 s auto-dismiss only for info/success), Progress values, Stepper, DeliveryState classes')
+    passed('SlideOut (focus to title, non-modal, Esc from inside and behind, focus return, Tab at full width), Toast (dismiss, 6 s auto-dismiss only for info/success), Progress values, Stepper, DeliveryState classes')
 
 
 def check_reduced_motion(browser, url):

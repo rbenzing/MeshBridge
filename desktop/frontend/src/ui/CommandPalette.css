@@ -106,6 +106,11 @@
   color: var(--color-text-secondary);
 }
 @media (forced-colors: active) {
+  /* Windows removes the shadow that shows the focus. */
+  .mb-palette__search:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
   .mb-palette__option[aria-selected='true'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;

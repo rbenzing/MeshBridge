@@ -1,27 +1,95 @@
-# Browser host vs native desktop UI parity (0.6.21 candidate)
+# Browser host and desktop app: what each offers and how it is verified (0.6.40)
 
-Browser host: `internal/webapp/ui/{index.html,app.js,history.js,settings.js,ble.js}` over the token-protected
-localhost API. Native desktop: `desktop/frontend/src/{main,settings,ui,api}.tsx?` over the in-process Wails binding
-`Desktop.Request` (route allowlist in `internal/application/bridge.go`) plus the native-only bindings
-`Export`, `OpenBackup`, `SetUnreadTitle` in `desktop/native.go`.
+Two front ends use one Go core:
 
-Verification keys:
+- **Browser host:** `internal/webapp/ui/` (`index.html`, `app.js`, `history.js`, `settings.js`, `ble.js`) over the
+  token-protected localhost API.
+- **Desktop app:** the React UI in `desktop/frontend/src/` over the in-process Wails binding `Desktop.Request` (route
+  allowlist in `internal/application/bridge.go`) and the bindings `Export`, `OpenBackup`, `ImportMapPackage`,
+  `SetUnreadTitle`, `SetCloseGuard`, `GetPreferences` and `SetPreferences`.
 
-- **NS** = native WebView2 smoke (`desktop/build-windows.ps1 -NativeSmoke`, tag-gated `native_smoke.js` +
-  `smoke_enabled.go`): real WebView2 window, real React bundle, real Wails binding, real Go core, isolated
-  simulator radios. OS prompt *windows* are scripted (fixed answers/paths); everything behind them is the
-  production code path. The Go harness independently re-reads radio state, exported files and prompts.
-- **NS-Go** = additionally asserted by the Go harness through the bridge after the UI reports PASS.
-- **UT** = `desktop/native_test.go` unit tests (`go test ./...` in `desktop/`).
-- **PW** = `test/desktop_frontend_smoke.py` (Playwright Chromium, real Go core, test binding shim; not WebView2).
-- **PW-host** = the browser host UI part of `test/desktop_frontend_smoke.py` (built-in MeshCore simulator).
-- **PR** = `desktop/test-production-restart.ps1` (production exe, isolated APPDATA, close/reopen).
-- **Code** = present in code and type-checked, not exercised by an automated test.
+All text from a radio is rendered as React text children (no `dangerouslySetInnerHTML`, no HTML strings), also in the
+questions before an action.
 
-All device-supplied strings are rendered as React text children (no `dangerouslySetInnerHTML`, no HTML
-strings), also in the questions before an action.
+## How it is verified
 
-## Bridge routes used by the browser UI
+| Key | Test | What is real |
+|---|---|---|
+| **NS** | `desktop/build-windows.ps1 -NativeSmoke` (`native_smoke.js`, `smoke_enabled.go`, tag-gated) | WebView2 window, React build, Wails binding, Go core; simulated radios; the answers of the system's file dialogs are scripted |
+| **NS-Go** | The Go side of the same run | Reads radio state, exported files and native questions again after the UI reports success |
+| **PW** | `test/desktop_frontend_smoke.py` | React build in Chromium with a test binding, Go core |
+| **MX** | `test/desktop_matrix.py` | The same, for every page and tab: 4 window sizes, dark, light, high contrast, text spacing, keyboard, axe |
+| **CP** | `test/desktop_components.py` | The components on their own, in both themes |
+| **OB** | `test/observe_ui_smoke.py` | The map, topology and readings in both front ends |
+| **PW-host** | The browser host part of `test/desktop_frontend_smoke.py` | Browser host UI, Go core |
+| **ND** | `desktop/test-native-dialogs.ps1` | The production program and the real file dialogs of Windows |
+| **PR** | `desktop/test-production-restart.ps1` | The production program, closed and opened again |
+| **UT** | `go test ./...` in `desktop/`, `npm test` in `desktop/frontend/` | Units |
+| **Code** | None | Written and type-checked, not exercised by an automated test |
+
+No test of this list uses a radio. Checks with two Heltec V3 radios were made by hand (`CHANGELOG.md`, 0.6.36).
+
+## Where each function is
+
+The browser host shows everything on one page; the desktop column names the page and the tab. All desktop pages are
+covered by **MX**; the last column names what tests the function itself.
+
+### Pages of the selected radio
+
+| Function | Browser host | Desktop | Verified |
+|---|---|---|---|
+| State of the radio, what needs a look, key settings, latest messages | no | Overview | NS, PW |
+| Send to a channel or a node, delivery in words | yes | Messages | NS (channel, direct, three outcomes), PW |
+| Conversations with unread counts, search, older messages, messages of earlier connections | list and search | Messages | NS (search, mark as read), PW |
+| Outbox: write offline, release after a question, delete | yes | Messages | NS (No and Yes), PW |
+| Export of a page of messages (JSON) | download | Messages › menu of the conversation | NS, NS-Go |
+| Heard nodes with signal, position, battery | list | Nodes & map › Nodes, with details | NS, PW, OB |
+| Offline map, several maps as one, track, distance | yes | Nodes & map › Map | NS, OB |
+| Links, traceroute (Meshtastic), trace (MeshCore) | yes | Nodes & map › Topology | NS, NS-Go, OB |
+| Readings as a chart or a list | yes | Nodes & map › Readings | NS, OB |
+| Export of nodes, positions, links and readings; locations only on request | download | Nodes & map › Export… | NS, NS-Go, OB |
+| MeshCore contacts: decide about new ones, details, reset route, share, contact card, remove | yes | Nodes & map › Contacts | NS, NS-Go, PW, PW-host; dismiss: Code |
+| MeshCore adverts: nearby, whole mesh | yes | Nodes & map › Contacts | nearby: NS, PW, PW-host; whole mesh: Code |
+| Meshtastic settings, typed from the field data of the firmware | one section at a time | Configuration › General, Radio, Channels, Position, Connectivity, Security, Modules | NS, NS-Go, PW, PW-host |
+| MeshCore settings | panels | Configuration › General, Radio, Channels, Privacy & contacts, Advanced | NS, NS-Go, PW, PW-host; lower firmware versions: Code |
+| One review of all changes, checked on the radio; restart announced; "written, not checked" as its own result | question per section | Configuration › Review and apply | NS (also "not checked"), PW |
+| Search in the settings | no | Configuration (`Ctrl+F`), command palette | NS, PW |
+| Encrypted backup of the settings | download | Maintenance › Create a backup | NS, NS-Go, ND (open); one channel only: Code |
+| Restore with the differences first, one section at a time | upload | Maintenance › Restore a backup | NS, NS-Go, PW, PW-host, ND |
+| Configuration report without secrets | download | Maintenance › Configuration report | NS, NS-Go |
+| MeshCore repeaters, room servers and sensors: login, status, telemetry, settings, passwords | yes | Remote nodes | NS, PW; browser host: Code |
+| Battery, signal and traffic of the radio | yes | Diagnostics › Device health | NS, PW, PW-host |
+| Raw console: send, hex, export of the log | yes | Diagnostics › Console | NS, NS-Go, PW, ND; hex input, line feed: Code |
+| Meshtastic: list of received configuration sections, OLED diagnostics | yes | no (the settings show the values) | n/a |
+
+### Pages of the application
+
+| Function | Browser host | Desktop | Verified |
+|---|---|---|---|
+| Several radios, each with its own console, messages and settings | yes | Switcher (`Ctrl+Shift+O`), Radios › Radios | NS, PW |
+| First start, adding a radio, region and name | plain form | Guided setup | NS, PW |
+| Saved connections | yes | Radios › Saved connections | NS, NS-Go, PW |
+| Simulator, network, USB with speed, reconnect | yes | Guided setup, Radios › connection settings | simulator: NS; network, USB: Code |
+| Native Bluetooth: search, connect, plain errors | yes | Guided setup, Radios › connection settings | NS, PW (search and a switched-off adapter); others: Code |
+| Web Bluetooth (the browser owns the connection) | yes | no, native Bluetooth instead | n/a |
+| Every action of this session with its result | no | Activity; running ones in the status bar | PW |
+| Theme and start page | no | Settings › General | NS, PW |
+| Notifications of the system | Web Notification API | Settings › General | Code |
+| Offline maps, limits and deletion of what was heard | Privacy & maps | Settings › Maps & data | NS, NS-Go, OB |
+| First steps, shortcuts, version, licence | no | Help (`F1`) | NS, PW |
+| Command palette, `Ctrl+1`–`7`, last page of each radio | no | everywhere | NS, PW |
+| Unread count in the window title | page title | title bar | UT; the call: Code |
+| Questions before something is sent, changed or deleted | `window.confirm` | dialogs of the app, Cancel selected; the start of the key typed when a change can cut a node off | NS and PW (No and Yes), UT |
+| Question before quitting with unfinished work | no | dialog of Windows | NS |
+
+## Differences that stay
+
+1. **Web Bluetooth** exists only in a browser. Both front ends offer native Bluetooth.
+2. **Notifications** use the means of each platform. That Windows really shows one is not covered by a test.
+3. **Not verified with a radio by an automated test:** native Bluetooth to a radio, a search that is cancelled with the
+   adapter on, and the errors for pairing, wrong firmware, a lost link and a message that is too long.
+
+## Routes of the core
 
 | Route | Browser | Desktop | Verified |
 |---|---|---|---|
@@ -62,83 +130,18 @@ strings), also in the questions before an action.
 | `meshcore/telemetry` (self telemetry, gated on `selfTelemetry`) | yes | yes | NS (21.5 °C), PW-host |
 | `meshcore/remote/set` with `strandRisk` (browser: `confirm`; desktop: the start of the node's key typed; `acceptStrandRisk`) and `pending` shown; `coordinate` and `radio` editors | yes | yes | React: NS (radio set within band, pending note, strand prompt; out-of-band value refused with the server reason seen during development); browser host: Code (no remote nodes in the plain simulator) |
 | `meshcore/remote/password` (admin session; admin/guest/read-only, read-only hidden for room servers; cleared on submit, never echoed) | yes | yes | React: NS (read-only password set, input cleared, not echoed); browser host: Code |
-| `meshcore/remote/logout` | yes | yes | Code + Go bridge tests only. Over the test's browser-BLE lease it deadlocks in the core (see "Core defect" below) |
+| `meshcore/remote/logout` | yes | yes | React: NS, PW; browser host: Code + Go bridge tests |
 | `ble/scan/start`, `ble/scan`, `ble/scan/cancel` (native OS discovery) | yes (native panel) | yes | NS and PW (both UIs): start, status, settled outcome; adapter off on this host → classified failure rendered and cancel disabled; NS-Go checks the final status. Running → cancel: Code + PW branch, not exercised here (radio off) |
 | `connect` with `kind: ble-native` (profiles may store `ble-native`) | yes | yes | Profile save with `ble-native` + auto: NS, NS-Go; connect: Code (no radio attached) |
 | `ble/next`, `ble/push`, `ble/close` (Web Bluetooth lease) | yes | n/a | Browser-owned GATT only; the bridge refuses `kind: ble` and the desktop uses native Bluetooth |
 
-## Feature matrix
+## Remote nodes: how they are tested
 
-| Feature | Browser | Desktop | Verified |
-|---|---|---|---|
-| Version and connection status (desktop: status bar; browser: header) | yes | yes | NS |
-| Multiple radio sessions, per-radio isolation of console/state/history | yes | yes | NS |
-| Radio selection (desktop: switcher with status, firmware and transport, Ctrl+Shift+O; browser: select) | yes | yes | NS, PW |
-| Settings search (Ctrl+F), settings in the command palette (Meshtastic 0.6.27, MeshCore 0.6.28), Modules list with the modules that are not editable | no (desktop only) | yes | PW (with axe); NS (palette, search) |
-| Overview (0.6.34): state of the radio, what needs a look, key settings, latest messages, connect and disconnect | no (desktop only) | yes | NS (state, settings, opening a setting), PW (with axe) |
-| Activity (0.6.35): every action of this session with its result, filters by radio and result | no (desktop only) | yes | PW (with axe) |
-| Settings (0.6.35): theme, start page, notifications; offline maps, limits and deletion of observations | maps and data only (Privacy & maps) | yes | NS (theme, start page, maps, limits), PW (with axe) |
-| Guided setup (0.6.37): first start, Add radio, run again; region and name (Meshtastic), name, location sharing and clock (MeshCore) | no (plain form) | yes | NS (first start, adding radios), PW (both firmwares, with axe) |
-| Help (0.6.35): first steps, shortcuts, version and licence | no (desktop only) | yes | NS (opens with F1), PW (with axe) |
-| Breadcrumb, last page per radio, Ctrl+1–7, command palette (Ctrl+K), long operations listed as jobs in the status bar | no (desktop only) | yes | PW (with axe); NS (jobs) |
-| Unread count per radio and total | yes | yes | NS (Mark page read → 0 unread) |
-| Unread count in window title | `document.title` | native title via `SetUnreadTitle` | UT (format/validation); Code (title call) |
-| Reconnect/last-error details | yes | yes | Code |
-| Saved connection profiles (select/save/delete) | yes | yes (Radios › Saved connections: connect, edit, delete; delete asks first) | NS save and edit; PW connect, edit and delete |
-| Transports: simulator / TCP / USB-COM with baud, auto-reconnect | yes | yes | NS simulator; TCP/USB: Code (no hardware) |
-| Serial port scan | yes | yes | Code |
-| Bluetooth (native): transport option, firmware picker (no raw console), scan with progress/cancel, results with name/RSSI/firmware and address shown only as identifier, select → connect, auto-reconnect, save as profile | yes | yes (the desktop search always takes 10 s, the browser host lets you choose 1–30 s) | NS, PW (the search needs a powered adapter to show results) |
-| Native BLE error guidance: pairing required (pair and enter PIN in Windows Settings › Bluetooth), firmware profile mismatch, link lost, payload too large, adapter off, timeout, unsupported OS | yes | yes | Adapter off: NS, PW; others: Code (classification of core error text) |
-| Web Bluetooth lease (browser-owned GATT) | yes | n/a | n/a (desktop uses native Bluetooth) |
-| Raw terminal: send, hex input, append LF, hex view, clear | yes | yes | NS (send, hex view); Code (hex input, LF) |
-| Console log export | browser download | native save dialog, new file only | NS (export, overwrite refused, cancel), NS-Go, UT |
-| Meshtastic chat (desktop: page Messages, 0.6.32: conversations by name, delivery in words); nodes with SNR/position/battery/voltage/utilization (desktop: Nodes & map, Diagnostics) | yes | yes | NS (channel, direct, three delivery outcomes), PW (with axe) |
-| Meshtastic channel list with role names (Channels tab, opens a slot in a slide-out) | yes (section list) | yes (0.6.26) | NS ("Primary", slot rows, Edit) |
-| Meshtastic received configuration sections, OLED diagnostics | yes | no (0.6.26: the Display panel shows the display settings; the received-sections line is gone) | n/a |
-| Meshtastic Configuration page (0.6.26): tabs of panels, rows from the field catalog with editors from field metadata (enum select of allowed options, integer bounds with firmware-default and extra values, byte limits and exact key lengths, bool); read-only and secret fields shown distinctly; drafts across tabs; one reviewed apply. Differs from the browser host, which keeps the section picker and reveals stored secrets per read: the desktop never reveals a stored secret and accepts a new one only for the write being made | section picker | tabs and review | NS (enum options, bounds refusal in the row and the review, key length refusal, secret never shown), PW (a write through the review) |
-| Meshtastic restart named in the review (acknowledgement required), Bluetooth drop and network-change callouts; progress during the write, continue in background; "written, unverified" as a distinct warning that stays on the panel; mqtt/serial over Bluetooth refusal shown | native confirmation text | review dialog | NS (restart, progress, unverified), PW-host (reboot); refusal over Bluetooth: Code (server message shown) |
-| Meshtastic channels (8 slots, role, name, key) and owner (long/short name, restart noted) | yes | yes | NS (slots 0–2, owner), PW-host |
-| MeshCore companion chat (channel/direct; desktop: page Messages), contacts list (desktop: Nodes & map › Contacts) | yes | yes | NS (channel), PW (channel, direct with confirmation) |
-| MeshCore device: read, rename, clock sync | yes | yes | NS, NS-Go |
-| MeshCore advertised position | yes | yes | NS, NS-Go |
-| MeshCore RF modem (freq/BW/SF/CR) and TX power | yes | yes | frequency and power: NS, PW; BW/SF/CR: UT (request body) |
-| MeshCore privacy/contact policy (manual approval, location, telemetry, extra ACKs, version gating) | yes | yes | manual approval: NS, NS-Go; others: Code |
-| MeshCore contact approval admin (pending/saved, approve/dismiss/remove) | yes | yes | NS, NS-Go |
-| MeshCore channel slot admin (read/write key/delete) | yes | yes | NS, NS-Go |
-| MeshCore capability gating with a stated reason for every disabled panel | yes | yes | NS (v14 all enabled), Code (lower versions) |
-| MeshCore tuning, auto-add, custom variables, radio options, diagnostics, advert, contact detail/reset/share/export | yes | yes | NS, PW-host |
-| MeshCore remote administration (repeater, room server, sensor; desktop: page Remote nodes, 0.6.30) with progress up to 160 s, rest of the UI usable, timeouts never shown as success | yes | yes | React: NS, PW (with axe); browser host: Code (no remote nodes in the plain simulator) |
-| Backup restore preview: new sections (tuning, auto-add, client-repeat, path-hash-mode, custom-var:*), restore-order caveat, not-restorable list (desktop: page Maintenance, 0.6.30, differences in words) | yes | yes | NS (tuning restore), PW (both firmwares, wrong passphrase, unknown outcome, with axe), PW-host (tuning restore, list and caveat visible) |
-| Configuration report export (redacted) | download | native save dialog | NS, NS-Go |
-| Encrypted settings backup export (selected slot / all channels / Meshtastic extended) | download | native save dialog | NS, NS-Go (extended, all channels); selected slot: Code |
-| Backup restore import | `<input type=file>` | native open dialog; Go reads ≤64 KiB, exact `{"bundle"}` shape | NS, UT |
-| Restore preview diff and per-section restore with confirmation | yes | yes | NS, NS-Go |
-| History: search, conversation list (desktop: with unread counts), messages of earlier connections, older pages | yes | yes | search: NS; all: PW |
-| Outbox: offline draft, explicit release with confirmation, cancel/delete | yes | yes | NS (declined + accepted release), PW (release, delete, refused over another connection) |
-| History page export JSON | download | native save dialog | NS, NS-Go |
-| Destructive/transmit confirmations | `window.confirm` | dialogs in the app, Cancel focused | NS and PW (decline and accept paths), UT (`confirmation.test.ts`) |
-| Browser notifications (Web Notification API) | yes | n/a (replaced by native notifications toggle) | n/a |
-| Native OS notifications toggle | yes | yes | Code; display owned by the notifications engineer |
-| Accessibility: labelled controls, keyboard-reachable actions, visible focus | partial | yes: every control wrapped in its `<label>`, native buttons only, `:focus-visible` ring on all focusable elements, focusable scroll regions with `aria-label`, `role=status`/`role=alert` regions, `aria-current` tabs | NS uses label text to find every control; manual keyboard pass not recorded |
+The built-in simulator has no remote nodes. The native smoke connects a radio named `remote` to
+`meshcore.SimulateWithRemoteNodes()` through a tag-gated adapter (`desktop/smoke_remote.go`, not in the production
+program), which uses the browser-Bluetooth routes (`connect` kind `ble`, `ble/next`, `ble/push`) of a second in-process
+API handler. The Playwright suites use `desktop/cmd/remotesim` in the same way.
 
-## Rows not at parity
-
-1. **Web Bluetooth lease**: browser-only by design (the browser owns GATT). Both UIs offer native Bluetooth
-   (`ble-native`). Not verified here: a native BLE connection to a physical radio, the scan's running → cancel
-   path on a powered adapter (the Windows Bluetooth radio was off on this host, so the smoke tests took the
-   classified "adapter off or unavailable" path), and the pairing/profile/link/payload error renderings, which
-   are exercised only through their message classification in code.
-2. **Notifications**: browser Web Notification API has no desktop equivalent by design; the native toggle exists
-   but native display/E2E is owned by the notifications work package.
-
-## MeshCore remote administration test path and core defect
-
-The built-in `simulator` transport has no remote nodes. The native smoke therefore connects a radio named
-`remote` to `meshcore.SimulateWithRemoteNodes()` through a tag-gated adapter (`desktop/smoke_remote.go`, excluded
-from production) that carries the companion stream over the existing browser-Bluetooth lease routes
-(`connect` kind `ble`, `ble/next`, `ble/push`) of a second in-process API handler. No production hook is added.
-
-**Core defect (fixed on main in def9efe):** on a browser-Bluetooth lease radio, local admin routes and remote logout used to deadlock (`Entry.mu` held across the device round trip while `ble/next` needed it). The native smoke and `TestRemoteSimSynchronizes` now drive logout, diagnostics and tuning over the lease.
 ## Meshtastic settings: test paths and remaining gaps
 
 - The native smoke connects the Meshtastic radio to a *named* simulator with automatic reconnect, so settings survive
@@ -159,14 +162,12 @@ from production) that carries the companion stream over the existing browser-Blu
 - `section/plan` parses the full edit, so a change set containing a secret needs `allowSecrets` on the plan request as
   well; both UIs send it.
 
-## Accessibility checks
+## Accessibility
 
-- QA D1 fixed: every element with `aria-label` has a role (`log` for the console and message streams, `region` for
-  history, scan results, diagnostics, remote data, sessions, channel slots and restore previews; React lists use
-  `list`/`listitem`). `test/e2e_browser_chat.py` (axe-core 4.14.1) passes all 9 scenarios; the Playwright smoke
-  runs axe on the React console view and the browser host MeshCore and Meshtastic views when `AXE_CORE` is set.
-- QA D2 fixed: composer validation errors stay in the alert region until the user edits the composer or a send
-  succeeds (browser `#historyError`; React composer alert).
+The target is WCAG 2.2 AA (`docs/ux/06-accessibility.md`). **MX** checks every page and tab: no serious or critical
+axe-core 4.14.1 violation in dark, light and high contrast, nothing cut off at 200 % zoom or with the text spacing of
+SC 1.4.12, a visible and uncovered focus, and no animation under reduced motion. The browser host is scanned by
+`test/e2e_browser_chat.py` and **PW-host**. Not done: the manual checks with NVDA and Narrator.
 
 ## 0.7 maps-topology views (shared rules and drawings, real backend)
 

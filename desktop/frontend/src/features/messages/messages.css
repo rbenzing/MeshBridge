@@ -13,6 +13,14 @@
     grid-template-columns: 240px minmax(0, 1fr);
   }
 }
+/* Enlarged text (200 % zoom): the thread goes below the list, and the page scrolls. */
+@media (max-width: 799px) {
+  .messages {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 220px 360px;
+  }
+}
 .messages__side {
   display: flex;
   flex-direction: column;

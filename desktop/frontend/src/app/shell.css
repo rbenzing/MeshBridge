@@ -14,6 +14,20 @@
   border-right: 1px solid var(--color-border-subtle);
   overflow-y: auto;
 }
+/* The first Tab stop of the window, visible only with the focus. */
+.shell-skip {
+  position: absolute;
+  top: -100px;
+  left: var(--space-3);
+  z-index: var(--z-menu);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+  color: var(--color-accent-text);
+}
+.shell-skip:focus {
+  top: var(--space-3);
+}
 .shell-brand {
   display: flex;
   align-items: center;
@@ -199,6 +213,9 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+.shell-content:focus-visible {
+  outline-offset: -2px;
+}
 .shell-content > * {
   width: 100%;
   max-width: 1200px;
@@ -234,10 +251,18 @@
   border-top: 1px solid var(--color-border-subtle);
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
 }
 .shell-status #status {
   color: var(--color-text);
   font-weight: var(--weight-medium);
+}
+/* Enlarged text (200 % zoom): the switcher names the radio, and Help the version. */
+@media (max-width: 799px) {
+  .shell-status-extra {
+    display: none;
+  }
 }
 .shell-status-end {
   margin-left: auto;

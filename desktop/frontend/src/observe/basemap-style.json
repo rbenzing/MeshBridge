@@ -1,0 +1,1827 @@
+{
+ "layers": [
+  {
+   "id": "background",
+   "paint": {
+    "background-color": "#dfe4e8"
+   },
+   "type": "background"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "earth-fill",
+   "paint": {
+    "fill-color": "#f4f2ec"
+   },
+   "source": "package",
+   "source-layer": "earth",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "Polygon",
+      "MultiPolygon"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "allotments",
+      "cemetery",
+      "farmland",
+      "forest",
+      "garden",
+      "golf_course",
+      "grass",
+      "grassland",
+      "meadow",
+      "national_park",
+      "nature_reserve",
+      "orchard",
+      "park",
+      "playground",
+      "protected_area",
+      "recreation_ground",
+      "scrub",
+      "village_green",
+      "vineyard",
+      "wetland",
+      "wood"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "landcover-fill",
+   "paint": {
+    "fill-color": "#d5e6c6"
+   },
+   "source": "package",
+   "source-layer": "landcover",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "landuse-fill",
+   "paint": {
+    "fill-color": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "allotments",
+      "cemetery",
+      "farmland",
+      "forest",
+      "garden",
+      "golf_course",
+      "grass",
+      "grassland",
+      "meadow",
+      "national_park",
+      "nature_reserve",
+      "orchard",
+      "park",
+      "playground",
+      "protected_area",
+      "recreation_ground",
+      "scrub",
+      "village_green",
+      "vineyard",
+      "wetland",
+      "wood"
+     ],
+     "#d5e6c6",
+     "#ebe8e0"
+    ]
+   },
+   "source": "package",
+   "source-layer": "landuse",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "water-fill",
+   "paint": {
+    "fill-color": "#a5cbe4"
+   },
+   "source": "package",
+   "source-layer": "water",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "LineString",
+     "MultiLineString"
+    ],
+    true,
+    false
+   ],
+   "id": "water-line",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#a5cbe4",
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     8,
+     0.8,
+     14,
+     2,
+     18,
+     8
+    ]
+   },
+   "source": "package",
+   "source-layer": "water",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "buildings-fill",
+   "minzoom": 13,
+   "paint": {
+    "fill-color": "#dcd6cb"
+   },
+   "source": "package",
+   "source-layer": "buildings",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "LineString",
+     "MultiLineString"
+    ],
+    true,
+    false
+   ],
+   "id": "boundaries-line",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#8a7ba3",
+    "line-dasharray": [
+     4,
+     2
+    ],
+    "line-width": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "country",
+      "region"
+     ],
+     1.6,
+     0.8
+    ]
+   },
+   "source": "package",
+   "source-layer": "boundaries",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "ferry"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "roads-ferry",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#8a7ba3",
+    "line-dasharray": [
+     2,
+     3
+    ],
+    "line-width": 1
+   },
+   "source": "package",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "path",
+      "other"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "roads-path",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": "#a08763",
+    "line-dasharray": [
+     3,
+     1.5
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     13,
+     0.8,
+     18,
+     3
+    ]
+   },
+   "source": "package",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "rail"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "roads-rail",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#8f8f96",
+    "line-dasharray": [
+     5,
+     2
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     8,
+     0.8,
+     18,
+     3
+    ]
+   },
+   "source": "package",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "highway",
+      "major_road",
+      "minor_road"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "roads-edge",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round",
+    "line-sort-key": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     3,
+     "major_road",
+     2,
+     1
+    ]
+   },
+   "paint": {
+    "line-color": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     "#b5651d",
+     "major_road",
+     "#b8923a",
+     "#a9a598"
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      1.2,
+      "major_road",
+      0.6,
+      0.4
+     ],
+     8,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      2.4,
+      "major_road",
+      1.4,
+      0.8
+     ],
+     12,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      4,
+      "major_road",
+      3,
+      1.8
+     ],
+     15,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      9,
+      "major_road",
+      8,
+      5.5
+     ],
+     18,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      28,
+      "major_road",
+      23,
+      17
+     ]
+    ]
+   },
+   "source": "package",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "highway",
+      "major_road",
+      "minor_road"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "roads-line",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round",
+    "line-sort-key": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     3,
+     "major_road",
+     2,
+     1
+    ]
+   },
+   "paint": {
+    "line-color": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     "#f0a04b",
+     "major_road",
+     "#fbdc83",
+     "#ffffff"
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      0.6,
+      "major_road",
+      0,
+      0
+     ],
+     8,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      1.4,
+      "major_road",
+      0.6,
+      0
+     ],
+     12,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      2.6,
+      "major_road",
+      1.8,
+      0.7
+     ],
+     15,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      7,
+      "major_road",
+      6,
+      3.8
+     ],
+     18,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      25,
+      "major_road",
+      20,
+      14.5
+     ]
+    ]
+   },
+   "source": "package",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "==",
+    [
+     "get",
+     "zoom"
+    ],
+    10
+   ],
+   "id": "package-2/area-10",
+   "maxzoom": 11,
+   "minzoom": 10,
+   "paint": {
+    "fill-antialias": false,
+    "fill-color": "#dfe4e8"
+   },
+   "source": "package-2-area",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "==",
+    [
+     "get",
+     "zoom"
+    ],
+    11
+   ],
+   "id": "package-2/area-11",
+   "maxzoom": 12,
+   "minzoom": 11,
+   "paint": {
+    "fill-antialias": false,
+    "fill-color": "#dfe4e8"
+   },
+   "source": "package-2-area",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "==",
+    [
+     "get",
+     "zoom"
+    ],
+    12
+   ],
+   "id": "package-2/area-12",
+   "minzoom": 12,
+   "paint": {
+    "fill-antialias": false,
+    "fill-color": "#dfe4e8"
+   },
+   "source": "package-2-area",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "package-2/tracks-fill",
+   "minzoom": 10,
+   "paint": {
+    "fill-color": "#8da0b3",
+    "fill-opacity": 0.6
+   },
+   "source": "package-2",
+   "source-layer": "tracks",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "LineString",
+     "MultiLineString"
+    ],
+    true,
+    false
+   ],
+   "id": "package-2/tracks-line",
+   "minzoom": 10,
+   "paint": {
+    "line-color": "#8da0b3",
+    "line-width": 1
+   },
+   "source": "package-2",
+   "source-layer": "tracks",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Point",
+     "MultiPoint"
+    ],
+    true,
+    false
+   ],
+   "id": "package-2/tracks-circle",
+   "minzoom": 10,
+   "paint": {
+    "circle-color": "#8da0b3",
+    "circle-radius": 2
+   },
+   "source": "package-2",
+   "source-layer": "tracks",
+   "type": "circle"
+  },
+  {
+   "id": "package-3/package-raster",
+   "minzoom": 13,
+   "source": "package-3",
+   "type": "raster"
+  },
+  {
+   "filter": [
+    "==",
+    [
+     "get",
+     "zoom"
+    ],
+    13
+   ],
+   "id": "package-4/area-13",
+   "maxzoom": 14,
+   "minzoom": 13,
+   "paint": {
+    "fill-antialias": false,
+    "fill-color": "#dfe4e8"
+   },
+   "source": "package-4-area",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "==",
+    [
+     "get",
+     "zoom"
+    ],
+    14
+   ],
+   "id": "package-4/area-14",
+   "minzoom": 14,
+   "paint": {
+    "fill-antialias": false,
+    "fill-color": "#dfe4e8"
+   },
+   "source": "package-4-area",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "package-4/earth-fill",
+   "minzoom": 13,
+   "paint": {
+    "fill-color": "#f4f2ec"
+   },
+   "source": "package-4",
+   "source-layer": "earth",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "Polygon",
+      "MultiPolygon"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "allotments",
+      "cemetery",
+      "farmland",
+      "forest",
+      "garden",
+      "golf_course",
+      "grass",
+      "grassland",
+      "meadow",
+      "national_park",
+      "nature_reserve",
+      "orchard",
+      "park",
+      "playground",
+      "protected_area",
+      "recreation_ground",
+      "scrub",
+      "village_green",
+      "vineyard",
+      "wetland",
+      "wood"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "package-4/landcover-fill",
+   "minzoom": 13,
+   "paint": {
+    "fill-color": "#d5e6c6"
+   },
+   "source": "package-4",
+   "source-layer": "landcover",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "package-4/landuse-fill",
+   "minzoom": 13,
+   "paint": {
+    "fill-color": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "allotments",
+      "cemetery",
+      "farmland",
+      "forest",
+      "garden",
+      "golf_course",
+      "grass",
+      "grassland",
+      "meadow",
+      "national_park",
+      "nature_reserve",
+      "orchard",
+      "park",
+      "playground",
+      "protected_area",
+      "recreation_ground",
+      "scrub",
+      "village_green",
+      "vineyard",
+      "wetland",
+      "wood"
+     ],
+     "#d5e6c6",
+     "#ebe8e0"
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "landuse",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "package-4/water-fill",
+   "minzoom": 13,
+   "paint": {
+    "fill-color": "#a5cbe4"
+   },
+   "source": "package-4",
+   "source-layer": "water",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "LineString",
+     "MultiLineString"
+    ],
+    true,
+    false
+   ],
+   "id": "package-4/water-line",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": "#a5cbe4",
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     8,
+     0.8,
+     14,
+     2,
+     18,
+     8
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "water",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "Polygon",
+     "MultiPolygon"
+    ],
+    true,
+    false
+   ],
+   "id": "package-4/buildings-fill",
+   "minzoom": 13,
+   "paint": {
+    "fill-color": "#dcd6cb"
+   },
+   "source": "package-4",
+   "source-layer": "buildings",
+   "type": "fill"
+  },
+  {
+   "filter": [
+    "match",
+    [
+     "geometry-type"
+    ],
+    [
+     "LineString",
+     "MultiLineString"
+    ],
+    true,
+    false
+   ],
+   "id": "package-4/boundaries-line",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": "#8a7ba3",
+    "line-dasharray": [
+     4,
+     2
+    ],
+    "line-width": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "country",
+      "region"
+     ],
+     1.6,
+     0.8
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "boundaries",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "ferry"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "package-4/roads-ferry",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": "#8a7ba3",
+    "line-dasharray": [
+     2,
+     3
+    ],
+    "line-width": 1
+   },
+   "source": "package-4",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "path",
+      "other"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "package-4/roads-path",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": "#a08763",
+    "line-dasharray": [
+     3,
+     1.5
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     13,
+     0.8,
+     18,
+     3
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "rail"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "package-4/roads-rail",
+   "layout": {
+    "line-cap": "butt",
+    "line-join": "round"
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": "#8f8f96",
+    "line-dasharray": [
+     5,
+     2
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     8,
+     0.8,
+     18,
+     3
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "highway",
+      "major_road",
+      "minor_road"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "package-4/roads-edge",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round",
+    "line-sort-key": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     3,
+     "major_road",
+     2,
+     1
+    ]
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     "#b5651d",
+     "major_road",
+     "#b8923a",
+     "#a9a598"
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      1.2,
+      "major_road",
+      0.6,
+      0.4
+     ],
+     8,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      2.4,
+      "major_road",
+      1.4,
+      0.8
+     ],
+     12,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      4,
+      "major_road",
+      3,
+      1.8
+     ],
+     15,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      9,
+      "major_road",
+      8,
+      5.5
+     ],
+     18,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      28,
+      "major_road",
+      23,
+      17
+     ]
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "roads",
+   "type": "line"
+  },
+  {
+   "filter": [
+    "all",
+    [
+     "match",
+     [
+      "geometry-type"
+     ],
+     [
+      "LineString",
+      "MultiLineString"
+     ],
+     true,
+     false
+    ],
+    [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     [
+      "highway",
+      "major_road",
+      "minor_road"
+     ],
+     true,
+     false
+    ]
+   ],
+   "id": "package-4/roads-line",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round",
+    "line-sort-key": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     3,
+     "major_road",
+     2,
+     1
+    ]
+   },
+   "minzoom": 13,
+   "paint": {
+    "line-color": [
+     "match",
+     [
+      "get",
+      "kind"
+     ],
+     "highway",
+     "#f0a04b",
+     "major_road",
+     "#fbdc83",
+     "#ffffff"
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "exponential",
+      1.6
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      0.6,
+      "major_road",
+      0,
+      0
+     ],
+     8,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      1.4,
+      "major_road",
+      0.6,
+      0
+     ],
+     12,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      2.6,
+      "major_road",
+      1.8,
+      0.7
+     ],
+     15,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      7,
+      "major_road",
+      6,
+      3.8
+     ],
+     18,
+     [
+      "match",
+      [
+       "get",
+       "kind"
+      ],
+      "highway",
+      25,
+      "major_road",
+      20,
+      14.5
+     ]
+    ]
+   },
+   "source": "package-4",
+   "source-layer": "roads",
+   "type": "line"
+  }
+ ],
+ "name": "All maps",
+ "sources": {
+  "package": {
+   "bounds": [
+    -125,
+    24.4,
+    -66.9,
+    49.4
+   ],
+   "maxzoom": 9,
+   "minzoom": 0,
+   "tiles": [
+    "//h/country"
+   ],
+   "type": "vector"
+  },
+  "package-2": {
+   "bounds": [
+    -87.7,
+    24.4,
+    -79.9,
+    31.1
+   ],
+   "maxzoom": 12,
+   "minzoom": 0,
+   "tiles": [
+    "//h/survey"
+   ],
+   "type": "vector"
+  },
+  "package-2-area": {
+   "data": {
+    "features": [
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         [
+          -87.890625,
+          24.206889622398016
+         ],
+         [
+          -79.8046875,
+          24.206889622398016
+         ],
+         [
+          -79.8046875,
+          31.353636941500994
+         ],
+         [
+          -87.890625,
+          31.353636941500994
+         ],
+         [
+          -87.890625,
+          24.206889622398016
+         ]
+        ]
+       ],
+       "type": "Polygon"
+      },
+      "properties": {
+       "zoom": 10
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         [
+          -87.71484375,
+          24.367113562651262
+         ],
+         [
+          -79.8046875,
+          24.367113562651262
+         ],
+         [
+          -79.8046875,
+          31.203404950917392
+         ],
+         [
+          -87.71484375,
+          31.203404950917392
+         ],
+         [
+          -87.71484375,
+          24.367113562651262
+         ]
+        ]
+       ],
+       "type": "Polygon"
+      },
+      "properties": {
+       "zoom": 11
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         [
+          -87.71484375,
+          24.367113562651262
+         ],
+         [
+          -79.892578125,
+          24.367113562651262
+         ],
+         [
+          -79.892578125,
+          31.128199299111973
+         ],
+         [
+          -87.71484375,
+          31.128199299111973
+         ],
+         [
+          -87.71484375,
+          24.367113562651262
+         ]
+        ]
+       ],
+       "type": "Polygon"
+      },
+      "properties": {
+       "zoom": 12
+      },
+      "type": "Feature"
+     }
+    ],
+    "type": "FeatureCollection"
+   },
+   "type": "geojson"
+  },
+  "package-3": {
+   "bounds": [
+    -87.7,
+    24.4,
+    -79.9,
+    31.1
+   ],
+   "maxzoom": 15,
+   "minzoom": 0,
+   "tileSize": 256,
+   "tiles": [
+    "//h/photo"
+   ],
+   "type": "raster"
+  },
+  "package-4": {
+   "bounds": [
+    -87.7,
+    24.4,
+    -79.9,
+    31.1
+   ],
+   "maxzoom": 14,
+   "minzoom": 0,
+   "tiles": [
+    "//h/state"
+   ],
+   "type": "vector"
+  },
+  "package-4-area": {
+   "data": {
+    "features": [
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         [
+          -87.71484375,
+          24.367113562651262
+         ],
+         [
+          -79.892578125,
+          24.367113562651262
+         ],
+         [
+          -79.892578125,
+          31.128199299111973
+         ],
+         [
+          -87.71484375,
+          31.128199299111973
+         ],
+         [
+          -87.71484375,
+          24.367113562651262
+         ]
+        ]
+       ],
+       "type": "Polygon"
+      },
+      "properties": {
+       "zoom": 13
+      },
+      "type": "Feature"
+     },
+     {
+      "geometry": {
+       "coordinates": [
+        [
+         [
+          -87.71484375,
+          24.387127324604496
+         ],
+         [
+          -79.892578125,
+          24.387127324604496
+         ],
+         [
+          -79.892578125,
+          31.10938856081495
+         ],
+         [
+          -87.71484375,
+          31.10938856081495
+         ],
+         [
+          -87.71484375,
+          24.387127324604496
+         ]
+        ]
+       ],
+       "type": "Polygon"
+      },
+      "properties": {
+       "zoom": 14
+      },
+      "type": "Feature"
+     }
+    ],
+    "type": "FeatureCollection"
+   },
+   "type": "geojson"
+  }
+ },
+ "version": 8
+}

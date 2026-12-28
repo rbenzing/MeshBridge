@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const Version = "0.6.37"
+const Version = "0.6.38"
 
 type Application struct {
 	audit         *audit.Store

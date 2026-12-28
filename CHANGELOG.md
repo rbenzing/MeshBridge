@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.38: Several offline maps as one
+- **All maps together:** with more than one offline map, the map shows them as one. A coarse map of the country is visible when zoomed out; a detailed map of your area takes over at the zoom where the coarse one has no more detail. Any single map can still be chosen.
+- **Smaller map files:** one large detailed file is no longer needed. A map of the lower 48 states up to zoom 9 and one of Florida up to zoom 14 take about 775 MB together, instead of 3 GB. `docs/MAPS-TOPOLOGY.md` has the commands.
+- **Fix, first view:** a map cut out of a larger one opened on the whole world. It now opens on its own area.
+- **Code:** `GET maps/style/{ids}` takes several map IDs separated by commas (`internal/maps/style.go`); both front ends take their choices from `observe/maps.ts`.
+- **Tests:** 274 frontend tests; Go tests of the order, the zoom levels and the covered areas; the browser suites of both front ends show two maps as one and one of them alone. Checked by eye with the two files above.
+- **Gates:** none changed.
+
 ## 0.6.37: Guided setup (UX redesign S7)
 - **The first start guides you to a connected radio:** choose USB, Bluetooth, network or the simulator, find the radio, set its region and name, done. "Try the simulator" is one click. "Skip setup" ends it, and the sidebar leads away from it at any time.
 - **"Add radio" uses the same steps** instead of a form at the side. The connection is saved for next time unless you switch that off.

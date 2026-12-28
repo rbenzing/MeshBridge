@@ -1,11 +1,12 @@
-// Offline map: MapLibre GL JS over a locally installed PMTiles package. There is no online fallback: without a
-// package it stays empty and the front end says what to do. The style (GET maps/style/{id}) references only the local
-// tile URL and no glyphs or sprites; markers are HTML elements and trails/uncertainty are GeoJSON layers, so nothing
+// Offline map: MapLibre GL JS over locally installed PMTiles packages. There is no online fallback: without a
+// package it stays empty and the front end says what to do. The style (GET maps/style/{ids}) references only local
+// tile URLs and no glyphs or sprites; markers are HTML elements and trails/uncertainty are GeoJSON layers, so nothing
 // remote is needed.
-import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl';
+import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { ObserveHost } from './host';
-import { freshnessOf, type MapPackage, type ObservedNode } from './contract';
+import { freshnessOf, type ObservedNode } from './contract';
+import { openingView, type MapChoice } from './maps';
 import { h, errorText } from './dom';
 import { circleRing, precisionRadiusMetres } from './geo';
 
@@ -24,8 +25,8 @@ export class MapView {
     /** `usable`: the map is there, but something of it could not be drawn. */
     private onProblem: (error: string, usable: boolean) => void,
   ) {}
-  /** Draws a package in place of the current one; without one the map is empty. */
-  show(pkg?: MapPackage) {
+  /** Draws a map in place of the current one; without one it is empty. */
+  show(pkg?: MapChoice) {
     this.destroyMap();
     if (!pkg) return;
     try {
@@ -33,9 +34,6 @@ export class MapView {
         setWorkerUrl(this.host.workerUrl);
         workerSet = this.host.workerUrl;
       }
-      const view = pkg.center
-        ? { center: [pkg.center[0], pkg.center[1]] as [number, number], zoom: pkg.center[2] }
-        : { bounds: pkg.bounds as LngLatBoundsLike };
       const map = new MapLibre({
         container: this.canvas,
         style: this.host.styleUrl(pkg.id),
@@ -44,7 +42,7 @@ export class MapView {
         transformRequest: (url) => this.host.resource(url),
         renderWorldCopies: true,
         maxZoom: Math.max(pkg.maxZoom + 4, 6),
-        ...view,
+        ...openingView(pkg),
       });
       this.map = map;
       map.on('error', (e) => {

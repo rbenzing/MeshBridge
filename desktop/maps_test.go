@@ -108,6 +108,10 @@ func TestMapsMiddleware(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "/maps/tile/"+id+"/{z}/{x}/{y}") {
 		t.Fatalf("style: %d %s", w.Code, w.Body.String())
 	}
+	// Several maps are asked for as one, with the comma escaped by the page.
+	if w = get("/maps/style/" + id + "%2C" + id); w.Code != http.StatusOK {
+		t.Fatalf("style of several maps: %d %s", w.Code, w.Body.String())
+	}
 	if w = get("/maps/tile/" + id + "/0/0/0"); w.Code != http.StatusOK || w.Body.Len() == 0 {
 		t.Fatalf("tile: %d %d bytes", w.Code, w.Body.Len())
 	}

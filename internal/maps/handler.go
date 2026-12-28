@@ -11,7 +11,8 @@ import (
 // Handler serves, for GET requests only:
 //
 //	{prefix}tile/{id}/{z}/{x}/{y}  tile bytes; 204 when the package has no such tile
-//	{prefix}style/{id}             MapLibre style JSON pointing at the tile route
+//	{prefix}style/{ids}            MapLibre style JSON pointing at the tile route; several
+//	                               packages, separated by commas, are drawn as one map
 //
 // prefix is the full path prefix seen in r.URL.Path ("/api/maps/" in the
 // browser host, "/maps/" in the desktop AssetServer); a missing trailing
@@ -44,8 +45,9 @@ func (s *Store) handler(prefix string, decode bool) http.Handler {
 		case ok && len(parts) == 2 && parts[0] == "style":
 			// Scheme-relative: the page's own scheme applies (http in the browser
 			// host and WebView2, a custom scheme on other Wails platforms).
-			tileURL := "//" + r.Host + prefix + "tile/" + parts[1] + "/{z}/{x}/{y}"
-			s.serveStyle(w, parts[1], tileURL)
+			s.serveStyle(w, strings.Split(parts[1], ","), func(id string) string {
+				return "//" + r.Host + prefix + "tile/" + id + "/{z}/{x}/{y}"
+			})
 		default:
 			http.NotFound(w, r)
 		}
@@ -99,14 +101,14 @@ func (s *Store) serveTile(w http.ResponseWriter, id, zs, xs, ys string, decode b
 	w.Write(data)
 }
 
-func (s *Store) serveStyle(w http.ResponseWriter, id, tileURL string) {
-	style, err := s.Style(id, tileURL)
+func (s *Store) serveStyle(w http.ResponseWriter, ids []string, tileURL func(id string) string) {
+	style, err := s.Style(ids, tileURL)
 	switch {
 	case errors.Is(err, ErrPackageNotFound), errors.Is(err, ErrClosed):
 		http.Error(w, "unknown map package", http.StatusNotFound)
 		return
 	case err != nil:
-		log.Printf("maps: package %s style: %v", id, err)
+		log.Printf("maps: packages %s style: %v", strings.Join(ids, ","), err)
 		http.Error(w, "style generation failed", http.StatusInternalServerError)
 		return
 	}

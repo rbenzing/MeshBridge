@@ -11,7 +11,7 @@ export interface ObserveHost {
   post<T>(route: string, body: unknown): Promise<T>;
   /** The bridge spells the retention write `observe/retention/set`; the browser API POSTs `observe/retention`. */
   retentionSetRoute: string;
-  /** Absolute URL of a package's MapLibre style (desktop: asset handler /maps/; browser: /api/maps/). */
+  /** Absolute URL of a map choice's MapLibre style (desktop: asset handler /maps/; browser: /api/maps/). */
   styleUrl(id: string): string;
   /** MapLibre transformRequest: adds credentials to same-origin map requests only; anything else is blocked. */
   resource(url: string): { url: string; headers?: Record<string, string> };

@@ -117,14 +117,14 @@ Metric names are `<group>.<field>`, using the Meshtastic protobuf field names: g
 | `POST maps/delete {"id","confirm":true}` | `{"ok":true}` |
 | `GET maps/problems` | `["file stray.pmtiles is not in the index and is not served", ...]`: issues found when the store opened (a listed package whose file is missing or no longer valid and was dropped, a package file the index does not list, a temporary file that could not be removed). File names only, never full paths; `[]` when there are none. Show them so a user knows why a package disappeared. |
 | `GET maps/tile/{id}/{z}/{x}/{y}` | Tile bytes; `Content-Type` from the tile type, `Content-Encoding: gzip` when the package stores gzip tiles (browser host; the desktop `/maps/` route sends them decompressed, at most 16 MiB, because WebView2 ignores `Content-Encoding` on responses the app supplies); 204 for a missing tile; 400 bad coordinates; 404 unknown package. |
-| `GET maps/style/{id}` | MapLibre style JSON (version 8) whose only source is the local tile URL. |
+| `GET maps/style/{ids}` | MapLibre style JSON (version 8) whose only tile sources are the local tile URLs. `{ids}` is one package ID, or several separated by commas, which are drawn as one map (see Styles). 404 when one of them is unknown. |
 
 `attribution` is plain text (HTML removed); render it as text, never as HTML. When empty, show "attribution not provided by package".
 
 ## Desktop integration (Go hooks)
 
 - **Import:** `(*application.Application).ImportMapPackage(path, name string) (maps.Package, error)`. The desktop chooses the path with a native open dialog and calls this; the file is copied and validated, the original is never modified.
-- **Tiles and styles:** `(*application.Application).MapHandler() http.Handler` serves `/maps/tile/{id}/{z}/{x}/{y}` and `/maps/style/{id}`. Mount it on the Wails `AssetServer` (`assetserver.Options.Handler`, or a middleware that routes `/maps/` to it) without `http.StripPrefix`. The style then points MapLibre at `//wails.localhost/maps/tile/...`. The browser host serves the same handler at `/api/maps/` behind the token; MapLibre must add the bearer header with `transformRequest`.
+- **Tiles and styles:** `(*application.Application).MapHandler() http.Handler` serves `/maps/tile/{id}/{z}/{x}/{y}` and `/maps/style/{ids}`. Mount it on the Wails `AssetServer` (`assetserver.Options.Handler`, or a middleware that routes `/maps/` to it) without `http.StripPrefix`. The style then points MapLibre at `//wails.localhost/maps/tile/...`. The browser host serves the same handler at `/api/maps/` behind the token; MapLibre must add the bearer header with `transformRequest`.
 - **Packages list/delete:** use the bridge routes `maps/packages` and `maps/delete`.
 - MapLibre must run without `blob:` workers under the browser host's Content-Security-Policy: use the CSP build and a same-origin worker (`maplibregl.setWorkerUrl`). Styles never reference glyphs, sprites or remote URLs.
 - The style's tile URL is **scheme-relative**: `//<request host><prefix>tile/<id>/{z}/{x}/{y}`. It takes the scheme of the page that loads it: `http` in the browser host and Windows WebView2, or the custom scheme a Wails build uses on other platforms. MapLibre resolves it against the page (or its same-origin worker). If a MapLibre build resolves URLs against a `blob:` worker instead, make the URL absolute in `transformRequest` with `new URL(url, location.href)`.
@@ -199,11 +199,28 @@ Import copies the file to a temporary file in the `maps` directory and fsyncs it
 - **Raster:** a background layer and the raster source.
 - **Vector:** a background layer, then for each of the package's `vector_layers` (at most 64) a fill, a line and a circle layer, filtered by geometry type (single and multi geometries), in a fixed muted palette. **No text labels:** MeshBridge ships no licensed glyph set, and the style references no `glyphs`, `sprite` or remote URL, so it renders fully offline. Node names come from MeshBridge's own markers, not from the basemap.
 
+- **Several packages as one map:** the server orders them, whatever the order of the IDs: packages without bounds at the bottom, then from coarse to detailed (`maxZoom`) and from large to small.
+  - A package whose bounds lie inside those of a coarser one appears at the map zoom where the coarser one has no more detail. Other packages are drawn at every zoom.
+  - Below the layers of a vector package, one rectangle per zoom in the background colour covers what lies below: the area of the tiles that touch its bounds, because tiles are drawn whole. So no place is drawn twice. Where such a package has a gap inside its bounds, the background shows, not the coarser map. Raster packages are drawn over what lies below.
+  - A source layer has the same colour in every package.
+- Both front ends offer "All maps" first when there is more than one package (`desktop/frontend/src/observe/maps.ts`). A map opens at the centre its package names, or on its whole extent when there is none or its zoom is 0, which is what `pmtiles extract` writes.
+
 ### Obtaining legally usable PMTiles
 
 MeshBridge never downloads maps. Supply a file you are licensed to use, for example:
 
 1. **A Protomaps basemap extract.** On a networked machine, install the `pmtiles` command-line tool (BSD-3) and extract a region from a published daily build, e.g. `pmtiles extract <build URL> region.pmtiles --bbox=<w,s,e,n> --maxzoom=14`. Protomaps basemap tiles are derived from OpenStreetMap and licensed under the ODbL: display "© OpenStreetMap contributors" (and Protomaps where the build asks for it). MeshBridge renders vector basemaps without labels.
+   The size depends mostly on `--maxzoom`: one more level makes a file about twice as large. Use a coarse map of the country and a detailed one of your area. With the build of 27 December 2026:
+
+   | Area | `--bbox` | `--maxzoom` | Size |
+   |---|---|---|---|
+   | Lower 48 states | `-125,24.4,-66.9,49.4` | 9 | 158 MB |
+   | | | 10 | 388 MB |
+   | | | 11 | 842 MB |
+   | Florida | `-87.7,24.4,-79.9,31.1` | 12 | 177 MB |
+   | | | 13 | 338 MB |
+   | | | 14 | 616 MB |
+
 2. **Your own raster tiles** (licensed imagery or your own survey), converted with `pmtiles convert` from MBTiles on a trusted machine.
 
 Then import the file: in the desktop app through the native open dialog; in the browser host by uploading it (`POST maps/import`). The package `attribution` comes from its metadata; MeshBridge does not verify licences. Check the attribution and licence terms before sharing screenshots or exports.
@@ -228,4 +245,4 @@ None of this traffic is chat, so the browser chat suite's message counts are unc
 
 - Mostly simulator and synthetic-fixture evidence. On Meshtastic hardware only the direct traceroute and the name and key request have been checked, between two Heltec V3 radios with firmware 2.7.26 on the same computer; a route with relays has not. NeighborInfo and telemetry captures from real Meshtastic radios, and everything here for MeshCore (including LOG_RX_DATA), are untested on hardware. Real firmware may omit `hop_start`, `rx_time` or neighbour timestamps; those cases fall back as documented above.
 - MeshCore traceroute covers saved repeaters with a stored path only (see Traceroute), and has been run only against the simulator. Self and remote telemetry are recorded only when the user requests them; MeshBridge does not poll.
-- User interface: the desktop page `desktop/frontend/src/features/nodes/` and the browser host's views in `desktop/frontend/src/observe/` use this contract; see `desktop/PARITY.md`. MapLibre renders the vector style of the BSD-3 test fixture offline in Chromium (`test/observe_ui_smoke.py`) and WebView2 (native smoke); no real basemap extract and no raster package have been rendered.
+- User interface: the desktop page `desktop/frontend/src/features/nodes/` and the browser host's views in `desktop/frontend/src/observe/` use this contract; see `desktop/PARITY.md`. MapLibre renders the vector style of the BSD-3 test fixture offline in Chromium (`test/observe_ui_smoke.py`) and WebView2 (native smoke). Two Protomaps extracts (lower 48 states to zoom 9, Florida to zoom 14) were drawn as one map in Chromium and checked by eye. No raster package has been rendered.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -555,12 +556,22 @@ func (s *Store) Tile(id string, z uint8, x, y uint32) (data []byte, found bool, 
 	return data, found, err
 }
 
-// Style returns a MapLibre style for package id whose only source is
-// tileURL, a template such as http://host/api/maps/tile/<id>/{z}/{x}/{y}.
-func (s *Store) Style(id, tileURL string) (style []byte, err error) {
-	err = s.withPackage(id, func(op *openPackage) error {
-		style, err = buildStyle(op.pkg, op.reader.Metadata(), tileURL)
-		return err
-	})
-	return style, err
+// Style returns a MapLibre style that draws the packages ids together. Its
+// only sources are what tileURL returns for each of them, a template such as
+// http://host/api/maps/tile/<id>/{z}/{x}/{y}.
+func (s *Store) Style(ids []string, tileURL func(id string) string) ([]byte, error) {
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	if len(ids) == 0 {
+		return nil, ErrPackageNotFound
+	}
+	var parts []stylePart
+	for _, id := range ids {
+		if err := s.withPackage(id, func(op *openPackage) error {
+			parts = append(parts, stylePart{op.pkg, op.reader.Metadata(), tileURL(id)})
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return buildStyle(parts)
 }

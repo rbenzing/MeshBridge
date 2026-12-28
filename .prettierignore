@@ -11,6 +11,7 @@ node_modules/
 /desktop/frontend/wailsjs/
 /desktop/frontend/package-lock.json
 /desktop/frontend/src/config/catalog/meshtastic-sections.json
+/desktop/frontend/src/observe/basemap-style.json
 /desktop/frontend/src/ui/icons.ts
 /internal/webapp/ui/observe.js
 /internal/webapp/ui/observe.css

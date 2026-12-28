@@ -123,8 +123,25 @@
     gap: var(--space-3);
   }
 }
+/* Enlarged text (200 % zoom): lists go above their details, and the parts of a channel wrap. */
+@media (max-width: 799px) {
+  .cfg-modules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cfg-channels .cfg-channels__row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .cfg-channels__row > :last-child {
+    margin-left: auto;
+  }
+}
 
-/* The footer stays in view while a long tab scrolls; the negative offset cancels the scroll area's bottom padding. */
+/* The footer stays in view while a long tab scrolls; the negative offset cancels the scroll area's bottom padding.
+   A control that gets the focus is scrolled to a place above it. */
+.shell-content:has(.cfg-footer) {
+  scroll-padding-bottom: 72px;
+}
 .cfg-footer {
   position: sticky;
   bottom: calc(-1 * var(--space-8));

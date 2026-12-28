@@ -2,7 +2,7 @@ name: Desktop integration preview validation
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['desktop/**','internal/**','cmd/**','test/desktop_frontend_smoke.py','.github/workflows/desktop-preview.yml']
+    paths: ['desktop/**','internal/**','cmd/**','test/**','.github/workflows/desktop-preview.yml']
 jobs:
   desktop:
     runs-on: windows-latest
@@ -16,7 +16,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -55,3 +55,34 @@ jobs:
             desktop/build/bin/MeshBridge-desktop.exe
             desktop/go.sum
             desktop/frontend/package-lock.json
+  # Beside the job above, which needs most of its time for the Windows build.
+  desktop-ui:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the UI, the gallery of its components and the host
+        run: |
+          (cd desktop/frontend && npm ci --no-audit --no-fund && npm run build && npm run gallery)
+          go build -o meshbridge-console.exe ./cmd/meshbridge
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Components
+        run: python test/desktop_components.py desktop/frontend/dist-gallery
+      - name: Every page in every size, theme and display setting
+        run: python test/desktop_matrix.py ./meshbridge-console.exe desktop/frontend/dist
+      - name: Map, topology and readings in both front ends
+        run: python test/observe_ui_smoke.py ./meshbridge-console.exe desktop/frontend/dist

@@ -51,6 +51,7 @@ export function App({ startupError = '' }: { startupError?: string }) {
     [radioPanel, setRadioPanel] = useState<PanelTarget>(),
     // The guided setup takes the place of the page until it is left. Every start is a new one.
     [setup, setSetup] = useState<SetupTarget & { start: number }>();
+  const content = useRef<HTMLElement>(null);
   const newestReload = useRef<Promise<void>>(),
     restored = useRef(false);
   /** Shows a problem under its title until the same thing works again (no `error`). */
@@ -292,9 +293,19 @@ export function App({ startupError = '' }: { startupError?: string }) {
   );
   return (
     <div className="shell">
+      <a
+        className="shell-skip"
+        href="#content"
+        onClick={(e) => {
+          e.preventDefault();
+          content.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <Sidebar switcher={switcher} page={page} onPage={navigate} onPalette={() => setPaletteOpen(true)} />
       <div className="shell-main">
-        <main className="shell-content">
+        <main ref={content} id="content" tabIndex={-1} className="shell-content">
           {/* A single crumb would only repeat the page title, so application pages show none. */}
           {crumbs.length > 1 && <Breadcrumb items={crumbs} />}
           {setup ? (
@@ -393,12 +404,12 @@ export function App({ startupError = '' }: { startupError?: string }) {
           <span id="status" role="status">
             {selected?.connected ? 'Connected' : selected?.retrying ? 'Reconnecting' : 'Disconnected'}
           </span>
-          <span>Radio “{active}”</span>
+          <span className="shell-status-extra">Radio “{active}”</span>
           <span className="shell-status-end">
             <JobsStatus onAll={() => navigate('activity')} />
           </span>
           <span role="status">{unread?.total ?? 0} unread across all histories</span>
-          <span>v{version || '…'}</span>
+          <span className="shell-status-extra">v{version || '…'}</span>
         </footer>
       </div>
       <p className="mb-visually-hidden" role="status">

@@ -10,6 +10,8 @@ import { openingView, type MapChoice } from './maps';
 import { h, errorText } from './dom';
 import { circleRing, precisionRadiusMetres } from './geo';
 
+/** Trails and areas of uncertainty: a colour that no basemap uses for its roads, water or parks. */
+const OVERLAY = '#7b1fa2';
 let workerSet = '';
 type Feature = GeoJSON.Feature;
 export class MapView {
@@ -54,14 +56,23 @@ export class MapView {
           id: 'uncertainty',
           type: 'fill',
           source: 'uncertainty',
-          paint: { 'fill-color': '#f3d48a', 'fill-opacity': 0.18, 'fill-outline-color': '#f3d48a' },
+          paint: { 'fill-color': OVERLAY, 'fill-opacity': 0.14, 'fill-outline-color': OVERLAY },
         });
         map.addSource('trail', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        const joined = { 'line-cap': 'round', 'line-join': 'round' } as const;
+        map.addLayer({
+          id: 'trail-edge',
+          type: 'line',
+          source: 'trail',
+          layout: joined,
+          paint: { 'line-color': '#ffffff', 'line-width': 7 },
+        });
         map.addLayer({
           id: 'trail',
           type: 'line',
           source: 'trail',
-          paint: { 'line-color': '#78d6bd', 'line-width': 3 },
+          layout: joined,
+          paint: { 'line-color': OVERLAY, 'line-width': 4 },
         });
         this.applyTrail();
         if (this.pending) this.setNodes(this.pending.nodes, this.pending.selected);

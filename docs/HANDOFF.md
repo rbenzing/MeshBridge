@@ -48,7 +48,7 @@ Four later ledger entries (0.7.0, 0.8.0, 0.9.0, 1.0.0) are also open: **17 unres
 
 ## First actions on the next development machine
 
-Use a Windows 11 x64 environment with network access, Go (root module declares 1.23.2; choose a supported compatible toolchain and record it), Python 3, Node 22/npm, WebView2, CP2102 VCP driver if needed, Bluetooth LE hardware, and access to the firmware repositories and protobuf toolchain. Obtain a Heltec board with verified revision and frequency band, known installed firmware, and a second compatible radio for real interoperability tests. Test MeshCore USB and BLE companion variants separately if the firmware build requires it. Do not assume the requested V3/R8 identifier uniquely establishes the board; verify model and firmware target before any flash. Other OS testing is required if advertised as supported.
+Use a Windows 11 x64 environment with network access, Go (root module declares 1.23.2; choose a supported compatible toolchain and record it), Python 3, Node 24/npm, WebView2, CP2102 VCP driver if needed, Bluetooth LE hardware, and access to the firmware repositories and protobuf toolchain. Obtain a Heltec board with verified revision and frequency band, known installed firmware, and a second compatible radio for real interoperability tests. Test MeshCore USB and BLE companion variants separately if the firmware build requires it. Do not assume the requested V3/R8 identifier uniquely establishes the board; verify model and firmware target before any flash. Other OS testing is required if advertised as supported.
 
 From the extracted repository root:
 

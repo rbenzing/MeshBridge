@@ -269,8 +269,8 @@ are at least 24×24 px; standard controls are 32 px high.
 - **Anatomy:** `<div class="shell">` grid: sidebar (`<nav aria-label="Main">`), `<main id="content">` (breadcrumb,
   page header, tabs, page body, action footer), slide-out host, `<footer aria-label="Status">` status bar, toast
   region, dialog host, skip link.
-- **Skip link:** first focusable element, visually hidden until focused: "Skip to content" → focuses the page
-  title (`<h1 tabindex="-1">`).
+- **Skip link:** first focusable element, visually hidden until focused: "Skip to content" → focuses the content area
+  (`<main tabindex="-1">`).
 - **Landmarks:** `nav` (Main), `nav` (Breadcrumb), `main`, `footer` (the status bar; contentinfo landmark,
   `aria-label="Status bar"`), `aside` for the slide-out with `aria-labelledby` its title.
 - **Focus on navigation:** after a page or tab change, focus moves to the page `<h1>` (page change) or stays on

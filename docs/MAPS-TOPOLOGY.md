@@ -197,7 +197,8 @@ Import copies the file to a temporary file in the `maps` directory and fsyncs it
 ### Styles
 
 - **Raster:** a background layer and the raster source.
-- **Vector:** a background layer, then for each of the package's `vector_layers` (at most 64) a fill, a line and a circle layer, filtered by geometry type (single and multi geometries), in a fixed muted palette. **No text labels:** MeshBridge ships no licensed glyph set, and the style references no `glyphs`, `sprite` or remote URL, so it renders fully offline. Node names come from MeshBridge's own markers, not from the basemap.
+- **Protomaps basemaps** (packages with the layers `earth`, `water` and `roads`, `internal/maps/basemap.go`): a street map with land, parks, water, buildings from zoom 13, borders, and roads by their `kind` (highway, major, minor, path, rail, ferry), each road with an outline. Places and points of interest are left out, because without text a dot says nothing.
+- **Other vector packages:** a background layer, then for each of the package's `vector_layers` (at most 64) a fill, a line and a circle layer, filtered by geometry type (single and multi geometries), in a fixed muted palette. **No text labels:** MeshBridge ships no licensed glyph set, and the style references no `glyphs`, `sprite` or remote URL, so it renders fully offline. Node names come from MeshBridge's own markers, not from the basemap.
 
 - **Several packages as one map:** the server orders them, whatever the order of the IDs: packages without bounds at the bottom, then from coarse to detailed (`maxZoom`) and from large to small.
   - A package whose bounds lie inside those of a coarser one appears at the map zoom where the coarser one has no more detail. Other packages are drawn at every zoom.

@@ -19,13 +19,12 @@ Usage: python test/observe_ui_smoke.py <meshbridge-console.exe> <desktop/fronten
        (axe-core 4.14.1 from test/vendor runs on every view, AXE_CORE overrides the file; serious/critical
        violations fail the test)
 """
-import argparse, functools, gzip, http.server, json, math, os, re, subprocess, sys, tempfile, threading, time
+import argparse, json, math, re, sys, tempfile, time
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.parse import urlsplit, parse_qs, urlencode
-from urllib.request import Request, build_opener, ProxyHandler
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e.desktop import DesktopApp, api, build_remotesim, call, install_network_guard, start_remotesim, stop_remotesim, wait_for, watch_page  # noqa: E402
 from e2e.harness import REPO, Host, add_radio, answer, axe_source, connect, disconnect, redact, select_radio  # noqa: E402
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 
@@ -34,7 +33,6 @@ FIXTURE = REPO / 'internal' / 'maps' / 'testdata' / 'test_fixture_1.pmtiles'
 BROKEN = b'<script>alert(1)</script>' + bytes(range(200))
 DEMO, CHATTY, DISTANT, LOCAL = '!87654321', '!13572468', '!0d15ea5e', '!12345678'
 MC_PEER = '22' * 32  # MeshCore simulator "Demo peer" contact key (a chat contact, not traceable)
-OPENER = build_opener(ProxyHandler({}))
 LOG = []
 TIMINGS = []
 SHOTS = None  # --screenshots
@@ -43,39 +41,6 @@ SHOTS = None  # --screenshots
 def log(line):
     LOG.append(line)
     print(line, flush=True)
-
-
-def call(host, method, route, radio='default', body=None, raw=None, content_type='application/json', headers=None):
-    """One real API call. Returns (status, bytes); with a headers dict, the response headers are copied into it."""
-    u = urlsplit(host.url)
-    url = f'http://{u.netloc}/api/{route}' + ('&' if '?' in route else '?') + urlencode({'radio': radio})
-    data = raw if raw is not None else (body.encode() if body else None)
-    req = Request(url, data=data, method=method, headers={'Authorization': 'Bearer ' + u.fragment, 'Content-Type': content_type})
-    try:
-        with OPENER.open(req, timeout=90) as r:
-            if headers is not None: headers.update(r.headers.items())
-            return r.status, r.read()
-    except HTTPError as e:
-        return e.code, e.read()
-
-
-def api(host, route, radio='default'):
-    status, data = call(host, 'GET', route, radio)
-    assert status == 200, (route, status, data)
-    return json.loads(data or b'null')
-
-
-def wait_for(name, fn, timeout=30, page=None):
-    """Polls `fn`. Pass `page` when the page must call back into this script meanwhile: Playwright only delivers
-    such calls while it is waiting itself."""
-    end = time.time() + timeout
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        if page: page.wait_for_timeout(250)
-        else: time.sleep(0.25)
-    raise AssertionError('timed out waiting for ' + name)
 
 
 def battery_samples(host, radio='default'):
@@ -103,17 +68,6 @@ def haversine_text(a, b):
     h = math.sin(dlat / 2) ** 2 + math.cos(a['lat'] * rad) * math.cos(b['lat'] * rad) * math.sin(dlon / 2) ** 2
     m = 2 * R * math.asin(min(1, math.sqrt(h)))
     return f'{round(m)} m' if m < 1000 else f'{m / 1000:.{2 if m < 10000 else 1}f} km'
-
-
-def install_network_guard(context, origins, external):
-    """Fails on any request that leaves the allowed origins (the map must never go online)."""
-    def guard(route):
-        u = urlsplit(route.request.url)
-        if u.scheme in ('data', 'blob') or f'{u.scheme}://{u.netloc}' in origins:
-            return route.fallback()
-        external.append(route.request.url)
-        return route.abort()
-    context.route('**/*', guard)
 
 
 def run_axe(page, view, scope='.obs-root'):
@@ -370,29 +324,6 @@ def check_retention_delete(page, ui, host, prompts):
     assert len(api(host, 'observe/nodes', 'core')) == core_before > 0, 'deleting one radio history touched another radio'
     expect(root).to_contain_text('0 node(s) known to this radio')
     log(f'{ui.label}: retention applied; one node and then the whole "default" history deleted; "core" kept {core_before} nodes')
-
-
-def start_remotesim(exe, host):
-    p = subprocess.Popen([str(exe), '-url', host.url, '-radio', 'remote'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    line = p.stdout.readline().strip()
-    if line != 'ready':
-        p.kill(); raise RuntimeError('remotesim: ' + redact(line + p.stdout.read()))
-    threading.Thread(target=lambda: [None for _ in p.stdout], daemon=True).start()
-    wait_for('remote route paths', lambda: any(l['kind'] == 'route-path' for l in api(host, 'observe/links', 'remote')), 30)
-    return p
-
-
-def stop_remotesim(p):
-    if p and p.poll() is None:
-        p.stdin.close()
-        try: p.wait(timeout=15)
-        finally:
-            if p.poll() is None: p.kill(); p.wait()
-
-
-def watch_page(page, errors, csp):
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.on('console', lambda m: csp.append(m.text) if 'Content Security Policy' in m.text else None)
 
 
 def browser_host_part(pw_browser, exe, remotesim_exe, tmp):
@@ -730,59 +661,10 @@ def desktop_data(ui):
 def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
     host = Host(exe, Path(tmp) / 'react', LOG); plant_stray(Path(tmp) / 'react'); host.start()
     remote = None
-    class Static(http.server.SimpleHTTPRequestHandler):
-        # Module scripts and the module worker need a JavaScript MIME type (Windows registries vary).
-        extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.css': 'text/css'}
-        def log_message(self, *a): pass
-    web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Static, directory=str(assets)))
-    threading.Thread(target=web.serve_forever, daemon=True).start()
+    app = DesktopApp(host, assets)
     try:
-        hu = urlsplit(host.url); static = f'http://127.0.0.1:{web.server_port}'
-        external, csp, errors, exported, tiles, requests = [], [], [], [], [], []
-        pending_import, observe_open = {}, {'on': False}
-        def bridge(route, radio, body):
-            path = route.partition('?')[0]
-            if path.startswith('observe/') or path.startswith('maps/'):
-                requests.append((path, radio))
-            http_route = 'observe/retention' + route[len('observe/retention/set'):] if route.startswith('observe/retention/set') else route
-            status, data = call(host, 'POST' if body else 'GET', http_route, radio, body)
-            if status != 200:
-                return json.dumps({'error': json.loads(data).get('error', str(status))})
-            return json.dumps({'body': data.decode()})
-        def import_package():
-            status, data = call(host, 'POST', 'maps/import', raw=pending_import['data'], content_type='application/octet-stream')
-            d = json.loads(data)
-            return json.dumps({'error': d['error']} if status != 200 else {'name': d['name']})
-        def maps_proxy(route):
-            # The desktop asset server's same-origin /maps/ route, served by the real map handler (/api/maps/).
-            su = urlsplit(route.request.url)
-            got = {}
-            status, data = call(host, 'GET', 'maps/' + su.path[len('/maps/'):], headers=got)
-            keep = {k: v for k, v in got.items() if k.lower() in ('content-type', 'content-encoding')}
-            if su.path.startswith('/maps/tile/'):
-                tiles.append((route.request.url, True))
-                # Decompressed, as the desktop's own route sends them (WebView2 ignores Content-Encoding there).
-                if keep.pop(next((k for k in keep if k.lower() == 'content-encoding'), ''), '') == 'gzip': data = gzip.decompress(data)
-                return route.fulfill(status=status, body=data, headers=keep)
-            # The handler names the request host in tile URLs (http://<host>/api/maps/... or //<host>/api/maps/...):
-            # as on the desktop, they point back at the page's own /maps/ route.
-            text = re.sub(r'(?:https?:)?//' + re.escape(hu.netloc) + '/api/maps/', static + '/maps/', data.decode())
-            return route.fulfill(status=status, body=text, headers=keep)
-        ctx = pw_browser.new_context()
-        install_network_guard(ctx, {static}, external)
-        ctx.route(static + '/maps/**', maps_proxy)
-        page = ctx.new_page(); page.set_default_timeout(20000)
-        watch_page(page, errors, csp)
-        page.expose_function('testBridge', bridge)
-        page.expose_function('testExport', lambda kind, contents: (exported.append((kind, contents)), True)[1])
-        page.expose_function('testImport', import_package)
-        page.add_init_script("""window.go={main:{Desktop:{
- Request:async(r,ra,b)=>{const x=JSON.parse(await window.testBridge(r,ra,b));if('error' in x)throw x.error;return x.body},
- Export:(k,c)=>window.testExport(k,c),OpenBackup:()=>Promise.reject('not tested'),SetUnreadTitle:()=>Promise.resolve(),
- ImportMapPackage:async()=>{const x=JSON.parse(await window.testImport());if('error' in x)throw x.error;return x.name},
- GetPreferences:()=>Promise.resolve(window.testPrefs),SetPreferences:p=>{window.testPrefs=p;return Promise.resolve()},
- SetCloseGuard:m=>{window.testCloseGuard=m;return Promise.resolve()}}}};window.testPrefs='{"version":1,"onboarding":{"state":"dismissed","reason":"","at":"2026-12-11T10:00:00Z"}}';""")
-        page.goto(static + '/')
+        observe_open = {'on': False}
+        page = app.open(pw_browser)
         def go(name):
             page.get_by_role('navigation', name='Pages').get_by_role('button', name=name, exact=True).click()
         def on_radios(action):
@@ -835,22 +717,20 @@ def react_part(pw_browser, exe, remotesim_exe, assets, tmp):
         go('Nodes & map'); observe_open['on'] = True
         ui = Desktop(page, host)
         def import_file(data):
-            pending_import['data'] = data
+            app.map_file = data
             page.get_by_role('button', name='Import a map…').first.click()
         desktop_nodes(ui)
-        desktop_map(ui, import_file, tiles)
+        desktop_map(ui, import_file, app.tiles)
         desktop_topology(ui)
         desktop_telemetry(ui)
-        desktop_export(ui, exported)
-        desktop_radios(ui, switch, requests)
+        desktop_export(ui, app.exported)
+        desktop_radios(ui, switch, app.requests)
         desktop_data(ui)
-        assert not external, f'external requests: {external}'
-        assert not csp, f'CSP violations: {csp}'
-        assert not errors, errors
-        ctx.close()
+        app.assert_clean()
+        page.context.close()
     finally:
         stop_remotesim(remote)
-        web.shutdown(); web.server_close()
+        app.close()
         host.stop()
 
 
@@ -866,8 +746,7 @@ def main():
     exe = Path(a.exe).resolve(); assets = Path(a.assets).resolve()
     ok = False
     with tempfile.TemporaryDirectory() as tmp:
-        remotesim = Path(tmp) / ('remotesim.exe' if os.name == 'nt' else 'remotesim')
-        subprocess.run(['go', 'build', '-tags', 'meshbridge_native_smoke', '-o', str(remotesim), './cmd/remotesim'], cwd=REPO / 'desktop', check=True)
+        remotesim = build_remotesim(tmp)
         try:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()

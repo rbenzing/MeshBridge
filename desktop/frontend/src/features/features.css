@@ -114,6 +114,12 @@
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
 }
+/* Enlarged text (200 % zoom) leaves no room beside the list. */
+@media (max-width: 799px) {
+  .remote {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .remote__parts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));

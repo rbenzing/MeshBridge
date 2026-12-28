@@ -80,7 +80,7 @@ visible text equivalents with stable `data-testid` attributes ([07 §9](07-imple
 
 | Component | Must |
 |---|---|
-| Skip link | First Tab stop; visible on focus; moves focus to `h1` |
+| Skip link | First Tab stop; visible on focus; moves focus to the content area (`main`) |
 | Sidebar | `nav` with label; `aria-current="page"`; badge text in name; collapsed rail items keep names via `aria-label` and tooltips |
 | Radio switcher | Button name includes radio and state; listbox keyboard per APG; state as text in options |
 | Tabs | APG tabs with automatic activation; dirty marker in name |
@@ -127,7 +127,7 @@ the real Go console host. Each script presses keys only (no mouse) and asserts f
 
 | Script | Steps and assertions |
 |---|---|
-| K1 Skip and landmarks | Tab once → "Skip to content" visible and focused; Enter → focus on `h1` of the current page |
+| K1 Skip and landmarks | Tab once → "Skip to content" visible and focused; Enter → focus on the content area (`main`) of the current page |
 | K2 Sidebar order | From the skip link, Tab through the radio switcher, each sidebar item in order, the level switch; assert names and `aria-current` |
 | K3 Page shortcuts | `Ctrl+1…7` land on each visible workspace page; `Ctrl+,` on Settings; `F1` on Help |
 | K4 Radio switcher | `Ctrl+Shift+O` opens; Down/Up/Home/End/type-ahead; Enter switches (breadcrumb text changes); Esc returns focus to the switcher button |

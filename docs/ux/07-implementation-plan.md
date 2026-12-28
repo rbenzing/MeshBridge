@@ -620,3 +620,15 @@ Telemetry tab is called "Readings", and its list shows the newest 500; the detai
 repeaters that can be traced are offered; the earlier answers replace a separate traceroute result; a row opens by its
 name. "Maps & data" is a tab here until the Settings page exists. The confirmations stay native until S8. Open in S6:
 Activity, Settings and Help of WP-8, and WP-9.
+
+S6 continues with WP-9 (0.6.34): `features/overview`. `overview.ts` holds what is mentioned, in which order, and where each
+entry leads (`Destination`, carried out in `main.tsx`); the page itself changes nothing on the radio. Points that are easy
+to miss:
+- `useRadioActions` is created once in `main.tsx` and shared by Radios and the Overview, so one connection action at a time
+  holds for both.
+- "Everything looks fine" needs every reading to have succeeded; a failed one is listed instead.
+- `openSetting(…, tabOnly)` opens only a tab, for the list of channels.
+Deviations from 03 §4.3: the strip shows messages instead of the network fingerprint, which nobody can act on; the clock
+and new contacts lead to their pages instead of being changed here; only MeshCore reports a model, because the state has
+none for Meshtastic (§5.6); recent activity appears once there is some; the values read last are forgotten when another
+radio is selected. Open in S6: Activity, Settings and Help of WP-8.

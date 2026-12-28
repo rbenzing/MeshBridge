@@ -79,7 +79,7 @@ function policyProblem(p: DevicePolicy, version: number) {
 const powerLimit = 22;
 
 /** One part of the `meshcore/device` answer. */
-function deviceSection(section: string, v: DeviceSettings, version: number): SettingsSection {
+export function deviceSection(section: string, v: DeviceSettings, version: number): SettingsSection {
   const of = (fields: SettingField[]) => sectionOf(section, v.self.key, fields);
   switch (section) {
     case 'name':
@@ -432,7 +432,7 @@ export function coreOrder(sections: string[], draftOf: (section: string) => Draf
 // --- Clock: an action, not a draft ---
 
 export type ClockReading = { radioSeconds: number; hostSeconds: number };
-const clockOf = (v: DeviceSettings): ClockReading => ({
+export const clockOf = (v: DeviceSettings): ClockReading => ({
   radioSeconds: v.clock,
   hostSeconds: Math.round(Date.now() / 1000),
 });
@@ -450,10 +450,12 @@ export async function syncClock(request: Request, { identity }: Companion) {
   );
 }
 
+/** Seconds between the clocks, whichever is ahead. */
+export const clockOff = ({ radioSeconds, hostSeconds }: ClockReading) => Math.abs(radioSeconds - hostSeconds);
+
 /** "3 min behind this computer". A few seconds pass between reading and showing, so they do not count. */
-export function clockDifference({ radioSeconds, hostSeconds }: ClockReading): string {
-  const off = radioSeconds - hostSeconds,
-    size = Math.abs(off);
+export function clockDifference(reading: ClockReading): string {
+  const size = clockOff(reading);
   if (size <= 5) return 'matches this computer';
   const [amount, unit] =
     size < 90
@@ -463,5 +465,5 @@ export function clockDifference({ radioSeconds, hostSeconds }: ClockReading): st
         : size < 129600
           ? [Math.round(size / 3600), 'h']
           : [Math.round(size / 86400), 'days'];
-  return `${amount} ${unit} ${off < 0 ? 'behind' : 'ahead of'} this computer`;
+  return `${amount} ${unit} ${reading.radioSeconds < reading.hostSeconds ? 'behind' : 'ahead of'} this computer`;
 }

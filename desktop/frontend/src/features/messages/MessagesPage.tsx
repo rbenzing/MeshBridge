@@ -29,15 +29,17 @@ export function MessagesPage({
   ...props
 }: MessagesProps & {
   shown: boolean;
-  /** A conversation another page asks to open; every request is a new object. */
-  writeTo?: { conversation: string };
+  /** A conversation another page asks to open, or a new message without one; every request is a new object. */
+  writeTo?: { conversation?: string };
 }) {
   const [selection, setSelection] = useState<Selection>(),
     [texts, setTexts] = useState<Record<string, string>>({}),
     [earlier, setEarlier] = useState(false);
   const op = useLongOp({ radio: props.radio });
   useEffect(() => {
-    if (writeTo) setSelection({ kind: 'conversation', id: writeTo.conversation, write: true });
+    if (!writeTo) return;
+    const { conversation: id } = writeTo;
+    setSelection(id === undefined ? { kind: 'new' } : { kind: 'conversation', id, write: true });
   }, [writeTo]);
   const setText = useCallback(
     (conversation: string, change: (text: string) => string) =>

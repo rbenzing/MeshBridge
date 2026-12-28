@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.34: Overview page (UX redesign S6)
+- **The first page shows how your radio is doing:** connection, name and ID, battery, nodes heard and unread messages in one row, with Connect or Disconnect and "Send message" above it. MeshBridge opens on it, "Open" in the list of radios leads to it, and it is the first page in the sidebar.
+- **What needs a look is listed, with a button that leads there:** a failed connection, no region, a change that was written but not verified, a wrong clock (MeshCore), an offline map that cannot be used, a notification Windows did not show, new contacts, and messages waiting in the outbox. "Everything looks fine" only appears when every check was made.
+- **Key settings and latest messages** are on the same page. A click opens the setting or the conversation. When the radio is away, the values read last stay and say when they were read.
+- **The settings search moved** to the top right of the Configuration page, level with the title, so the tabs start higher.
+- **Before the first connection** the page offers "Connect a radio" and your saved connections.
+- **Keyboard:** Ctrl+1 is the Overview now, so the other pages moved by one: Ctrl+2 Messages to Ctrl+7 Diagnostics.
+- **Fix:** the error of a failed connection attempt stayed on the Radios page after the radio had connected by itself.
+- **Code:** `features/overview`, with its rules in a tested module. It changes nothing on the radio and adds no backend route.
+- **Tests:** 251 frontend tests. The browser suite covers the page on both firmwares and the raw console, with accessibility scans in both themes; the native smoke opens it. The browser suite now passes errors on as plain text, like the desktop app does.
+- **Not yet:** the Activity, Settings and Help pages. Tested with simulators and a refused network connection, not with a radio.
+- **Gates:** none changed.
+
 ## 0.6.33: Nodes & map page (UX redesign S6)
 - **Nodes first:** a table of everything the radio has heard, with search, a filter and sorting. A name opens the details beside it: signal, battery, location, and the way to its messages, readings, traceroute or contact.
 - **Map:** choose a node in the list and the map moves to it. Two chosen nodes show their distance, one shows where it has been. Nodes without a location are listed separately; MeshBridge never guesses a place.

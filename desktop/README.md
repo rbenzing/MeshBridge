@@ -27,6 +27,10 @@ browser host against the same databases at the same time.
 
 Feature-by-feature parity with the browser host, and how each row is verified: [`PARITY.md`](PARITY.md).
 
+**Overview** (`frontend/src/features/overview/`): the state of the selected radio, what needs a look, the key settings and
+the latest messages. It only reads; `overview.ts` decides what is mentioned and where each entry leads. It is the page the
+app opens on, and offers the saved connections before the first connection.
+
 **Nodes & map** (0.7, code complete, verification pending; `frontend/src/features/nodes/`): the table of heard nodes
 with their details, offline maps (MapLibre GL JS over locally installed map packages, never an online map) beside a list
 that does the same, topology (direct links versus known routes) as a graph or a list, Meshtastic traceroute / MeshCore

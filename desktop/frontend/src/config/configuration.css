@@ -61,12 +61,9 @@
   color: var(--color-text-secondary);
 }
 
-.cfg-search {
-  display: flex;
-  justify-content: flex-end;
-}
+/* In the page header, which places it at the right. */
 .cfg-search .mb-search-field {
-  width: min(100%, 360px);
+  width: 360px;
 }
 
 /* Modules: the list beside the selected module, also at the minimum window width. */

@@ -1,12 +1,11 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { jobStore, jobsSummary, elapsedSeconds as seconds, type Jobs } from '../state/jobs';
+import { jobOutcome, jobStore, jobsSummary, elapsedSeconds as seconds, type Jobs } from '../state/jobs';
 import { useStore } from '../state/store';
 import { Spinner } from '../ui/Spinner';
 import { Icon } from '../ui/Icon';
 import { useFloating, useOutsidePress } from '../ui/useFloating';
 
 const all = (j: Jobs) => j;
-const outcome = { succeeded: 'done', failed: 'failed' } as const;
 const shownRecent = 10;
 
 /**
@@ -88,7 +87,7 @@ export function JobsStatus() {
               {recent.slice(0, shownRecent).map((j) => (
                 <li key={j.id} data-state={j.state}>
                   <span>
-                    {j.label}: {outcome[j.state as keyof typeof outcome]}
+                    {j.label}: {jobOutcome[j.state]}
                   </span>
                   <span className="muted">
                     {j.radio ? `${j.radio} · ` : ''}

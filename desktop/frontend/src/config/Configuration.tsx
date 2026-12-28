@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { message } from '../bridge/api';
 import type { MtPlan } from '../bridge/types';
 import { useStore } from '../state/store';
@@ -62,11 +63,14 @@ export function Configuration({
   radio,
   model,
   panels = {},
+  searchSlot,
 }: {
   radio: string;
   model: ConfigModel;
   /** Sections that are not a list of settings, such as an action. */
   panels?: Record<string, (p: SectionPanelProps) => ReactNode>;
+  /** The page header belongs to the shell; the search is shown there, level with the title. */
+  searchSlot: HTMLElement | null;
 }) {
   const { layout, search: index } = model;
   const sectionOfUnit = (unit: string) => unit.slice(model.unitPrefix.length);
@@ -172,7 +176,8 @@ export function Configuration({
     // A search could hide the row that was asked for; a new key empties the field.
     setQuery('');
     setSearchKey((k) => k + 1);
-    show(entry, true);
+    if (target.tabOnly) selectTab(entry.tab);
+    else show(entry, true);
   }, [target, radio]);
 
   const discard = () => {
@@ -335,18 +340,20 @@ export function Configuration({
       <h2 id="cfg-title" className="mb-visually-hidden">
         {model.title}
       </h2>
-      <div className="cfg-search">
-        <SearchField
-          key={searchKey}
-          ref={searchField}
-          label="Search settings"
-          placeholder="Search settings"
-          shortcut="Ctrl+F"
-          resultText={searching ? found : ''}
-          onSearch={search}
-          onNext={nextMatch}
-        />
-      </div>
+      {searchSlot &&
+        createPortal(
+          <SearchField
+            key={searchKey}
+            ref={searchField}
+            label="Search settings"
+            placeholder="Search settings"
+            shortcut="Ctrl+F"
+            resultText={searching ? found : ''}
+            onSearch={search}
+            onNext={nextMatch}
+          />,
+          searchSlot,
+        )}
       <p className="mb-visually-hidden" role="status">
         {announcement}
       </p>

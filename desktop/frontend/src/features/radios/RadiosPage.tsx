@@ -11,11 +11,12 @@ import { Tabs, tabPanelProps } from '../../ui/Tabs';
 import { Tag } from '../../ui/Tag';
 import { waitReason } from '../ActionStatus';
 import '../features.css';
+import { ConnectButton } from './ConnectButton';
 import { connectPlan } from './connection';
 import { ConnectionPanel, panelKey, type PanelTarget } from './ConnectionPanel';
 import { ConnectionProblem } from './ConnectionProblem';
 import { RadioProgress } from './RadioProgress';
-import { useRadioActions, type RadioActions } from './useRadioActions';
+import type { RadioActions } from './useRadioActions';
 
 const tabs = [
   { id: 'radios', label: 'Radios' },
@@ -24,7 +25,7 @@ const tabs = [
 
 /**
  * Radios (docs/ux/03 §4.10): the radios in the list with their state, and the saved connections that bring them back.
- * The page stays mounted while it is hidden, because connecting goes on when another page is opened.
+ * The page stays mounted while it is hidden, so an open panel keeps what was entered.
  */
 export function RadiosPage({
   shown,
@@ -34,8 +35,7 @@ export function RadiosPage({
   unread,
   panel,
   onPanel,
-  reload,
-  onSelect,
+  actions,
   onOpen,
   tools,
 }: {
@@ -47,16 +47,14 @@ export function RadiosPage({
   /** The open side panel; the switcher and the command palette open it too. */
   panel?: PanelTarget;
   onPanel: (target?: PanelTarget) => void;
-  reload: () => Promise<void>;
-  onSelect: (id: string) => void;
+  actions: RadioActions;
   /** Selects a radio and shows its pages. */
   onOpen: (id: string) => void;
   /** Settings that wait for a page of their own. */
   tools?: ReactNode;
 }) {
   const [tab, setTab] = useState('radios');
-  const actions = useRadioActions({ radios, reload, onSelect }),
-    { op } = actions;
+  const { op } = actions;
   const troubled = radios.filter((r) => r.lastError);
   // A radio or saved connection that was removed takes its panel with it.
   const open =
@@ -186,26 +184,13 @@ function RadioTable({
           align: 'end',
           render: (r) => (
             <span className="feature-row-actions">
-              {r.connected || r.retrying ? (
-                <Button
-                  size="sm"
-                  disabledReason={wait}
-                  aria-label={`Disconnect ${r.id}`}
-                  onClick={() => actions.disconnect(r)}
-                >
-                  Disconnect
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  disabledReason={wait}
-                  aria-label={`Connect ${r.id}`}
-                  // A radio that was never connected has nothing to connect with yet.
-                  onClick={() => (known(r) ? actions.connect(r.id, actions.connectionOfRadio(r)) : onSettings(r.id))}
-                >
-                  Connect
-                </Button>
-              )}
+              <ConnectButton
+                radio={r}
+                actions={actions}
+                onSettings={() => onSettings(r.id)}
+                size="sm"
+                aria-label={`${r.connected || r.retrying ? 'Disconnect' : 'Connect'} ${r.id}`}
+              />
               <Button size="sm" aria-label={`Open ${r.id}`} onClick={() => onOpen(r.id)}>
                 Open
               </Button>

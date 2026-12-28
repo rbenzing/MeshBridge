@@ -274,17 +274,3 @@
 .shell-content > .mb-breadcrumb {
   margin-bottom: calc(-1 * var(--space-3));
 }
-/* Messages (interim): live chat beside the saved history when there is room, stacked otherwise. */
-.page-columns {
-  display: grid;
-  gap: var(--space-4);
-  align-items: start;
-}
-.page-columns > div > section {
-  margin: 0;
-}
-@media (min-width: 1200px) {
-  .page-columns {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}

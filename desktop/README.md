@@ -35,6 +35,10 @@ packages are imported through a native open dialog and served offline by the ass
 with simulators and a license-clean PMTiles fixture in the native WebView2 smoke and in `test/observe_ui_smoke.py`
 (no hardware); see `PARITY.md` and the dependency audit in `DEPENDENCIES.md`.
 
+**Messages** (`frontend/src/features/messages/`): conversations with unread counts beside the selected thread, and one text
+field that sends or, without a connection, saves to the outbox. Releasing and deleting a message need a native
+confirmation.
+
 **Meshtastic settings** (Configuration page of a Meshtastic radio): a section browser over every section the radio
 reports, with typed editors from the field metadata; read-only, unsupported and secret fields are shown
 distinctly. Secrets are redacted unless a read explicitly reveals them (hide again on demand) and are edited only
@@ -136,7 +140,7 @@ python test\desktop_frontend_smoke.py <meshbridge-console.exe> desktop\frontend\
 - **Native smoke** (`-NativeSmoke`) builds a separate executable with the `meshbridge_native_smoke` tag. It opens
   a real WebView2 window with the production React bundle and runs `native_smoke.js` through the real Wails
   binding and Go core against isolated simulator radios: raw terminal (send, hex view), console/history/report/
-  backup exports (including refused overwrite and cancelled dialog), saved connections, Meshtastic chat, display and
+  backup exports (including refused overwrite and cancelled dialog), saved connections, Meshtastic messages with three delivery outcomes, display and
   device/position/power configuration, Meshtastic extended backup and restore, history search/read/export,
   offline outbox with declined and accepted release, MeshCore chat, rename/clock/position/power/policy, contact
   approval, channel slot write, all-channel backup and restore, native Bluetooth search (start, status,

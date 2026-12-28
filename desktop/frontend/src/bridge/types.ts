@@ -113,6 +113,8 @@ export type RecordItem = {
   target: Target;
   text: string;
   conversation: string;
+  /** The channel it was sent over; null for a MeshCore direct message. */
+  channel?: number | null;
   sender?: string;
   outgoing: boolean;
   status: string;
@@ -127,6 +129,15 @@ export type History = {
   next: number;
   unread: number;
   conversations: string[];
+};
+/** history/conversations (internal/chat/summary.go), the conversation with the newest message first. */
+export type ConversationSummary = { conversation: string; unread: number; queued: number; last: RecordItem };
+export type ConversationList = {
+  target: Target;
+  ready: boolean;
+  conversations: ConversationSummary[];
+  /** What the filter "current target only" leaves out. */
+  hidden: { messages: number; unread: number };
 };
 export type ExportKind =
   | 'console'

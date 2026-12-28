@@ -17,8 +17,3 @@ export function sameTarget(a: Target, b: Target) {
     a.network === b.network
   );
 }
-export function targetText(t?: Target) {
-  return t?.identity
-    ? `${t.protocol} · ${t.identity} · ${t.kind}${t.address ? ' / ' + t.address : ''} · ${t.network ? 'network fingerprint recorded' : 'network unverified'}`
-    : 'No verified identity';
-}

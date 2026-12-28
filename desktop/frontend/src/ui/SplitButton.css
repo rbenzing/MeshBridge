@@ -34,6 +34,13 @@
   --fg: var(--color-text);
   --bg-hover: var(--color-bg-hover);
 }
+/* The main action is unavailable: the arrow stays usable, but no longer looks like the way to go. */
+.mb-split-button[data-disabled] {
+  --bg: var(--color-bg-raised);
+  --border: var(--color-border-subtle);
+  --fg: var(--color-text-secondary);
+  --bg-hover: var(--color-bg-hover);
+}
 .mb-split-button__menu:hover,
 .mb-split-button__menu[aria-expanded='true'] {
   background: var(--bg-hover);

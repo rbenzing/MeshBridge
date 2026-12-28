@@ -398,9 +398,12 @@ def check_slideout_toast_rest(page, shots=None, theme='dark'):
     expect(steps.locator('[aria-current=step]')).to_contain_text('Find your radio'); steps.get_by_role('button', name=re.compile('^Welcome')).click()
     expect(steps.locator('[aria-current=step]')).to_contain_text('Welcome')
     dl = sec(page, 'delivery-state')
-    for text, cls in [('acknowledged by destination', 'status-delivered'), ('relayed (implicit acknowledgment; delivery unconfirmed)', 'status-unconfirmed'),
-                      ('routing failed: MAX_RETRANSMIT', 'status-failed'), ('submitted to transport', 'status-neutral')]:
-        el = dl.locator(f'.{cls}', has_text=text); expect(el).to_have_count(1); expect(el.locator('.mb-delivery__label')).to_have_text(text)
+    for text, cls in [('Passed on by another radio, delivery not confirmed', 'status-unconfirmed'), ('Not delivered: nobody answered after several tries', 'status-failed'),
+                      ('Sent to the radio', 'status-neutral'), ('In outbox', 'status-neutral')]:
+        expect(dl.locator(f'.{cls}').filter(has_text=text)).to_have_count(1)
+    # Exact: "Not delivered: …" contains the word as well.
+    expect(dl.locator('.status-delivered')).to_have_text(['Delivered', 'Delivered'])
+    expect(dl.locator('.mb-delivery').filter(has_text=re.compile('^Delivered'))).to_have_count(2)
     passed('SlideOut (focus to title, non-modal, Esc, focus return), Toast (dismiss, 6 s auto-dismiss only for info/success), Progress values, Stepper, DeliveryState classes')
 
 

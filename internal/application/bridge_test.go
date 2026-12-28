@@ -110,7 +110,22 @@ func TestBridgeLifecycle(t *testing.T) {
 	if err = json.Unmarshal([]byte(call("history/unread", "default", "")), &summary); err != nil || summary.Total < 1 || summary.ByRadio["second"] < 1 || summary.Arrivals < 1 {
 		t.Fatal("unread feed", summary, err)
 	}
-	if strings.Contains(call("history", "default", ""), "native-bridge") {
+	var list struct {
+		Ready         bool
+		Conversations []struct {
+			Conversation string
+			Unread       int
+			Last         struct{ Text string }
+		}
+		Hidden struct{ Messages, Unread int }
+	}
+	if err = json.Unmarshal([]byte(call("history/conversations?current=1", "second", "")), &list); err != nil || !list.Ready || len(list.Conversations) == 0 {
+		t.Fatalf("conversation list: %+v %v", list, err)
+	}
+	if c := list.Conversations[0]; c.Conversation != "channel:0" || c.Unread < 1 || c.Last.Text == "" {
+		t.Fatalf("conversation summary: %+v", c)
+	}
+	if strings.Contains(call("history", "default", "")+call("history/conversations", "default", ""), "native-bridge") {
 		t.Fatal("cross-radio leak")
 	}
 	if err = a.Close(); err != nil {

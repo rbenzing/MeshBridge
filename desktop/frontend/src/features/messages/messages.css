@@ -1,0 +1,186 @@
+/* Messages (docs/ux/03 §4.4): the list and the thread fill the page and scroll on their own, so that the text field is
+   always in sight. */
+.messages {
+  flex: 1 1 0;
+  min-height: 380px;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+@media (max-width: 1279px) {
+  .messages {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+.messages__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+.messages__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.messages__when {
+  align-self: start;
+  max-width: 80px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+.messages__earlier {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+/* The surface of every section (style.css), without its padding: the parts have their own. */
+.messages__pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.messages__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.messages__head h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.messages__id {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.messages__note {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.messages__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+}
+.messages__older {
+  margin-bottom: var(--space-3);
+  text-align: center;
+}
+.messages__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.messages__hint {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.messages__problem {
+  padding: 0 var(--space-4) var(--space-3);
+}
+.messages__composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.messages__outbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.messages__write {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+}
+.messages__write > .mb-text-field {
+  flex: 1;
+}
+.messages__new {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 480px;
+  padding: var(--space-4);
+}
+.messages__new details {
+  display: grid;
+  gap: var(--space-2);
+}
+.messages__new details > .mb-button {
+  margin-top: var(--space-2);
+}
+
+.message {
+  display: flex;
+}
+.message__bubble {
+  display: grid;
+  min-width: 220px;
+  max-width: min(640px, 85%);
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+}
+.message[data-outgoing] .message__bubble {
+  margin-left: auto;
+  background: var(--color-bg-selected);
+}
+.message__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.message__head > :last-child {
+  margin-left: auto;
+}
+.message__head > time,
+.message__new {
+  white-space: nowrap;
+}
+.message__sender {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message__conversation {
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  border-color: transparent;
+  background: none;
+  color: var(--color-accent-text);
+  font-size: var(--text-xs);
+}
+.message__new {
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+.messages__pane .message__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

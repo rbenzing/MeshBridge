@@ -10,7 +10,8 @@ export const pages = [
     title: 'Messages',
     icon: 'message-square',
     group: 'workspace',
-    description: 'Live chat with the selected radio and the saved history and outbox.',
+    description: 'Conversations on this radio. Messages are stored on this computer.',
+    aliases: ['chat', 'conversation', 'direct message', 'outbox', 'history'],
   },
   {
     id: 'nodes',

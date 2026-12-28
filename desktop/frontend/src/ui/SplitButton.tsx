@@ -28,7 +28,7 @@ export function SplitButton({
   const m = useMenuButton();
   const { ref, ...triggerProps } = m.props;
   return (
-    <span className="mb-split-button" data-variant={variant}>
+    <span className="mb-split-button" data-variant={variant} data-disabled={disabledReason !== undefined || undefined}>
       <Button variant={variant} onClick={onClick} disabledReason={disabledReason} busy={busy}>
         {label}
       </Button>

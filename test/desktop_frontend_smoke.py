@@ -145,6 +145,11 @@ def check_messages(page,go,bridge):
         fits=page.evaluate("()=>{const e=document.querySelector('.shell-content');return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth}");assert fits,size
     page.set_viewport_size(before)
     for scheme in ('dark','light'):themed(page,scheme);run_axe(page,f'React desktop UI (Messages, {scheme} theme)')
+    # Scrolling up counts at once: a message that arrives before the browser reports the scrolling does not lead back to the end.
+    scroll.evaluate('''e=>{window.testHold=x=>x.stopImmediatePropagation();window.addEventListener('scroll',window.testHold,true);e.scrollTop=0}''')
+    bridge('chat','second',json.dumps({'to':4294967295,'channel':0,'text':'meanwhile'}));expect(row(heard+'meanwhile')).to_have_count(1)
+    place=scroll.evaluate('e=>e.scrollTop');assert place<60,f'a new message moved the reader to {place}'
+    scroll.evaluate('''e=>{window.removeEventListener('scroll',window.testHold,true);e.scrollTop=e.scrollHeight}''')
     # Older messages are added above without moving the one being read.
     entry('Demo peer').click();entry('Demo').click();rows=pane.get_by_role('listitem');expect(rows).to_have_count(100);until('what is above the messages in sight is read too',lambda:unread('channel:0')==0);scroll.evaluate('e=>{e.scrollTop=0}');page.wait_for_timeout(100)
     first=rows.first.locator('.message__text').inner_text();top=rows.first.bounding_box()['y'];page.get_by_role('button',name='Load older messages').click()

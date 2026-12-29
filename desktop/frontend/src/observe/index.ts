@@ -55,6 +55,17 @@ function rangeOf(sel: HTMLSelectElement) {
   const to = Date.now();
   return { from: to - Number(sel.value) * 1000, to };
 }
+/**
+ * Answers can arrive in another order than they were asked for. Each call starts a load that replaces the ones before;
+ * the function it returns tells whether that load is still the newest.
+ */
+function newestLoad() {
+  let newest = 0;
+  return () => {
+    const mine = ++newest;
+    return () => mine === newest;
+  };
+}
 const q = (params: Record<string, string | number | undefined>) =>
   Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== '')
@@ -283,15 +294,19 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
         : null,
     );
   }
+  const trailLoad = newestLoad();
   async function loadTrail(n: ObservedNode) {
+    const wanted = trailLoad();
     const { from, to } = rangeOf(trailRange);
     trailFb.progress('Loading trail', 30);
     try {
       const pts =
         (await host.get<Position[]>(`observe/positions?${q({ node: n.node, from, to, limit: 10000 })}`)) ?? [];
+      if (!wanted()) return;
       const started = performance.now();
       const segs = trailSegments(pts);
       await map.setTrail(segs);
+      if (!wanted()) return;
       const ms = performance.now() - started;
       const invalid = pts.length - segs.reduce((a, x) => a + x.length, 0);
       trailFb.ok(
@@ -299,7 +314,7 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
         ms,
       );
     } catch (e) {
-      trailFb.fail(e);
+      if (wanted()) trailFb.fail(e);
     }
   }
   search.addEventListener('input', renderNodes);
@@ -509,30 +524,37 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
   const telRange = rangeSelect(uid('tel-range'));
   const chart = h('div', { className: 'obs-chart' });
   const table = h('div', { role: 'region', 'aria-label': 'Telemetry data table', className: 'obs-list', tabindex: 0 });
+  const metricsLoad = newestLoad();
+  const seriesLoad = newestLoad();
   async function loadMetrics() {
+    const wanted = metricsLoad();
+    seriesLoad(); // readings of the node before are no longer wanted
     telMetric.replaceChildren();
     chart.replaceChildren();
     table.replaceChildren();
     if (!telNode.value) return;
     try {
       const m = (await host.get<MetricInfo[]>(`observe/telemetry/metrics?${q({ node: telNode.value })}`)) ?? [];
+      if (!wanted()) return;
       telMetric.replaceChildren(
         ...m.map((x) => h('option', { value: x.metric }, `${x.metric} (${x.unit}) · ${x.count} sample(s)`)),
       );
       if (!m.length) telFb.ok('No telemetry recorded for this node.');
       else await loadSeries();
     } catch (e) {
-      telFb.fail(e);
+      if (wanted()) telFb.fail(e);
     }
   }
   async function loadSeries() {
     if (!telNode.value || !telMetric.value) return;
+    const wanted = seriesLoad();
     const { from, to } = rangeOf(telRange);
     telFb.progress('Loading telemetry', 30);
     try {
       const sr = await host.get<Series>(
         `observe/telemetry?${q({ node: telNode.value, metric: telMetric.value, from, to, limit: 10000 })}`,
       );
+      if (!wanted()) return;
       const started = performance.now();
       const pts = (sr.points ?? []).map((p) => ({ t: seconds(p.t) ?? NaN, v: p.v }));
       const runs = seriesRuns(pts);
@@ -543,7 +565,7 @@ export function mountObserve(root: HTMLElement, host: ObserveHost): ObserveView 
         performance.now() - started,
       );
     } catch (e) {
-      telFb.fail(e);
+      if (wanted()) telFb.fail(e);
     }
   }
   telNode.addEventListener('change', () => void loadMetrics());

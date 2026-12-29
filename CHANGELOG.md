@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.42: The browser interface shows what you chose last
+- **Fix, wrong reading or track in the browser interface:** if you chose another reading, node or track while the one before was still loading, the slower answer could replace the one you wanted. The chart named the reading it showed, but that was not the one you had chosen. The Windows app was not affected.
+- **Fix, a new traceroute missing in the topology:** the result was reported before it was stored, so the topology could miss it until the next refresh.
+- **Tests:** an outdated answer that arrives late, for readings and for tracks; a traceroute is stored when its result is reported. The tests for pauses in the readings no longer depend on how fast the computer is; that stopped the first release build of 0.6.41. The test for deleting the history waits for its own deletion, not for the message of the one before.
+- **Gates:** none changed.
+
 ## 0.6.41: A Bluetooth search cannot crash the app
 - **Fix, crash while a Bluetooth search ends:** MeshBridge could close without a message when a search was stopped, or its time was up, at the moment Windows ended it as well. It is most likely when the computer has no Bluetooth or it is switched off. The check of the Bluetooth adapter in the diagnostics uses the same search. Earlier versions with Bluetooth are affected too.
 - **Fix, "Stop searching" without effect:** if Windows does not answer, the search now ends after 5 seconds with a message, and you can search again. Before, it could stay on "Searching" until a restart.

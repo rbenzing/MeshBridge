@@ -163,6 +163,40 @@ def check_maps(page, ui, host, tile_requests):
     return pkgs[0]
 
 
+def held(page, pattern):
+    """Holds the first answer to a request that matches; the returned function delivers it."""
+    waiting = []
+    def hold(route):
+        if waiting: route.continue_()
+        else: waiting.append(route)
+    page.route(pattern, hold)
+    def deliver():
+        wait_for('request to hold', lambda: page.evaluate('1') and waiting, 10)
+        with page.expect_response(pattern): waiting[0].continue_()
+        page.wait_for_timeout(200)  # the page handles the answer
+        page.unroute(pattern, hold)
+    return deliver
+
+
+def check_late_answers(page, root, tel):
+    """What was chosen last stays, also when the answer to an earlier choice arrives after it."""
+    metric, chart = tel.get_by_label('Metric'), tel.locator('.obs-chart').get_by_role('img')
+    shows = lambda name: expect(chart).to_have_attribute('aria-label', re.compile('^' + re.escape(name)))
+    deliver = held(page, re.compile(r'/api/observe/telemetry\?.*metric=device\.voltage'))
+    metric.select_option('device.voltage'); metric.select_option('device.uptime_seconds'); shows('device.uptime_seconds')
+    deliver()
+    shows('device.uptime_seconds')
+
+    root.get_by_role('tab', name='Map & nodes').click()
+    trail = root.locator('p[role=status]', has_text='Trail for')
+    deliver = held(page, re.compile(rf'/api/observe/positions\?.*node={re.escape(DISTANT)}'))
+    root.get_by_role('button', name='Trail for Distant node').click(); root.get_by_role('button', name='Trail for Demo peer').click()
+    expect(trail).to_contain_text('Trail for Demo peer')
+    deliver()
+    expect(trail).to_contain_text('Trail for Demo peer')
+    root.get_by_role('tab', name='Telemetry').click()
+
+
 def check_views(page, ui, host, prompts):
     """All views on the Meshtastic radio 'default', then radio separation, then retention and deletion."""
     root = page.locator('.obs-root')
@@ -224,6 +258,7 @@ def check_views(page, ui, host, prompts):
     tel.locator('summary').click()
     expect(tel.get_by_role('table', name='device.battery_level (%)')).to_contain_text('gap: no samples')
     timing(ui.label, 'telemetry chart + table', status)
+    check_late_answers(page, root, tel)
     run_axe(page, f'{ui.label} telemetry')
 
     # Export: location opt-in off by default; the API's refusals are mirrored before sending.
@@ -313,6 +348,11 @@ def check_retention_delete(page, ui, host, prompts):
     root = page.locator('.obs-root')
     root.get_by_role('tab', name='Privacy & maps').click()
     priv = root.locator('#panel-privacy')
+    def delete(button):
+        # The page can still show the result of the deletion before, so this one's own answer counts.
+        with page.expect_response(re.compile('/api/observe/delete')) as answer: priv.get_by_role('button', name=button).click()
+        deleted = answer.value.json()['deleted']; assert deleted > 0, f'{button}: nothing deleted'
+        expect(priv.locator('p[role=status]', has_text='Deleted')).to_contain_text(f'Deleted {deleted} row(s)')
     want = {'positionDays': 45, 'telemetryDays': 46, 'linkDays': 47, 'maxRowsPerRadio': 150000}
     for label, key in (('Positions (days)', 'positionDays'), ('Telemetry (days)', 'telemetryDays'), ('Links (days)', 'linkDays'), ('Max rows per table', 'maxRowsPerRadio')):
         expect(priv.get_by_label(label)).not_to_have_value('')
@@ -322,13 +362,11 @@ def check_retention_delete(page, ui, host, prompts):
     assert api(host, 'observe/retention') == want, api(host, 'observe/retention')
     assert any('Apply these retention settings now?' in p for p in prompts), prompts
     priv.get_by_label('Node').select_option(DISTANT)
-    priv.get_by_role('button', name='Delete this node’s history').click()
-    expect(priv.locator('p[role=status]', has_text='Deleted')).to_contain_text(re.compile(r'Deleted [1-9]\d* row\(s\)'))
+    delete('Delete this node’s history')
     assert api(host, f'observe/positions?node={DISTANT}') == [], 'node history not deleted'
     assert any('Delete all stored observations of Distant node on radio "default"' in p for p in prompts), prompts
     core_before = len(api(host, 'observe/nodes', 'core'))
-    priv.get_by_role('button', name='Delete all observation history').click()
-    expect(priv.locator('p[role=status]', has_text='Deleted')).to_contain_text(re.compile(r'Deleted [1-9]\d* row\(s\)'))
+    delete('Delete all observation history')
     assert api(host, 'observe/nodes') == [], api(host, 'observe/nodes')
     assert len(api(host, 'observe/nodes', 'core')) == core_before > 0, 'deleting one radio history touched another radio'
     expect(root).to_contain_text('0 node(s) known to this radio')

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +192,14 @@ func TestObservationsEndToEnd(t *testing.T) {
 	if len(route.Route) != 4 || route.Route[0].Node != mtLocal || route.Route[1].Node != mtPeer || *route.Route[1].SNR != 6.5 ||
 		route.Route[3].Node != mtDistant || route.Route[3].SNR != nil || len(route.Back) != 4 || route.Back[3].Node != mtLocal {
 		t.Fatalf("route: %+v", route)
+	}
+	// The page reads both right after the answer, so they must be stored by then.
+	var storedRoutes []struct{ Node string }
+	var storedLinks []struct{ Kind string }
+	h.must("observe/routes?node="+mtDistant, "mt", "", &storedRoutes)
+	h.must("observe/links", "mt", "", &storedLinks)
+	if len(storedRoutes) != 1 || !slices.Contains(storedLinks, struct{ Kind string }{"traceroute"}) {
+		t.Fatalf("traceroute answered before it was stored: routes %v, links %v", storedRoutes, storedLinks)
 	}
 	h.fails("observe/traceroute", "mt", `{"identity":"`+mtLocal+`","node":"`+mtPeer+`","confirm":true}`, "rate limit")
 	// Name request: confirmation, identity, a node with and one without a key, rate limit, MeshCore refusal.

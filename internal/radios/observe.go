@@ -35,7 +35,8 @@ func (h *Hub) Observations() *observe.Store {
 }
 
 // Traceroute runs one Meshtastic traceroute from radio e. It transmits on
-// the mesh, so it requires explicit confirmation.
+// the mesh, so it requires explicit confirmation. The observations hold the
+// result when it returns, so a view that reads them next shows it.
 func (h *Hub) Traceroute(ctx context.Context, e *Entry, identity, node string, confirm bool) (observe.Route, error) {
 	if !confirm {
 		return observe.Route{}, errors.New("traceroute transmits on the mesh; explicit confirmation required")
@@ -46,7 +47,11 @@ func (h *Hub) Traceroute(ctx context.Context, e *Entry, identity, node string, c
 	if removed {
 		return observe.Route{}, errors.New("radio removed")
 	}
-	return e.Manager.Traceroute(ctx, identity, node)
+	res, err := e.Manager.Traceroute(ctx, identity, node)
+	if o := h.Observations(); err == nil && o != nil {
+		o.Flush()
+	}
+	return res, err
 }
 
 // RequestUserInfo asks a Meshtastic node for its name and public key and

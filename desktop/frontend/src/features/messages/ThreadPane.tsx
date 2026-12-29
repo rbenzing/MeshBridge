@@ -294,18 +294,23 @@ export function ThreadPane({
 function useScroll(rows: RecordItem[]) {
   const ref = useRef<HTMLDivElement>(null),
     atEnd = useRef(true),
-    before = useRef({ first: '', height: 0 });
+    before = useRef({ first: '', height: 0, top: 0 });
+  const isAtEnd = (e: HTMLElement) => e.scrollHeight - e.scrollTop - e.clientHeight < 24;
   const onScroll = () => {
     const e = ref.current;
-    if (e) atEnd.current = e.scrollHeight - e.scrollTop - e.clientHeight < 24;
+    if (!e) return;
+    atEnd.current = isAtEnd(e);
+    before.current.top = e.scrollTop;
   };
   const first = rows[0]?.id ?? '';
   useLayoutEffect(() => {
     const e = ref.current;
     if (!e) return;
+    // The browser reports scrolling a little later, so a reader who has just scrolled up may not be known yet.
+    if (e.scrollTop < before.current.top && !isAtEnd(e)) atEnd.current = false;
     if (atEnd.current) e.scrollTop = e.scrollHeight;
     else if (before.current.first !== first) e.scrollTop += e.scrollHeight - before.current.height;
-    before.current = { first, height: e.scrollHeight };
+    before.current = { first, height: e.scrollHeight, top: e.scrollTop };
   }, [rows, first]);
   const toEnd = () => {
     atEnd.current = true;

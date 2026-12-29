@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.43: Messages stay where you are reading
+- **Fix, jump back to the newest message:** if you scrolled up in a conversation at the moment the list was updated, it could jump back to the end. It was rare, and more likely on a busy computer.
+- **Tests:** a message that arrives before the browser has reported the scrolling does not move the reader.
+- **Gates:** none changed.
+
 ## 0.6.42: The browser interface shows what you chose last
 - **Fix, wrong reading or track in the browser interface:** if you chose another reading, node or track while the one before was still loading, the slower answer could replace the one you wanted. The chart named the reading it showed, but that was not the one you had chosen. The Windows app was not affected.
 - **Fix, a new traceroute missing in the topology:** the result was reported before it was stored, so the topology could miss it until the next refresh.

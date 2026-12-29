@@ -1,4 +1,4 @@
-# Browser host and desktop app: what each offers and how it is verified (0.6.42)
+# Browser host and desktop app: what each offers and how it is verified (0.6.43)
 
 Two front ends use one Go core:
 

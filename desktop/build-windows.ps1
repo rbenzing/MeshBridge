@@ -67,7 +67,7 @@ try {
       if ($env:GITHUB_ACTIONS -and -not ($exited -and $process.ExitCode -eq 0)) {
         # Annotations are public; the log needs a login. The smoke only knows simulated radios.
         Get-Content $err | Where-Object { $_ -match '^(Exception 0x|panic:|fatal error:)|WebView smoke' } | Select-Object -First 5 |
-          ForEach-Object { Write-Host "::error::$($_.Substring(0, [Math]::Min(1500, $_.Length)))" }
+          ForEach-Object { Write-Host "::error::$($_.Substring(0, [Math]::Min(4000, $_.Length)))" }
       }
       if (-not $exited) { throw 'Native WebView smoke process timed out' }
       $process.WaitForExit()
